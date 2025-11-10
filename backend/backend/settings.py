@@ -32,6 +32,7 @@ DEBUG = False
 ALLOWED_HOSTS = [
     'django',
     'makeithappen.e-uvt.ro',
+    'localhost',
 ]
 
 INSTALLED_APPS = [
@@ -147,10 +148,14 @@ RECAPTCHA_SECRET_KEY = os.getenv('RECAPTCHA_SECRET_KEY')
 CORS_ALLOWED_ORIGINS = [
     "http://node:5001",
     "https://makeithappen.e-uvt.ro",
+    "http://localhost",
+    "http://localhost:5001",
 ]
 
 CSRF_TRUSTED_ORIGINS = [
     "https://makeithappen.e-uvt.ro",
+    "http://localhost",
+    "http://localhost:5001",
 ]
 
 CACHES = {
