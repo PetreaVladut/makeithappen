@@ -1,0 +1,297 @@
+import React, { useEffect, useState } from 'react';
+import {
+    Box, Typography, CircularProgress, Snackbar, Alert,
+    DialogTitle, DialogActions, DialogContent, Button, Dialog
+} from '@mui/material';
+import {
+    ChartSection, FilterBar, ProjectGrid, ProjectDetailsDialog
+} from '.';
+import useProjectStats from './useProjectStats';
+import { authFetch } from '../../../Auth/Utilities/authFetch';
+import TextField from "@mui/material/TextField";
+import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas';
+
+export default function AdminDashboard() {
+    const [projects, setProjects] = useState([]);
+    const [filteredProjects, setFilteredProjects] = useState([]);
+    const [pinnedProjects, setPinnedProjects] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [filter, setFilter] = useState("all");
+    const [searchQuery, setSearchQuery] = useState("");
+    const [selectedProject, setSelectedProject] = useState(null);
+    const [selectedIds, setSelectedIds] = useState([]);
+    const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "info" });
+    const [deleteDialog, setDeleteDialog] = useState({ open: false, projectId: null });
+    const [deletePassword, setDeletePassword] = useState('');
+    const [industryMap, setIndustryMap] = useState({});
+    const [industryFilter, setIndustryFilter] = useState(null);
+    const [dateRange, setDateRange] = useState([null, null]);
+    const [teamSizeRange, setTeamSizeRange] = useState([0, 10]);
+    const [sortOption, setSortOption] = useState("recent");
+
+    const { pieData, industryChartData, lineChartData } = useProjectStats(projects, industryMap);
+
+    const onRequestDelete = (id) => {
+        setDeleteDialog({ open: true, projectId: id });
+        setDeletePassword('');
+    };
+
+    const handleDeleteConfirmed = async () => {
+        const res = await authFetch(`/posts/delete/${deleteDialog.projectId}/`, {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: deletePassword }),
+        });
+        if (res.ok) {
+            setSnackbar({ open: true, message: 'Post deleted.', severity: 'success' });
+            fetchProjects();
+        } else {
+            setSnackbar({ open: true, message: 'Incorrect password.', severity: 'error' });
+        }
+        setDeleteDialog({ open: false, projectId: null });
+    };
+
+    const fetchProjects = async () => {
+        setLoading(true);
+        try {
+            const [resPosts, resIndustries] = await Promise.all([
+                authFetch("/posts/all/", { method: "GET" }),
+                authFetch("/posts/industries/", { method: "GET" }),
+            ]);
+
+            const [data, industryData] = await Promise.all([
+                resPosts.json(),
+                resIndustries.json(),
+            ]);
+
+            const indsDict = {};
+            industryData.forEach((ind) => {
+                indsDict[ind.id] = ind.label;
+            });
+
+            setIndustryMap(indsDict);
+            setProjects(data);
+            setFilteredProjects(data);
+        } catch (error) {
+            console.error("Error fetching projects:", error);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const getIndustryLabel = (id) => industryMap[id] || '—';
+
+    const updateProjectStatus = async (id, action) => {
+        try {
+            const res = await authFetch(`/posts/${id}/${action}/`, { method: "POST" });
+            if (res.ok) {
+                setSnackbar({ open: true, message: `Project ${action}ed.`, severity: "success" });
+                fetchProjects();
+            }
+        } catch (err) {
+            console.error(`Failed to ${action} project`, err);
+            setSnackbar({ open: true, message: `Failed to ${action} project.`, severity: "error" });
+        }
+    };
+
+    const handleBulkAction = async (action) => {
+        for (const id of selectedIds) {
+            await updateProjectStatus(id, action);
+        }
+        setSelectedIds([]);
+    };
+
+    const toggleProjectSelection = (id) => {
+        setSelectedIds((prev) =>
+            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+        );
+    };
+
+    const togglePinProject = (id) => {
+        setPinnedProjects((prev) => {
+            const updated = prev.includes(id)
+                ? prev.filter(pid => pid !== id)
+                : [...prev, id];
+
+            localStorage.setItem("pinnedProjects", JSON.stringify(updated));
+            return updated;
+        });
+    }
+
+    useEffect(() => {
+        const stored = localStorage.getItem("pinnedProjects");
+        if (stored) {
+            try {
+                setPinnedProjects(JSON.parse(stored));
+            } catch (e) {
+                console.error("Invalid pinnedProjects in storage");
+            }
+        }
+    }, []);
+
+
+
+    const exportToPDF = async () => {
+        const node = document.getElementById("project-list");
+        if (!node) return;
+        const canvas = await html2canvas(node);
+        const imgData = canvas.toDataURL("image/png");
+        const pdf = new jsPDF();
+        pdf.addImage(imgData, 'PNG', 10, 10, 190, 0);
+        pdf.save("filtered_projects.pdf");
+    };
+
+    const handleChartFilter = (industryName) => {
+        const matchingEntry = Object.entries(industryMap).find(([_, label]) => label === industryName);
+        if (matchingEntry) {
+            setIndustryFilter({ id: parseInt(matchingEntry[0]), label: matchingEntry[1] });
+        }
+    };
+
+    useEffect(() => {
+        fetchProjects();
+    }, []);
+
+    useEffect(() => {
+        let result = [...projects];
+
+        if (filter === "accepted") {
+            result = result.filter(p => p.enable_disable === true && p.isPending === false);
+        } else if (filter === "rejected") {
+            result = result.filter(p => p.enable_disable === false && p.isPending === false);
+        } else if (filter === "pending") {
+            result = result.filter(p => p.enable_disable === false && p.isPending === true);
+        }
+
+        if (industryFilter) {
+            result = result.filter(p => p.industrie === industryFilter.id);
+        }
+
+        if (dateRange[0] && dateRange[1]) {
+            const [start, end] = dateRange;
+            result = result.filter(p => {
+                const dStart = new Date(p.data_inceput);
+                const dEnd = new Date(p.data_final);
+                return dStart >= start && dEnd <= end;
+            });
+        }
+
+        if (teamSizeRange) {
+            result = result.filter(p =>
+                p.nr_de_utilizatori >= teamSizeRange[0] &&
+                p.nr_de_utilizatori <= teamSizeRange[1]
+            );
+        }
+
+        result = result.filter(p =>
+            p.nume.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            p.descriere.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (p.username || "").toLowerCase().includes(searchQuery.toLowerCase())
+        );
+
+        if (sortOption === "recent") {
+            result.sort((a, b) => new Date(b.data_inceput) - new Date(a.data_inceput));
+        } else if (sortOption === "active") {
+            result.sort((a, b) => (b.nr_de_utilizatori || 0) - (a.nr_de_utilizatori || 0));
+        } else if (sortOption === "alpha") {
+            result.sort((a, b) => a.nume.localeCompare(b.nume));
+        }
+
+
+        if (sortOption === "recent") {
+            result.sort((a, b) => new Date(b.data_inceput) - new Date(a.data_inceput));
+        } else if (sortOption === "active") {
+            result.sort((a, b) => (b.nr_de_utilizatori || 0) - (a.nr_de_utilizatori || 0));
+        } else if (sortOption === "alpha") {
+            result.sort((a, b) => a.nume.localeCompare(b.nume));
+        }
+
+        setFilteredProjects(result);
+    }, [projects, filter, searchQuery, industryFilter, dateRange, teamSizeRange, sortOption]);
+
+    return (
+        <Box p={4}>
+            <Typography variant="h4" gutterBottom fontWeight={600}>📊 Admin Dashboard</Typography>
+
+            <ChartSection
+                pieData={pieData}
+                industryChartData={industryChartData}
+                lineChartData={lineChartData}
+                onBarClick={handleChartFilter}
+            />
+
+            <FilterBar
+                filter={filter}
+                setFilter={setFilter}
+                searchQuery={searchQuery}
+                setSearchQuery={setSearchQuery}
+                selectedIds={selectedIds}
+                handleBulkAction={handleBulkAction}
+                industryFilter={industryFilter}
+                setIndustryFilter={setIndustryFilter}
+                dateRange={dateRange}
+                setDateRange={setDateRange}
+                teamSizeRange={teamSizeRange}
+                setTeamSizeRange={setTeamSizeRange}
+                industryMap={industryMap}
+                sortOption={sortOption}
+                setSortOption={setSortOption}
+            />
+
+            <Box mb={2}>
+                <Button variant="outlined" onClick={exportToPDF}>Export as PDF</Button>
+            </Box>
+
+            {loading ? (
+                <CircularProgress />
+            ) : (
+                <Box id="project-list">
+                    <ProjectGrid
+                        projects={filteredProjects}
+                        updateProjectStatus={updateProjectStatus}
+                        toggleProjectSelection={toggleProjectSelection}
+                        selectedIds={selectedIds}
+                        handleOpenDetails={setSelectedProject}
+                        onRequestDelete={onRequestDelete}
+                        getIndustryLabel={getIndustryLabel}
+                        pinnedProjects={pinnedProjects}              // ✅ Add this
+                        togglePinProject={togglePinProject}          // ✅ Add this
+                    />
+
+                </Box>
+            )}
+
+            <ProjectDetailsDialog
+                selectedProject={selectedProject}
+                handleCloseDetails={() => setSelectedProject(null)}
+                handleOpenDetails={setSelectedProject}
+            />
+
+            <Snackbar
+                open={snackbar.open}
+                autoHideDuration={4000}
+                onClose={() => setSnackbar({ ...snackbar, open: false })}
+            >
+                <Alert severity={snackbar.severity}>{snackbar.message}</Alert>
+            </Snackbar>
+
+            <Dialog open={deleteDialog.open} onClose={() => setDeleteDialog({ open: false, projectId: null })}>
+                <DialogTitle>Confirm Deletion</DialogTitle>
+                <DialogContent>
+                    <TextField
+                        label="Admin Password"
+                        type="password"
+                        fullWidth
+                        value={deletePassword}
+                        onChange={(e) => setDeletePassword(e.target.value)}
+                    />
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setDeleteDialog({ open: false, projectId: null })}>Cancel</Button>
+                    <Button color="error" onClick={handleDeleteConfirmed}>Delete</Button>
+                </DialogActions>
+            </Dialog>
+        </Box>
+    );
+}

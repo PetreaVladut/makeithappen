@@ -1,0 +1,115 @@
+import React, { useEffect, useState } from 'react';
+import { Typography, Stack, Button, Popover, Box } from '@mui/material';
+import TeamInfoPanel from './TeamInfoPanel';
+import DetailRow from './DetailRow';
+import { renderFormattedHTML } from '../postcard/postcardMUI/utils/htmlRender.jsx';
+import { authFetch } from '../../../Auth/Utilities/authFetch';
+import { motion, AnimatePresence } from 'framer-motion';
+
+function calculateSimilarityScore(base, compare) {
+    const baseWords = new Set((base.nume + ' ' + base.descriere).toLowerCase().split(/\W+/));
+    const compareWords = new Set((compare.nume + ' ' + compare.descriere).toLowerCase().split(/\W+/));
+    let common = 0;
+    for (let word of baseWords) {
+        if (compareWords.has(word)) common++;
+    }
+    return common;
+}
+
+export default function ProjectDetailsContent({ project, onRelatedClick }) {
+    const [related, setRelated] = useState([]);
+    const [anchorEl, setAnchorEl] = useState(null);
+    const [hoveredProject, setHoveredProject] = useState(null);
+
+    useEffect(() => {
+        if (!project || !project.industrie) return;
+
+        authFetch('/posts/all/', { method: 'GET' })
+            .then(res => res.ok ? res.json() : Promise.reject(res))
+            .then(data => {
+                const candidates = data.filter(p => p.id !== project.id);
+                const scored = candidates.map(p => ({ ...p, score: calculateSimilarityScore(project, p) }));
+                const topRelated = scored
+                    .filter(p => p.industrie === project.industrie || p.score > 0)
+                    .sort((a, b) => b.score - a.score)
+                    .slice(0, 5);
+                setRelated(topRelated);
+            })
+            .catch(() => setRelated([]));
+    }, [project]);
+
+    const handleHover = (event, proj) => {
+        setAnchorEl(event.currentTarget);
+        setHoveredProject(proj);
+    };
+
+    const handleHoverLeave = () => {
+        setAnchorEl(null);
+        setHoveredProject(null);
+    };
+
+    return (
+        <AnimatePresence mode="wait">
+            <motion.div
+                key={project.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.3 }}
+            >
+                <Typography variant="h6" gutterBottom>{project.nume}</Typography>
+
+                {renderFormattedHTML(project.descriere)}
+
+                <DetailRow label="Industry" value={project.industrie?.label} />
+                <DetailRow label="Date" value={`${project.data_inceput} – ${project.data_final}`} />
+                <DetailRow label="Team Size" value={`${project.nr_de_utilizatori}/${project.nr_max_de_utilizatori}`} />
+
+                <Typography variant="subtitle1" mt={3}>Team Information</Typography>
+                <TeamInfoPanel projectId={project.id} showMeta />
+
+                {related.length > 0 && (
+                    <>
+                        <Typography variant="subtitle1" mt={4}>Related Projects</Typography>
+                        <Stack spacing={1} mt={1}>
+                            {related.map((p) => (
+                                <Button
+                                    key={p.id}
+                                    variant="text"
+                                    onClick={() => onRelatedClick?.(p)}
+                                    onMouseEnter={(e) => handleHover(e, p)}
+                                    onMouseLeave={handleHoverLeave}
+                                    sx={{ justifyContent: 'flex-start', textTransform: 'none' }}
+                                >
+                                    {p.nume}
+                                </Button>
+                            ))}
+                        </Stack>
+
+                        <Popover
+                            open={!!hoveredProject}
+                            anchorEl={anchorEl}
+                            onClose={handleHoverLeave}
+                            anchorOrigin={{ vertical: 'top', horizontal: 'right' }}
+                            transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+                            disableRestoreFocus
+                        >
+                            <Box p={2} maxWidth={300}>
+                                <Typography fontWeight={600}>{hoveredProject?.nume}</Typography>
+                                <Typography variant="body2" gutterBottom>
+                                    {hoveredProject?.descriere?.slice(0, 100)}...
+                                </Typography>
+                                <Typography variant="caption" display="block">
+                                    Team: {hoveredProject?.nr_de_utilizatori}/{hoveredProject?.nr_max_de_utilizatori}
+                                </Typography>
+                                <Typography variant="caption">
+                                    {hoveredProject?.data_inceput} – {hoveredProject?.data_final}
+                                </Typography>
+                            </Box>
+                        </Popover>
+                    </>
+                )}
+            </motion.div>
+        </AnimatePresence>
+    );
+}

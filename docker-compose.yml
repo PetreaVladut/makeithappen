@@ -1,0 +1,91 @@
+version: '3.8'
+
+services:
+  django:
+    build: ./backend
+    container_name: django_app
+    command: python3 manage.py runserver 0.0.0.0:5000
+    volumes:
+      - ./backend:/app
+    ports:
+      - "5000:5000"
+    depends_on:
+      - postgres
+    env_file:
+      - .env
+    environment:
+      - DEBUG=1
+      - DATABASE_HOST=${DB_HOST}
+      - DATABASE_PORT=${DB_PORT}
+      - DATABASE_NAME=${DB_NAME}
+      - DATABASE_USER=${DB_USER}
+      - DATABASE_PASSWORD=${DB_PASSWORD}
+      - DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY}
+
+#  node:
+#    build: ./frontend
+#    container_name: node_app
+#    volumes:
+#      - ./frontend:/app
+#      - /app/node_modules
+#    ports:
+#      - "5001:5001"
+#    stdin_open: true
+#    tty: true
+#    env_file:
+#      - .env
+
+  node:
+    build: ./frontend
+    volumes:
+      - ./frontend:/app
+      - .env:/app/.env
+    #command: ["npm", "run", "build"]
+
+  postgres:
+    image: postgres:15
+    container_name: postgres_db
+    restart: always
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  nginx:
+    image: nginx:stable
+    container_name: nginx_proxy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx:/etc/nginx/conf.d
+      - ./certbot/www:/var/www/certbot
+      - ./certbot/conf:/etc/letsencrypt
+      - ./frontend/dist:/usr/share/nginx/html
+      - ./backend/media:/media
+    depends_on:
+     # - node
+      - django
+
+  certbot:
+    image: certbot/certbot
+    container_name: certbot
+    volumes:
+      - ./certbot/www:/var/www/certbot
+      - ./certbot/conf:/etc/letsencrypt
+    command: certonly --webroot --webroot-path=/var/www/certbot --email iosif.nagy04@e-uvt.ro --agree-tos --no-eff-email -d makeithappen.e-uvt.ro
+
+  adminer:
+    image: adminer
+    container_name: my_adminer
+    ports:
+      - "5002:5002"
+
+volumes:
+  postgres_data:
