@@ -45,35 +45,34 @@ export default function TeamAbout({
 
     const { founder, leaders, others } = groupMembers(teamData.members);
 
-    const handleKickMember = async () => {
-        if (!memberToKick) return;
+    const handleKickMember = async (userId) => {
+    if (!userId) return;
 
-        setKickingMemberId(memberToKick);
-        setConfirmDialogOpen(false);
+    setKickingMemberId(userId);
+    setConfirmDialogOpen(false);
 
-        try {
-            const res = await authFetch("/posts/team/kick/", {
-                method: "POST",
-                body: JSON.stringify({ user_id: memberToKick }),
-            });
+    try {
+        const res = await authFetch("/posts/team/kick/", {
+            method: "POST",
+            body: JSON.stringify({ user_id: userId }),
+        });
 
-            if (res.ok) {
-                await new Promise(resolve => setTimeout(resolve, 300));
-                setTeamData(prev => ({
-                    ...prev,
-                    members: prev.members.filter(m => m.user_id !== memberToKick)
-                }));
-            } else {
-                const err = await res.json();
-                alert(err.error || "Failed to remove member.");
-            }
-        } catch (e) {
-            alert("Unexpected error while removing member.");
-        } finally {
-            setKickingMemberId(null);
-            setMemberToKick(null);
+        if (res.ok) {
+            await new Promise(resolve => setTimeout(resolve, 300));
+            setTeamData(prev => ({
+                ...prev,
+                members: prev.members.filter(m => m.user_id !== userId)
+            }));
+        } else {
+            const err = await res.json();
+            alert(err.error || "Failed to remove member.");
         }
-    };
+    } catch (e) {
+        alert("Unexpected error while removing member.");
+    } finally {
+        setKickingMemberId(null);
+    }
+};
 
 
 

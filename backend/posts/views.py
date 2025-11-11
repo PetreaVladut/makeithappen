@@ -1,22 +1,32 @@
 import os
-import profile
+import random
+import string
 from datetime import timedelta
-
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.shortcuts import render, get_object_or_404
 from django.utils import timezone
-
-import random, string
-
+from django.core.mail import send_mail
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-
+from applications.models import Notification
 from .models import IdeaPost, Industry, TeamMember, Team
 from .post_serializers import PostSerializer, IndustrySerializer, TeamSerializer, PublicPostSerializer
 
+def send_notification(user, message, subject="New notification - MakeItHappen"):
+    Notification.objects.create(user=user, message=message)
+    try:
+        send_mail(
+            subject=subject,
+            message=message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[user.email],
+            fail_silently=False,
+        )
+    except Exception as e:
+        print(f"Eroare la trimiterea emailului: {e}")
 
 def generate_team_code(length=6):
     return ''.join(random.choices(string.ascii_letters + string.digits, k=length))
@@ -30,23 +40,16 @@ def create_post(request):
     profile = request.user.profile
     role = profile.role
     now = timezone.now()
-
     if role not in ['initiator', 'admin']:
         return Response({"error": "Permission denied."}, status=status.HTTP_403_FORBIDDEN)
-
     serializer = PostSerializer(data=request.data, context={'request': request})
     if serializer.is_valid():
-        post = serializer.save(
-            enable_disable=(role == "admin"),
-            isPending=(role == "initiator")
-        )
+        post = serializer.save(enable_disable=(role == "admin"), isPending=(role == "initiator"))
         profile.last_post_time = now
         profile.save()
-        return Response(
-            {'message': 'Post created successfully!', 'post': PostSerializer(post).data},
-            status=status.HTTP_201_CREATED
-        )
-
+        mesaj = f"Ideea ta '{post.nume}' a fost creată cu succes și a fost trimisă pentru procesare! În scurt timp o vei putea vedea în lista ta de proiecte!"
+        send_notification(request.user, mesaj)
+        return Response({'message': 'Post created successfully!', 'post': PostSerializer(post).data}, status=status.HTTP_201_CREATED)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 @api_view(['GET'])
@@ -69,16 +72,11 @@ def get_public_posts(request):
 def delete_post(request, post_id):
     post = get_object_or_404(IdeaPost, id=post_id)
     profile = request.user.profile
-
     if post.user != request.user and profile.role != "admin":
-        return Response({"error": "You do not have permission to delete this post."},
-                        status=status.HTTP_403_FORBIDDEN)
-
+        return Response({"error": "You do not have permission to delete this post."}, status=status.HTTP_403_FORBIDDEN)
     password = request.data.get("password")
     if password != "ciTTuVt2025!@":
-        return Response({"error": "Invalid password. You are not authorized to delete this post."},
-                        status=status.HTTP_403_FORBIDDEN)
-
+        return Response({"error": "Invalid password. You are not authorized to delete this post."}, status=status.HTTP_403_FORBIDDEN)
     for file_path in post.documents or []:
         full_path = os.path.join(settings.MEDIA_ROOT, file_path)
         if os.path.isfile(full_path):
@@ -86,28 +84,23 @@ def delete_post(request, post_id):
                 os.remove(full_path)
             except Exception as e:
                 print(f"⚠️ Could not delete file {full_path}: {e}")
-
     post.delete()
-    return Response({'message': 'The post and associated documents have been deleted successfully!'},
-                    status=status.HTTP_200_OK)
+    return Response({'message': 'The post and associated documents have been deleted successfully!'}, status=status.HTTP_200_OK)
 
 @api_view(['PUT'])
 @permission_classes([IsAuthenticated])
 def update_post(request, post_id):
     post = get_object_or_404(IdeaPost, id=post_id)
     profile = request.user.profile
-
     if post.user != request.user and profile.role != "admin":
-        return Response({"error": "You do not have permission to update this post."},
-                        status=status.HTTP_403_FORBIDDEN)
-
+        return Response({"error": "You do not have permission to update this post."}, status=status.HTTP_403_FORBIDDEN)
     serializer = PostSerializer(post, data=request.data, partial=True)
     if serializer.is_valid():
         serializer.save()
-        return Response({'message': 'The post has been updated successfully!', 'post': serializer.data},
-                        status=status.HTTP_200_OK)
+        mesaj = f"Ideea ta '{post.nume}' a fost actualizată cu succes!"
+        send_notification(post.user, mesaj)
+        return Response({'message': 'The post has been updated successfully!', 'post': serializer.data}, status=status.HTTP_200_OK)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
 
 @api_view(['GET'])
 def get_industries(request):
@@ -123,26 +116,19 @@ def get_user_posts(request):
     serializer = PostSerializer(posts, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
 
-
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_team(request):
     team_name = request.data.get("name")
     if not team_name:
         return Response({"error": "Missing 'name' field."}, status=400)
-
     if TeamMember.objects.filter(user=request.user).exists():
         return Response({"error": "You are already in a team."}, status=400)
-
     code = generate_team_code()
     team = Team.objects.create(name=team_name, code=code)
-    TeamMember.objects.create(
-        user=request.user,
-        team=team,
-        is_leader=True,
-        is_founder=True
-    )
-
+    TeamMember.objects.create(user=request.user, team=team, is_leader=True, is_founder=True)
+    mesaj = f"Echipa ta '{team_name}' a fost creată cu succes! Invită-ți colegii distribuind codul unic: {code} sau codul QR!"
+    send_notification(request.user, mesaj)
     return Response({"message": "Team created successfully!", "code": code}, status=201)
 
 @api_view(['POST'])
@@ -151,42 +137,31 @@ def join_team(request):
     try:
         code = request.data.get("code")
         user = request.user
-
         if not code:
             return Response({"error": "Missing 'code' parameter."}, status=400)
-
-        # Try to find the team
         try:
             team = Team.objects.get(code=code)
         except Team.DoesNotExist:
             return Response({"error": "Invalid team code."}, status=404)
-
-        # ✅ Check if the user is already in this team
         if TeamMember.objects.filter(user=user, team=team).exists():
             return Response({"message": "You are already a member of this team."}, status=200)
-
-        # 🚫 If user is in another team
         if TeamMember.objects.filter(user=user).exclude(team=team).exists():
             return Response({"error": "You are already in a different team."}, status=400)
-
-        # ✅ Check team size limit
         if TeamMember.objects.filter(team=team).count() >= 10:
             return Response({"error": "Team is full (max 10 members)."}, status=400)
-
         if TeamMember.objects.filter(user=request.user, team=team).exists():
             return Response({"error": "User already in team."}, status=400)
-
-        # ✅ Create membership
         TeamMember.objects.create(user=user, team=team)
+        membership = TeamMember.objects.get(team=team, is_founder=True)
+        mesaj = f"Utilizatorul '{request.user.username}' s-a alăturat echipei tale!"
+        send_notification(membership.user, mesaj)
+        mesaj = f"Ai intrat cu succes în echipa '{team.name}'!"
+        send_notification(request.user, mesaj)
         return Response({"message": "Joined team successfully!"}, status=200)
-
-
     except Exception as e:
         import traceback
         traceback.print_exc()
         return Response({"error": f"Internal server error: {str(e)}"}, status=500)
-
-
 
 @api_view(['DELETE'])
 @permission_classes([IsAuthenticated])
@@ -196,40 +171,30 @@ def delete_team(request):
         membership = TeamMember.objects.get(user=user, is_founder=True)
     except TeamMember.DoesNotExist:
         return Response({"error": "Only the team founder can delete the team."}, status=403)
-
     team = membership.team
     team.delete()
+    mesaj = f"Echipa ta '{team.name}' a fost ștearsă cu succes"
+    send_notification(request.user, mesaj)
     return Response({"message": "Team deleted successfully."}, status=200)
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def leave_team(request):
     user = request.user
-
     try:
         membership = TeamMember.objects.select_related('team').get(user=user)
     except TeamMember.DoesNotExist:
         return Response({"error": "You are not part of any team."}, status=400)
-
     team = membership.team
     total_members = TeamMember.objects.filter(team=team).count()
-
-    # Case 1: You're the only member in the team
     if total_members == 1:
-        return Response({
-            "error": "You are the only member in the team. If you want to leave, you must delete the team."
-        }, status=400)
-
-    # Case 2: You're the founder and more people exist
+        return Response({"error": "You are the only member in the team. If you want to leave, you must delete the team."}, status=400)
     if membership.is_founder:
-        return Response({
-            "error": "You are the founder of the team. You must transfer leadership before leaving."
-        }, status=400)
-
-    # Case 3: Valid leave
+        return Response({"error": "You are the founder of the team. You must transfer leadership before leaving."}, status=400)
     membership.delete()
+    mesaj = f"Ai părăsit cu succes echipa '{team.name}!"
+    send_notification(request.user, mesaj)
     return Response({"message": "You have left the team successfully."}, status=200)
-
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -237,26 +202,22 @@ def kick_member(request):
     target_user_id = request.data.get("user_id")
     if not target_user_id:
         return Response({"error": "Missing 'user_id' parameter."}, status=400)
-
     try:
         leader_membership = TeamMember.objects.get(user=request.user, is_leader=True)
     except TeamMember.DoesNotExist:
         return Response({"error": "You are not authorized to kick members."}, status=403)
-
     team = leader_membership.team
-
     try:
         target_membership = TeamMember.objects.get(user__id=target_user_id, team=team)
     except TeamMember.DoesNotExist:
         return Response({"error": "Target user is not in your team."}, status=404)
-
     if target_membership.user == request.user:
         return Response({"error": "You can't kick yourself."}, status=400)
-
     if target_membership.is_founder:
         return Response({"error": "You can't kick the founder of the team."}, status=403)
-
     target_membership.delete()
+    mesaj = f"Ai fost exclus din echipa '{team.name}' de către: {request.user.username}!"
+    send_notification(target_membership.user, mesaj)
     return Response({"message": "User kicked from team."}, status=200)
 
 @api_view(['POST'])
@@ -265,36 +226,29 @@ def transfer_founder(request):
     new_leader_id = request.data.get("user_id")
     if not new_leader_id:
         return Response({"error": "Missing 'user_id' parameter."}, status=400)
-
     try:
         current_leader = TeamMember.objects.get(user=request.user, is_leader=True)
     except TeamMember.DoesNotExist:
         return Response({"error": "Only leaders can transfer leadership."}, status=403)
-
     team = current_leader.team
-
     try:
         new_leader = TeamMember.objects.get(user__id=new_leader_id, team=team)
     except TeamMember.DoesNotExist:
         return Response({"error": "The selected user is not in your team."}, status=404)
-
-    # Update roles
     current_leader.is_leader = False
     current_leader.is_founder = False
     current_leader.save()
-
     new_leader.is_leader = True
     new_leader.is_founder = True
     new_leader.save()
-
-    # Get user info
     new_user = new_leader.user
     full_name = f"{new_user.first_name} {new_user.last_name}".strip()
     username = new_user.username
-
-    return Response({
-        "message": f"Leadership transferred successfully to {full_name or username} ({username})."
-    }, status=200)
+    mesaj = f"Ai fost promovat la 'Lider' pentru echipa '{team.name}'!"
+    send_notification(new_leader.user, mesaj)
+    mesaj = f"Nu mai esti liderul acestei echipe: '{team.name}'!"
+    send_notification(current_leader.user, mesaj)
+    return Response({"message": f"Leadership transferred successfully to {full_name or username} ({username})."}, status=200)
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -303,14 +257,11 @@ def get_team_members(request):
         current_member = TeamMember.objects.select_related('team', 'user').get(user=request.user)
     except TeamMember.DoesNotExist:
         return Response({"error": "You are not part of any team."}, status=403)
-
     team_members = TeamMember.objects.filter(team=current_member.team).select_related('user')
-
     members_data = []
     for member in team_members:
         user = member.user
         profile = getattr(user, 'profile', None)
-
         members_data.append({
             "user_id": user.id,
             "username": user.username,
@@ -321,37 +272,32 @@ def get_team_members(request):
             "is_leader": member.is_leader,
             "is_founder": member.is_founder,
         })
-
-    return Response({
-        "team": current_member.team.name,
-        "code": current_member.team.code,
-        "members": members_data
-    }, status=200)
+    return Response({"team": current_member.team.name, "code": current_member.team.code, "members": members_data}, status=200)
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def accept_post(request, post_id):
     user = request.user
+    post = get_object_or_404(IdeaPost, id=post_id)
     if user.profile.role != "admin":
         return Response({"error": "Only admins can accept posts."}, status=status.HTTP_403_FORBIDDEN)
-
     updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=True, isPending=False)
-
     if updated == 0:
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
-
+    mesaj = f"Ideea ta a fost acceptată de către staff. O poți vedea în dashboard!"
+    send_notification(post.user, mesaj)
     return Response({"message": "Project accepted successfully."}, status=status.HTTP_200_OK)
-
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def reject_post(request, post_id):
     user = request.user
+    post = get_object_or_404(IdeaPost, id=post_id)
     if user.profile.role != "admin":
         return Response({"error": "Only admins can reject posts."}, status=status.HTTP_403_FORBIDDEN)
-
     updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=False, isPending=False)
-
     if updated == 0:
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
+    mesaj = f"Ideea ta a fost respinsă de către staff. Revizuiește datele și încearcă din nou!"
+    send_notification(post.user, mesaj)
     return Response({"message": "Project rejected successfully."}, status=status.HTTP_200_OK)

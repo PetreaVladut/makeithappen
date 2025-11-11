@@ -19,7 +19,7 @@ export default function JoinTeam({ disabled = false }) {
                 margin="normal"
                 value={code}
                 onChange={(e) => {
-                    const newValue = e.target.value.toUpperCase(); // optional: uppercase input
+                    const newValue = e.target.value; // optional: uppercase input
                     if (newValue.length <= TEAM_CODE_LENGTH) {
                         setCode(newValue);
                     }
