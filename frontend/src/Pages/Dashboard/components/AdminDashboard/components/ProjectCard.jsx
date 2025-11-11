@@ -53,12 +53,48 @@ export default function ProjectCard({
     const [expanded, setExpanded] = useState(false);
     const [popoverOpen, setPopoverOpen] = useState(false);
     const [anchorEl, setAnchorEl] = useState(null);
+    const [applicantsCount, setApplicantsCount] = useState({ individual: 0, team: 0, pending: 0 });
 
     const shortHtml = renderSafeHtml(project.descriere || '', true);
     const fullHtml = renderSafeHtml(project.descriere || '', false);
     const isShort = stripHtml(project.descriere || '').split(' ').length <= 15;
     const shouldAutoExpand = isShort && !expanded;
     const isPinned = pinnedProjects.includes(project.id);
+
+    // Fetch applicants count
+    React.useEffect(() => {
+        const fetchApplicantsCount = async () => {
+            try {
+                const [individualsRes, teamsRes] = await Promise.all([
+                    fetch(`/api/applications/posts/applicants/${project.id}/`, {
+                        headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` }
+                    }),
+                    fetch(`/api/applications/posts/team-applicants/${project.id}/`, {
+                        headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` }
+                    })
+                ]);
+
+                if (individualsRes.ok && teamsRes.ok) {
+                    const individuals = await individualsRes.json();
+                    const teams = await teamsRes.json();
+                    
+                    const pendingCount = 
+                        individuals.filter(a => a.status === 'pending').length +
+                        teams.filter(t => t.status === 'pending').length;
+
+                    setApplicantsCount({
+                        individual: individuals.length,
+                        team: teams.length,
+                        pending: pendingCount
+                    });
+                }
+            } catch (err) {
+                console.error('Error fetching applicants count:', err);
+            }
+        };
+
+        fetchApplicantsCount();
+    }, [project.id]);
 
     const handleTogglePin = () => {
         togglePinProject?.(project.id);
@@ -98,12 +134,39 @@ export default function ProjectCard({
                     display: 'flex',
                     flexDirection: 'column',
                     '&:hover': { borderColor: 'primary.main' },
+                    cursor: 'pointer',
                 }}
             >
                 <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                     <IconButton onClick={handleTogglePin} sx={{ position: 'absolute', top: 8, right: 8 }}>
                         {isPinned ? <StarIcon color="warning" /> : <StarBorderIcon />}
                     </IconButton>
+
+                    {/* Applicants Badge */}
+                    {(applicantsCount.individual > 0 || applicantsCount.team > 0) && (
+                        <Stack 
+                            direction="row" 
+                            spacing={0.5} 
+                            sx={{ position: 'absolute', top: 8, left: 8, zIndex: 10 }}
+                        >
+                            {applicantsCount.pending > 0 && (
+                                <Chip
+                                    label={`${applicantsCount.pending} Pending`}
+                                    color="warning"
+                                    size="small"
+                                    sx={{ fontWeight: 'bold', animation: 'pulse 2s infinite' }}
+                                />
+                            )}
+                            <Tooltip title={`${applicantsCount.individual} individual, ${applicantsCount.team} team(s)`}>
+                                <Chip
+                                    label={`👤 ${applicantsCount.individual + applicantsCount.team}`}
+                                    color="primary"
+                                    size="small"
+                                    variant="outlined"
+                                />
+                            </Tooltip>
+                        </Stack>
+                    )}
 
                     <Stack spacing={1}>
                         <motion.div whileHover={{ scale: 1.01 }}>

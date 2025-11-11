@@ -5,4 +5,5 @@ export { default as ProjectCard } from './components/ProjectCard';
 export { default as ProjectDetailsDialog } from './components/ProjectDetailsDialog';
 export { default as ProjectDetailsContent } from './ProjectDetailsContent';
 export { default as TeamInfoPanel } from './TeamInfoPanel';
+export { default as ApplicantsInfoPanel } from './ApplicantsInfoPanel';
 export { default as DetailRow } from './DetailRow';

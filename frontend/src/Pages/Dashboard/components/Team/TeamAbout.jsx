@@ -5,7 +5,8 @@ import {
     Chip, Button, Stack, Tooltip, Paper, Divider, Dialog,
     DialogTitle, DialogContent, DialogActions, IconButton
 } from "@mui/material";
-import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import QrCodeIcon from '@mui/icons-material/QrCode';
 import TransferWithinAStationIcon from '@mui/icons-material/TransferWithinAStation';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 import VisibilityIcon from '@mui/icons-material/Visibility';
@@ -17,8 +18,8 @@ export default function TeamAbout({
                                       setTeamData, // ✅ new
                                       userId,
                                       onLeave,
-                                      onToggleInfo,
-                                      showInfo,
+                                      onCopyCode,
+                                      onShowQr,
                                       leaving,
                                   }) {
 
@@ -187,10 +188,26 @@ export default function TeamAbout({
                             Code: <Chip label={teamData.code} size="small" color="primary" sx={{ fontWeight: 500 }} />
                         </Typography>
                     </Box>
-                    <Stack direction="row" spacing={1}>
-                        <Tooltip title="Toggle additional team info">
-                            <Button variant="outlined" startIcon={<InfoOutlinedIcon />} onClick={onToggleInfo}>
-                                {showInfo ? "Hide Info" : "Show Info"}
+                    <Stack direction="row" spacing={1} flexWrap="wrap">
+                        <Tooltip title="Copy team code">
+                            <Button 
+                                variant="outlined" 
+                                startIcon={<ContentCopyIcon />} 
+                                onClick={() => onCopyCode(teamData.code)}
+                                size="medium"
+                            >
+                                Copy Code
+                            </Button>
+                        </Tooltip>
+                        <Tooltip title="Show QR Code to share">
+                            <Button 
+                                variant="outlined" 
+                                startIcon={<QrCodeIcon />} 
+                                onClick={onShowQr}
+                                color="secondary"
+                                size="medium"
+                            >
+                                Show QR
                             </Button>
                         </Tooltip>
                         {isFounder && (

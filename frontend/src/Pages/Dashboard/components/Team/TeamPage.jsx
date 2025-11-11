@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
-    Box, Typography, Divider, Grid, CircularProgress, Alert, Collapse, Paper, Stack, Tabs, Tab,
+    Box, Typography, Divider, Grid, CircularProgress, Alert, Paper, Stack, Tabs, Tab,
     Fade, IconButton, Snackbar, Tooltip, Dialog, DialogTitle, DialogContent, Link, Button, DialogActions
 } from "@mui/material";
 import GroupAddIcon from '@mui/icons-material/GroupAdd';
@@ -27,7 +27,6 @@ export default function TeamPage() {
     const [loading, setLoading] = useState(true);
     const [leaving, setLeaving] = useState(false);
     const [error, setError] = useState("");
-    const [showTeamInfo, setShowTeamInfo] = useState(false);
     const [tabIndex, setTabIndex] = useState(0);
     const [copySuccess, setCopySuccess] = useState(false);
     const [qrOpen, setQrOpen] = useState(false);
@@ -37,6 +36,7 @@ export default function TeamPage() {
     const [alreadyAutoJoined, setAlreadyAutoJoined] = useState(false);
     const [joining, setJoining] = useState(false);
     const [successMessage, setSuccessMessage] = useState("");
+    const hasFetchedRef = useRef(false);
 
 
 
@@ -59,6 +59,10 @@ export default function TeamPage() {
     };
 
     useEffect(() => {
+        // Prevent multiple fetches on mount
+        if (hasFetchedRef.current) return;
+        hasFetchedRef.current = true;
+
         const fetchAndMaybeJoin = async () => {
             setLoading(true);
 
@@ -87,7 +91,8 @@ export default function TeamPage() {
         };
 
         fetchAndMaybeJoin();
-    }, [inviteCodeFromUrl]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
 
     const currentUser = teamData?.members?.find(m => m.user_id === userId);
@@ -237,6 +242,37 @@ export default function TeamPage() {
 
     if (error) return <Alert severity="error" sx={{ my: 3 }}>{error}</Alert>;
 
+    if (loading) {
+        return (
+            <Box
+                sx={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    minHeight: '60vh',
+                    gap: 2,
+                }}
+            >
+                <CircularProgress
+                    size={60}
+                    thickness={4}
+                    sx={{
+                        color: theme.palette.primary.main,
+                        animationDuration: '800ms',
+                    }}
+                />
+                <Typography
+                    variant="h6"
+                    color="text.secondary"
+                    sx={{ fontWeight: 500 }}
+                >
+                    Loading team information...
+                </Typography>
+            </Box>
+        );
+    }
+
     return (
         <Fade in={!fadeOutTeam} timeout={400}>
             <Box sx={{ px: { xs: 2, md: 5 }, py: 4 }}>
@@ -249,103 +285,67 @@ export default function TeamPage() {
 
                 <Divider sx={{ mb: 4 }} />
 
-                {teamData && (
+                {teamData ? (
+                    <Fade in timeout={500}>
+                        <Box sx={{ mb: 6 }}>
+                            <TeamAbout
+                                teamData={teamData}
+                                setTeamData={setTeamData}
+                                userId={userId}
+                                onLeave={handleLeaveTeam}
+                                leaving={leaving}
+                                onCopyCode={handleCopy}
+                                onShowQr={handleOpenQr}
+                            />
+                        </Box>
+                    </Fade>
+                ) : (
                     <>
-                        <Collapse in={showTeamInfo}>
-                            <Paper elevation={3} sx={{
-                                p: 3, mb: 4, borderRadius: 3,
-                                borderLeft: `6px solid ${theme.palette.primary.main}`,
-                                backgroundColor: theme.palette.mode === 'dark' ? '#1d2128' : '#ffffff',
-                                color: theme.palette.text.primary,
-                                transition: 'all 0.3s ease-in-out',
-                                boxShadow: theme.palette.mode === 'dark' ? 3 : 2,
-                            }}>
-                                <Stack direction="row" alignItems="center" justifyContent="space-between">
-                                    <Box>
-                                        <Typography variant="h6" gutterBottom>About Your Team</Typography>
-                                        <Typography variant="body2" sx={{ color: theme.palette.text.secondary }}>
-                                            Team Name: <strong>{teamData.team}</strong><br />
-                                            Team Code: <strong>{teamData.code}</strong><br />
-                                            Members: <strong>{teamData.members.length}</strong><br />
-                                            Role: <strong>{currentUser?.is_founder ? "Founder" : currentUser?.is_leader ? "Leader" : "Member"}</strong>
-                                        </Typography>
-                                    </Box>
-                                    <Stack direction="row" spacing={1}>
-                                        <Tooltip title="Copy team code">
-                                            <IconButton onClick={() => handleCopy(teamData.code)} color="primary">
-                                                <ContentCopyIcon />
-                                            </IconButton>
-                                        </Tooltip>
-                                        <Tooltip title="Show QR Code">
-                                            <IconButton onClick={handleOpenQr} color="secondary">
-                                                <QrCodeIcon />
-                                            </IconButton>
-                                        </Tooltip>
-                                    </Stack>
-                                </Stack>
-                            </Paper>
-                        </Collapse>
+                        <Tabs
+                            value={tabIndex}
+                            onChange={(_, val) => setTabIndex(val)}
+                            sx={{ mb: 2 }}
+                            indicatorColor="primary"
+                            textColor="primary"
+                            centered
+                        >
+                            <Tab icon={<GroupAddIcon />} iconPosition="start" label="Create Team" />
+                            <Tab icon={<MeetingRoomIcon />} iconPosition="start" label="Join Team" />
+                        </Tabs>
 
-                        <Fade in timeout={500}>
-                            <Box sx={{ mb: 6 }}>
-                                <TeamAbout
-                                    teamData={teamData}
-                                    setTeamData={setTeamData} // ✅ Add this
-                                    userId={userId}
-                                    onLeave={handleLeaveTeam}
-                                    leaving={leaving}
-                                    showInfo={showTeamInfo}
-                                    onToggleInfo={() => setShowTeamInfo(prev => !prev)}
-                                />
-
-                            </Box>
-                        </Fade>
+                        <Grid container spacing={4}>
+                            <Grid item xs={12}>
+                                {tabIndex === 0 ? (
+                                    <Fade in timeout={400}>
+                                        <Paper elevation={3} sx={{ p: 3 }}>
+                                            <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+                                                <GroupAddIcon color="primary" />
+                                                <Typography variant="subtitle1" fontWeight={600}>Create Team</Typography>
+                                            </Stack>
+                                            <CreateTeam
+                                                onCreated={() => {
+                                                    fetchData();
+                                                    setSuccessMessage("Team created successfully!");
+                                                }}
+                                                disabled={!!teamData}
+                                            />
+                                        </Paper>
+                                    </Fade>
+                                ) : (
+                                    <Fade in timeout={400}>
+                                        <Paper elevation={3} sx={{ p: 3 }}>
+                                            <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+                                                <MeetingRoomIcon color="primary" />
+                                                <Typography variant="subtitle1" fontWeight={600}>Join Team</Typography>
+                                            </Stack>
+                                            <JoinTeam onJoined={fetchData} disabled={!!teamData} inviteCodeFromUrl={inviteCodeFromUrl}  />
+                                        </Paper>
+                                    </Fade>
+                                )}
+                            </Grid>
+                        </Grid>
                     </>
                 )}
-
-                <Tabs
-                    value={tabIndex}
-                    onChange={(_, val) => setTabIndex(val)}
-                    sx={{ mb: 2 }}
-                    indicatorColor="primary"
-                    textColor="primary"
-                    centered
-                >
-                    <Tab icon={<GroupAddIcon />} iconPosition="start" label="Create Team" />
-                    <Tab icon={<MeetingRoomIcon />} iconPosition="start" label="Join Team" />
-                </Tabs>
-
-                <Grid container spacing={4}>
-                    <Grid item xs={12}>
-                        {tabIndex === 0 ? (
-                            <Fade in timeout={400}>
-                                <Paper elevation={3} sx={{ p: 3 }}>
-                                    <Stack direction="row" alignItems="center" spacing={1} mb={1}>
-                                        <GroupAddIcon color="primary" />
-                                        <Typography variant="subtitle1" fontWeight={600}>Create Team</Typography>
-                                    </Stack>
-                                    <CreateTeam
-                                        onCreated={() => {
-                                            fetchData();
-                                            setSuccessMessage("Team created successfully!");
-                                        }}
-                                        disabled={!!teamData}
-                                    />
-                                </Paper>
-                            </Fade>
-                        ) : (
-                            <Fade in timeout={400}>
-                                <Paper elevation={3} sx={{ p: 3 }}>
-                                    <Stack direction="row" alignItems="center" spacing={1} mb={1}>
-                                        <MeetingRoomIcon color="primary" />
-                                        <Typography variant="subtitle1" fontWeight={600}>Join Team</Typography>
-                                    </Stack>
-                                    <JoinTeam onJoined={fetchData} disabled={!!teamData} inviteCodeFromUrl={inviteCodeFromUrl}  />
-                                </Paper>
-                            </Fade>
-                        )}
-                    </Grid>
-                </Grid>
 
                 <Snackbar
                     open={copySuccess}

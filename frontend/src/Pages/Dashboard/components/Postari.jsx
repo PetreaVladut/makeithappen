@@ -121,19 +121,66 @@ const Postari = ({ posts, activeTab }) => {
     const [individuals, setIndividuals] = useState(posts[0].individuals);
     const [teams, setTeams] = useState(posts[0].teams);
     const [participants, setParticipants] = useState([]);
+    const [teamParticipants, setTeamParticipants] = useState([]);
     const [loadingParticipants, setLoadingParticipants] = useState(false);
+    const [userTeamStatus, setUserTeamStatus] = useState({ has_team: false });
+    const [loadingTeamStatus, setLoadingTeamStatus] = useState(true);
+    const [applicationStatus, setApplicationStatus] = useState({
+        has_individual_application: false,
+        has_team_application: false,
+        has_any_application: false,
+        loading: true
+    });
     const post = posts[0];
-    const totalApplicants = individuals + teams;
-    const isFull = totalApplicants >= post.size;
+    // individuals now includes both individual applicants and team members
+    const isFull = individuals >= post.size;
 
     const token = localStorage.getItem("accessToken");
 
     useEffect(() => {
         if (activeTab === "participants") {
             fetchParticipants();
+            fetchTeamParticipants();
         }
     }, [activeTab]);
 
+    useEffect(() => {
+        checkTeamStatus();
+        checkApplicationStatus();
+    }, []);
+
+
+    const checkTeamStatus = async () => {
+        try {
+            const res = await axios.get(`/api/applications/team-status/`, {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            });
+            setUserTeamStatus(res.data);
+        } catch (err) {
+            console.error("Error checking team status:", err);
+        } finally {
+            setLoadingTeamStatus(false);
+        }
+    };
+
+    const checkApplicationStatus = async () => {
+        try {
+            const res = await axios.get(`/api/applications/posts/${post.id}/application-status/`, {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            });
+            setApplicationStatus({
+                ...res.data,
+                loading: false
+            });
+        } catch (err) {
+            console.error("Error checking application status:", err);
+            setApplicationStatus(prev => ({ ...prev, loading: false }));
+        }
+    };
 
     const fetchParticipants = async () => {
         setLoadingParticipants(true);
@@ -148,6 +195,19 @@ const Postari = ({ posts, activeTab }) => {
             console.error("Error fetching applicants:", err);
         } finally {
             setLoadingParticipants(false);
+        }
+    };
+
+    const fetchTeamParticipants = async () => {
+        try {
+            const res = await axios.get(`/api/applications/posts/team-applicants/${post.id}/`, {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            });
+            setTeamParticipants(res.data);
+        } catch (err) {
+            console.error("Error fetching team applicants:", err);
         }
     };
 
@@ -168,9 +228,50 @@ const Postari = ({ posts, activeTab }) => {
                 )
             );
 
-            // await fetchParticipants(); de vazut aici ce si cum
+            // Refresh post data to update the members count bar
+            try {
+                const postRes = await axios.get(`/api/posts/public/`);
+                const updatedPost = postRes.data.find(p => p.id === post.id);
+                if (updatedPost) {
+                    setIndividuals(updatedPost.nr_de_utilizatori);
+                }
+            } catch (refreshErr) {
+                console.error("Error refreshing post data:", refreshErr);
+            }
         } catch (err) {
             console.error("Error during decision:", err);
+        }
+    };
+
+    const handleTeamDecision = async (teamId, type) => {
+        try {
+            await axios.post(
+                `/api/applications/posts/${post.id}/${type}-team/${teamId}/`,
+                {},
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                }
+            );
+            setTeamParticipants(prev =>
+                prev.map(p =>
+                    p.team === teamId ? { ...p, status: type === "accept" ? "accepted" : "rejected" } : p
+                )
+            );
+            
+            // Refresh post data to update the members count bar
+            try {
+                const postRes = await axios.get(`/api/posts/public/`);
+                const updatedPost = postRes.data.find(p => p.id === post.id);
+                if (updatedPost) {
+                    setIndividuals(updatedPost.nr_de_utilizatori);
+                }
+            } catch (refreshErr) {
+                console.error("Error refreshing post data:", refreshErr);
+            }
+        } catch (err) {
+            console.error("Error during team decision:", err);
         }
     };
 
@@ -182,10 +283,28 @@ const Postari = ({ posts, activeTab }) => {
                 },
             });
             alert("Aplicarea a fost trimisă cu succes!");
-            // setIndividuals((prev) => prev + 1);
+            // Refresh application status
+            await checkApplicationStatus();
         } catch (err) {
             console.error("Eroare la aplicare:", err);
             alert("A apărut o eroare la aplicare. Verifică dacă ai deja aplicat sau dacă ești autentificat.");
+        }
+    };
+
+    const handleTeamApply = async (ideaId) => {
+        try {
+            await axios.post(`/api/applications/posts/apply-team/${ideaId}/`, {}, {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            });
+            alert(`Echipa ta "${userTeamStatus.team_name}" a aplicat cu succes la acest proiect!`);
+            // Refresh application status
+            await checkApplicationStatus();
+        } catch (err) {
+            console.error("Eroare la aplicarea ca echipă:", err);
+            const errorMsg = err.response?.data?.error || "A apărut o eroare la aplicarea ca echipă.";
+            alert(errorMsg);
         }
     };
 
@@ -302,7 +421,7 @@ const Postari = ({ posts, activeTab }) => {
                             fullWidth
                             variant="contained"
                             color="success"
-                            disabled={isFull}
+                            disabled={isFull || applicationStatus.has_individual_application || applicationStatus.has_team_application || applicationStatus.loading}
                             onClick={() => handleApply(post.id, "individual")}
                             sx={{
                                 whiteSpace: "normal",
@@ -312,14 +431,14 @@ const Postari = ({ posts, activeTab }) => {
                                 minWidth: 120,
                             }}
                         >
-                            APPLY INDIVIDUALLY
+                            {applicationStatus.has_individual_application ? "✓ ALREADY APPLIED" : "APPLY INDIVIDUALLY"}
                         </Button>
                         <Button
                             fullWidth
                             variant="contained"
                             color="info"
-                            // disabled={isFull}
-                            disabled={true}
+                            disabled={isFull || !userTeamStatus.has_team || loadingTeamStatus || applicationStatus.has_team_application || applicationStatus.has_individual_application || applicationStatus.loading}
+                            onClick={() => handleTeamApply(post.id)}
                             sx={{
                                 whiteSpace: "normal",
                                 textAlign: "center",
@@ -329,19 +448,46 @@ const Postari = ({ posts, activeTab }) => {
                                 color: '#fff'
                             }}
                         >
-                            APPLY AS A TEAM (soon!)
+                            {applicationStatus.has_team_application 
+                                ? "✓ TEAM APPLIED" 
+                                : loadingTeamStatus 
+                                    ? "Loading..." 
+                                    : userTeamStatus.has_team 
+                                        ? `APPLY AS TEAM: ${userTeamStatus.team_name}` 
+                                        : "APPLY AS A TEAM (no team)"}
                         </Button>
                     </Box>
 
+                    {applicationStatus.has_individual_application && (
+                        <Typography mt={2} color="info.main" textAlign="center" fontWeight="bold">
+                            ✓ Ai aplicat deja individual la acest proiect!
+                        </Typography>
+                    )}
+
+                    {applicationStatus.has_team_application && (
+                        <Typography mt={2} color="info.main" textAlign="center" fontWeight="bold">
+                            ✓ Echipa ta a aplicat deja la acest proiect!
+                        </Typography>
+                    )}
+
+                    {!userTeamStatus.has_team && !loadingTeamStatus && !applicationStatus.has_any_application && (
+                        <Typography mt={2} color="warning.main" textAlign="center">
+                            💡 Nu ești parte dintr-o echipă. Creează sau alătură-te unei echipe pentru a aplica ca echipă!
+                        </Typography>
+                    )}
+
                     <Typography mt={3}>
-                        Already accepted members: {totalApplicants} out of {post.size}
+                        Already accepted members: {individuals} out of {post.size}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                        (Includes individual applicants and team members)
                     </Typography>
 
                     <Box mt={2} sx={{ backgroundColor: "rgba(255,255,255,0.15)", height: 10, borderRadius: 5 }}>
                         <Box
                             sx={{
-                                backgroundColor: isFull ? "#e57373" : "#81c784",
-                                width: `${(totalApplicants / post.size) * 100}%`,
+                                backgroundColor: individuals >= post.size ? "#e57373" : "#81c784",
+                                width: `${Math.min((individuals / post.size) * 100, 100)}%`,
                                 height: "100%",
                                 borderRadius: 5,
                                 transition: "width 0.5s ease",
@@ -349,7 +495,7 @@ const Postari = ({ posts, activeTab }) => {
                         />
                     </Box>
 
-                    {isFull && (
+                    {individuals >= post.size && (
                         <Typography mt={2} color="error">
                             Team is full. Applications are closed.
                         </Typography>
@@ -359,11 +505,11 @@ const Postari = ({ posts, activeTab }) => {
 
             {activeTab === "participants" && (
                 <Box sx={{ mt: 4 }}>
-                    <Typography variant="h4" mb={2}>Applicants</Typography>
+                    <Typography variant="h4" mb={2}>Individual Applicants</Typography>
                     {loadingParticipants ? (
                         <Typography>Loading...</Typography>
                     ) : participants.length === 0 ? (
-                        <Typography>No applicants yet.</Typography>
+                        <Typography>No individual applicants yet.</Typography>
                     ) : (
                         participants.map((participant, index) => {
                             const username = participant.username;
@@ -437,7 +583,7 @@ const Postari = ({ posts, activeTab }) => {
                                             borderRadius: 2,
                                             cursor: participant.cv ? "pointer" : "not-allowed",
                                             opacity: participant.cv ? 1 : 0.5,
-                                            pointerEvents: participant.cv ? "auto" : "none", // face să nu fie clickabil dacă nu există
+                                            pointerEvents: participant.cv ? "auto" : "none",
                                         }}
                                         onClick={() => {
                                             if (participant.cv) {
@@ -452,6 +598,122 @@ const Postari = ({ posts, activeTab }) => {
                             </Box>
                         );
                         })
+                    )}
+
+                    <Divider sx={{ my: 4, borderColor: "rgba(255,255,255,0.2)" }} />
+
+                    <Typography variant="h4" mb={2}>Team Applicants</Typography>
+                    {teamParticipants.length === 0 ? (
+                        <Typography>No team applicants yet.</Typography>
+                    ) : (
+                        teamParticipants.map((teamApp, index) => (
+                            <Box key={index} sx={{
+                                mb: 4,
+                                p: 3,
+                                border: "2px solid #1976d2",
+                                borderRadius: 2,
+                                background: "rgba(25, 118, 210, 0.1)"
+                            }}>
+                                <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
+                                    <Box>
+                                        <Typography variant="h5" fontWeight="bold" color="#90caf9">
+                                            🏆 {teamApp.team_name}
+                                        </Typography>
+                                        <Typography variant="body2" color="gray">
+                                            Applied by: {teamApp.applied_by_name} (@{teamApp.applied_by_username})
+                                        </Typography>
+                                        <Typography variant="caption" color="lightgray">
+                                            Status: {teamApp.status}
+                                        </Typography>
+                                    </Box>
+                                    <Box display="flex" gap={2}>
+                                        <Box
+                                            sx={{
+                                                width: 100,
+                                                height: 40,
+                                                backgroundColor: teamApp.status === "accepted" ? "gray" : "green",
+                                                color: "white",
+                                                fontWeight: "bold",
+                                                display: "flex",
+                                                alignItems: "center",
+                                                justifyContent: "center",
+                                                borderRadius: 2,
+                                                cursor: teamApp.status === "accepted" ? "not-allowed" : "pointer",
+                                                opacity: teamApp.status === "accepted" ? 0.5 : 1,
+                                                pointerEvents: teamApp.status === "accepted" ? "none" : "auto",
+                                            }}
+                                            onClick={() => handleTeamDecision(teamApp.team, "accept")}
+                                        >
+                                            Accept
+                                        </Box>
+                                        <Box
+                                            sx={{
+                                                width: 100,
+                                                height: 40,
+                                                backgroundColor: teamApp.status === "rejected" ? "gray" : "#7C0018",
+                                                color: "white",
+                                                fontWeight: "bold",
+                                                display: "flex",
+                                                alignItems: "center",
+                                                justifyContent: "center",
+                                                borderRadius: 2,
+                                                cursor: teamApp.status === "rejected" ? "not-allowed" : "pointer",
+                                                opacity: teamApp.status === "rejected" ? 0.5 : 1,
+                                                pointerEvents: teamApp.status === "rejected" ? "none" : "auto",
+                                            }}
+                                            onClick={() => handleTeamDecision(teamApp.team, "reject")}
+                                        >
+                                            Reject
+                                        </Box>
+                                    </Box>
+                                </Box>
+                                
+                                <Divider sx={{ my: 2, borderColor: "rgba(255,255,255,0.2)" }} />
+                                
+                                <Typography variant="h6" mb={1}>Team Members:</Typography>
+                                {teamApp.team_members?.map((member, idx) => (
+                                    <Box key={idx} sx={{
+                                        display: "flex",
+                                        justifyContent: "space-between",
+                                        alignItems: "center",
+                                        p: 1.5,
+                                        mb: 1,
+                                        borderRadius: 1,
+                                        background: "rgba(255,255,255,0.05)",
+                                        border: "1px solid rgba(255,255,255,0.1)"
+                                    }}>
+                                        <Box>
+                                            <Typography variant="body1" fontWeight="bold">
+                                                {member.numePrenume} {member.is_leader && "👑"}
+                                            </Typography>
+                                            <Typography variant="body2" color="gray">
+                                                @{member.username} • {member.email}
+                                            </Typography>
+                                        </Box>
+                                        {member.cv && (
+                                            <Box
+                                                sx={{
+                                                    px: 2,
+                                                    py: 1,
+                                                    backgroundColor: "#1976d2",
+                                                    color: "white",
+                                                    fontWeight: "bold",
+                                                    borderRadius: 1,
+                                                    cursor: "pointer",
+                                                    fontSize: "0.875rem"
+                                                }}
+                                                onClick={() => {
+                                                    const base = import.meta.env.VITE_BACKEND_URL || "";
+                                                    window.open(`${base}${member.cv}`, "_blank");
+                                                }}
+                                            >
+                                                📄 View CV
+                                            </Box>
+                                        )}
+                                    </Box>
+                                ))}
+                            </Box>
+                        ))
                     )}
                 </Box>
             )}

@@ -757,20 +757,14 @@ const PostCardMUI = ({ onSubmit }) => {
                       >
                         <Button
                           variant="contained"
-                          onClick={() =>
-                            handleApply("https://docs.google.com", "individual")
-                          }
-                          disabled={isTeamFull}
+                          disabled={true}
                         >
                           APPLY INDIVIDUALLY
                         </Button>
                         <Button
                           variant="contained"
                           color="success"
-                          onClick={() =>
-                            handleApply("https://docs.google.com", "team")
-                          }
-                          disabled={isTeamFull}
+                          disabled={true}
                         >
                           APPLY AS A TEAM
                         </Button>

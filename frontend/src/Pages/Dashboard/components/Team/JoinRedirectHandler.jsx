@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Box, CircularProgress, Typography, useTheme } from "@mui/material";
 import { authFetch } from "../../../Auth/Utilities/authFetch";
@@ -8,8 +8,13 @@ export default function JoinRedirectHandler() {
     const navigate = useNavigate();
     const theme = useTheme();
     const [error, setError] = useState(null);
+    const hasJoinedRef = useRef(false);
 
     useEffect(() => {
+        // Prevent multiple executions
+        if (hasJoinedRef.current) return;
+        hasJoinedRef.current = true;
+
         const joinTeam = async () => {
             try {
                 const delay = new Promise(resolve => setTimeout(resolve, 1000));
@@ -32,7 +37,8 @@ export default function JoinRedirectHandler() {
         };
 
         joinTeam();
-    }, [code, navigate]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [code]);
 
     return (
         <Box

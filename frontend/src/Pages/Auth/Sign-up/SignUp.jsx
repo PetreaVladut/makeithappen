@@ -98,6 +98,15 @@ export default function SignUp() {
     }
   };
 
+  // Redirect if already logged in
+  useEffect(() => {
+    const token = localStorage.getItem('accessToken');
+    const refreshToken = localStorage.getItem('refreshToken');
+    if (token && refreshToken) {
+      navigate('/dashboard');
+    }
+  }, [navigate]);
+
   useEffect(() => {
     const newErrors = {};
     ['first_name', 'last_name', 'username'].forEach(field => {

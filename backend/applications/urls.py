@@ -1,17 +1,34 @@
 from django.urls import path
 
-from .views import apply_to_idea, get_applicants_for_idea, get_user_applied_ideas, accept_applicant, reject_applicant, \
-    get_user_notifications, mark_notification_as_read, mark_all_notifications_as_read
+from .views import (
+    apply_to_idea, get_applicants_for_idea, get_user_applied_ideas, accept_applicant, reject_applicant,
+    get_user_notifications, mark_notification_as_read, mark_all_notifications_as_read,
+    apply_team_to_idea, get_team_applicants_for_idea, accept_team_applicant, reject_team_applicant,
+    get_user_team_applied_ideas, check_user_team_status, check_application_status,
+    delete_individual_application, delete_team_application
+)
 
 urlpatterns = [
+    # Individual applications
     path('posts/apply/<int:idea_id>/', apply_to_idea, name='apply_to_idea'),
     path('posts/applicants/<int:idea_id>/', get_applicants_for_idea, name='get_applicants_for_idea'),
-
     path('posts/my-applications/', get_user_applied_ideas, name='my_applications'),
     path('posts/<int:idea_id>/accept/<int:applicant_id>/', accept_applicant, name='accept-applicant'),
     path('posts/<int:idea_id>/reject/<int:applicant_id>/', reject_applicant, name='reject-applicant'),
+    path('posts/<int:idea_id>/delete-application/<int:applicant_id>/', delete_individual_application, name='delete-individual-application'),
+    
+    # Team applications
+    path('posts/apply-team/<int:idea_id>/', apply_team_to_idea, name='apply_team_to_idea'),
+    path('posts/team-applicants/<int:idea_id>/', get_team_applicants_for_idea, name='get_team_applicants_for_idea'),
+    path('posts/<int:idea_id>/accept-team/<int:team_id>/', accept_team_applicant, name='accept-team-applicant'),
+    path('posts/<int:idea_id>/reject-team/<int:team_id>/', reject_team_applicant, name='reject-team-applicant'),
+    path('posts/<int:idea_id>/delete-team-application/<int:team_id>/', delete_team_application, name='delete-team-application'),
+    path('posts/my-team-applications/', get_user_team_applied_ideas, name='my_team_applications'),
+    path('team-status/', check_user_team_status, name='check_user_team_status'),
+    path('posts/<int:idea_id>/application-status/', check_application_status, name='check_application_status'),
+    
+    # Notifications
     path('notifications/', get_user_notifications),
     path('notifications/<int:notification_id>/read/', mark_notification_as_read),
     path('notifications/mark-all-read/', mark_all_notifications_as_read),
-
 ]

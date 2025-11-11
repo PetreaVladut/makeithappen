@@ -19,6 +19,7 @@ import PostCardMUI from "./components/postcard/postcardMUI/PostCardMUI.jsx";
 import PendingProjectsPopup from "./components/PendingProjectsPopup.jsx";
 import MyProfile from "./components/MyProfile.jsx";
 import { SearchProvider, useSearch } from "./components/Search.jsx";
+import { NotificationProvider } from "./components/NotificationContext.jsx";
 import CreateTeam from "./components/Team/CreateTeam.jsx";
 import JoinTeam from "./components/Team/JoinTeam.jsx";
 import TeamPage from "./components/Team/TeamPage.jsx";
@@ -53,76 +54,86 @@ const stripHtml = (html) => {
     return text.length > 100 ? text.substring(0, 100) + "..." : text;
 };
 
-const PostPreviewCard = ({ title, description, category, onClick, statusBadge }) => (
-    <Card
-        sx={{
-            width: 250,
-            height: 250,
-            display: "flex",
-            flexDirection: "column",
-            justifyContent: "space-around",
-            textAlign: "center",
-            bgcolor: "#1e1e2f",
-            color: "white",
-            borderRadius: 3,
-            position: "relative",
-            transition: "transform 0.2s, box-shadow 0.2s",
-            "&:hover": {
-                transform: "translateY(-4px)",
-                boxShadow: "0 4px 20px rgba(0,0,0,0.4)",
-            },
-        }}
-    >
-        {statusBadge && (
-            <Box
-                sx={{
-                    position: "absolute",
-                    top: 12,
-                    right: 12,
-                    bgcolor:
-                        statusBadge === "Published"
-                            ? "success.main"
-                            : statusBadge === "Pending"
-                                ? "warning.main"
-                                : "error.main",
-                    color: "white",
-                    fontSize: 12,
-                    fontWeight: "bold",
-                    px: 1.5,
-                    py: 0.5,
-                    borderRadius: 1,
-                    zIndex: 1,
-                    pointerEvents: "none",
-                }}
-            >
-                {statusBadge}
-            </Box>
-        )}
-        <CardActionArea onClick={onClick} sx={{ height: "100%", p: 2 }}>
-            <CardContent>
-                <Typography variant="h6" fontWeight="bold" gutterBottom>
-                    {title}
-                </Typography>
-                <Typography variant="subtitle2" color="#90caf9" gutterBottom>
-                    {category}
-                </Typography>
-                <Typography
-                    variant="body2"
-                    color="gray"
+const PostPreviewCard = ({ title, description, category, onClick, statusBadge }) => {
+    const isTeamBadge = statusBadge && statusBadge.startsWith("🏆");
+    const badgeColor = isTeamBadge 
+        ? "#1976d2"  // Blue for team applications
+        : statusBadge === "Published"
+            ? "success.main"
+            : statusBadge === "Pending"
+                ? "warning.main"
+                : "error.main";
+    
+    return (
+        <Card
+            sx={{
+                width: 250,
+                height: 250,
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-around",
+                textAlign: "center",
+                bgcolor: "#1e1e2f",
+                color: "white",
+                borderRadius: 3,
+                position: "relative",
+                transition: "transform 0.2s, box-shadow 0.2s",
+                "&:hover": {
+                    transform: "translateY(-4px)",
+                    boxShadow: "0 4px 20px rgba(0,0,0,0.4)",
+                },
+            }}
+        >
+            {statusBadge && (
+                <Box
                     sx={{
+                        position: "absolute",
+                        top: 12,
+                        right: 12,
+                        bgcolor: badgeColor,
+                        color: "white",
+                        fontSize: 12,
+                        fontWeight: "bold",
+                        px: 1.5,
+                        py: 0.5,
+                        borderRadius: 1,
+                        zIndex: 1,
+                        pointerEvents: "none",
+                        maxWidth: "calc(100% - 24px)",
+                        whiteSpace: "nowrap",
                         overflow: "hidden",
                         textOverflow: "ellipsis",
-                        display: "-webkit-box",
-                        WebkitLineClamp: 3,
-                        WebkitBoxOrient: "vertical",
                     }}
                 >
-                    {stripHtml(description)}
-                </Typography>
-            </CardContent>
-        </CardActionArea>
-    </Card>
-);
+                    {statusBadge}
+                </Box>
+            )}
+            <CardActionArea onClick={onClick} sx={{ height: "100%", p: 2 }}>
+                <CardContent>
+                    <Typography variant="h6" fontWeight="bold" gutterBottom>
+                        {title}
+                    </Typography>
+                    <Typography variant="subtitle2" color="#90caf9" gutterBottom>
+                        {category}
+                    </Typography>
+                    <Typography
+                        variant="body2"
+                        color="gray"
+                        sx={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            display: "-webkit-box",
+                            WebkitLineClamp: 3,
+                            WebkitBoxOrient: "vertical",
+                        }}
+                    >
+                        {stripHtml(description)}
+                    </Typography>
+                </CardContent>
+            </CardActionArea>
+        </Card>
+    );
+};
 
 
 function DashboardContent(props) {
@@ -228,7 +239,13 @@ function DashboardContent(props) {
                     appsData.applications.forEach((a) => {
                         const base = postMap[a.idea_id];
                         if (!base) return;
-                        const entry = { ...base, status: a.status, applied_at: a.applied_at };
+                        const entry = { 
+                            ...base, 
+                            status: a.status, 
+                            applied_at: a.applied_at,
+                            application_type: a.application_type || "individual",
+                            team_name: a.team_name || null
+                        };
                         if (a.status === "pending") grouped.applied.push(entry);
                         else if (a.status === "accepted") grouped.accepted.push(entry);
                         else if (a.status === "rejected") grouped.rejected.push(entry);
@@ -247,7 +264,7 @@ function DashboardContent(props) {
             }
         };
         fetchAll();
-    }, []);
+    }, [location.pathname]);
 
     const getPageTitle = () => {
         switch (location.pathname) {
@@ -377,18 +394,24 @@ function DashboardContent(props) {
                                     ) : (
                                         getFilteredPosts().map((p) => {
                                             const isMyIdeas = location.pathname === "/my-ideas";
-                                            const statusBadge =
-                                                isMyIdeas
-                                                    ? p.enable_disable && !p.isPending
-                                                        ? "Published"
-                                                        : !p.enable_disable && p.isPending
-                                                            ? "Pending"
-                                                            : "Rejected"
-                                                    : null;
+                                            const isAppliedSection = location.pathname === "/applied-projects" || 
+                                                                     location.pathname === "/accepted-projects" || 
+                                                                     location.pathname === "/rejected-projects";
+                                            
+                                            let statusBadge = null;
+                                            if (isMyIdeas) {
+                                                statusBadge = p.enable_disable && !p.isPending
+                                                    ? "Published"
+                                                    : !p.enable_disable && p.isPending
+                                                        ? "Pending"
+                                                        : "Rejected";
+                                            } else if (isAppliedSection && p.application_type === "team") {
+                                                statusBadge = `🏆 Team: ${p.team_name}`;
+                                            }
 
                                             return (
                                                 <PostPreviewCard
-                                                    key={p.id}
+                                                    key={`${p.id}-${p.application_type || 'default'}`}
                                                     title={p.title}
                                                     description={p.description}
                                                     category={p.domain}
@@ -489,10 +512,12 @@ function DashboardContent(props) {
 
 export default function Dashboard(props) {
     return (
-        <SearchProvider>
-            <CreateDialogProvider>
-                <DashboardContent {...props} />
-            </CreateDialogProvider>
-        </SearchProvider>
+        <NotificationProvider>
+            <SearchProvider>
+                <CreateDialogProvider>
+                    <DashboardContent {...props} />
+                </CreateDialogProvider>
+            </SearchProvider>
+        </NotificationProvider>
     );
 }

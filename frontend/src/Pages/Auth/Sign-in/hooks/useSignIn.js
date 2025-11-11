@@ -36,8 +36,8 @@ export default function useSignIn(navigate) {
 
     useEffect(() => {
         const token = localStorage.getItem('accessToken');
-        const remembered = localStorage.getItem('rememberedUsername');
-        if (token && remembered) {
+        const refreshToken = localStorage.getItem('refreshToken');
+        if (token && refreshToken) {
             navigate('/dashboard');
         }
     }, [navigate]);

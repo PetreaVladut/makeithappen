@@ -66,8 +66,7 @@ const MembersTab = ({ teamSize }) => {
                         fullWidth
                         variant="contained"
                         color="success"
-                        // disabled={true}
-                        // onClick={() => handleApply("https://example.com/apply/individual", "individual")}
+                        disabled={true}
                         sx={{
                             whiteSpace: "normal",
                             textAlign: "center",
@@ -94,7 +93,7 @@ const MembersTab = ({ teamSize }) => {
                             color: '#fff'
                         }}
                     >
-                        APPLY AS A TEAM (soon!)
+                        APPLY AS A TEAM
                     </Button>
                 </Box>
 

@@ -16,7 +16,6 @@ import {
   drawerClasses,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import NotificationsRoundedIcon from "@mui/icons-material/NotificationsRounded";
 import SchoolIcon from "@mui/icons-material/School";
 import EmojiObjectsIcon from "@mui/icons-material/EmojiObjects";
 import PersonIcon from "@mui/icons-material/Person";
@@ -25,7 +24,6 @@ import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { authFetch } from "../../Auth/Utilities/authFetch.jsx";
 import { getMenuItemsForRole } from "./menuConfig.jsx";
-import MenuButton from "./MenuButton.jsx";
 import OptionsMenu from "./OptionsMenu.jsx";
 import { useCreateDialog } from "../CreateDialogContext.jsx";
 
@@ -94,11 +92,6 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
                 </Typography>
               </Stack>
             </Stack>
-            <Box ml="auto">
-              <MenuButton showBadge>
-                <NotificationsRoundedIcon />
-              </MenuButton>
-            </Box>
           </Stack>
 
           <Divider />

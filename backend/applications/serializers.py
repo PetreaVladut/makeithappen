@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import IdeaApplication, Notification
+from .models import IdeaApplication, TeamApplication, Notification
 
 
 class IdeaApplicationSerializer(serializers.ModelSerializer):
@@ -20,6 +20,36 @@ class IdeaApplicationSerializer(serializers.ModelSerializer):
             return obj.user.profile.cv.url if obj.user.profile.cv else None
         except:
             return None
+
+class TeamApplicationSerializer(serializers.ModelSerializer):
+    team_name = serializers.CharField(source='team.name', read_only=True)
+    team_code = serializers.CharField(source='team.code', read_only=True)
+    applied_by_username = serializers.CharField(source='applied_by.username', read_only=True)
+    applied_by_name = serializers.SerializerMethodField()
+    team_members = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = TeamApplication
+        fields = ['id', 'team', 'team_name', 'team_code', 'idea_post', 'applied_by', 
+                  'applied_by_username', 'applied_by_name', 'status', 'applied_at', 'team_members']
+    
+    def get_applied_by_name(self, obj):
+        return f"{obj.applied_by.first_name} {obj.applied_by.last_name}".strip()
+    
+    def get_team_members(self, obj):
+        from posts.models import TeamMember
+        members = TeamMember.objects.filter(team=obj.team).select_related('user')
+        return [
+            {
+                'user_id': m.user.id,
+                'username': m.user.username,
+                'numePrenume': f"{m.user.first_name} {m.user.last_name}".strip(),
+                'email': m.user.email,
+                'is_leader': m.is_leader,
+                'cv': m.user.profile.cv.url if hasattr(m.user, 'profile') and m.user.profile.cv else None
+            }
+            for m in members
+        ]
 
 class NotificationSerializer(serializers.ModelSerializer):
     class Meta:

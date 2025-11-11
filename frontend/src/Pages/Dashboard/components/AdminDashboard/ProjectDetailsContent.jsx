@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Typography, Stack, Button, Popover, Box } from '@mui/material';
-import TeamInfoPanel from './TeamInfoPanel';
+import ApplicantsInfoPanel from './ApplicantsInfoPanel';
 import DetailRow from './DetailRow';
 import { renderFormattedHTML } from '../postcard/postcardMUI/utils/htmlRender.jsx';
 import { authFetch } from '../../../Auth/Utilities/authFetch';
@@ -65,8 +65,8 @@ export default function ProjectDetailsContent({ project, onRelatedClick }) {
                 <DetailRow label="Date" value={`${project.data_inceput} – ${project.data_final}`} />
                 <DetailRow label="Team Size" value={`${project.nr_de_utilizatori}/${project.nr_max_de_utilizatori}`} />
 
-                <Typography variant="subtitle1" mt={3}>Team Information</Typography>
-                <TeamInfoPanel projectId={project.id} showMeta />
+                <Typography variant="subtitle1" mt={3}>Applicants</Typography>
+                <ApplicantsInfoPanel projectId={project.id} />
 
                 {related.length > 0 && (
                     <>

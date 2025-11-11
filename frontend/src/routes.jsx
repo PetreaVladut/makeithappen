@@ -12,6 +12,7 @@ import AdminDashboard from "./Pages/Dashboard/components/AdminDashboard/AdminDas
 import MicrosoftRedirectHandler from "./Pages/Auth/MicrosoftRedirectHandler.jsx";
 import JoinRedirectHandler from "./Pages/Dashboard/components/Team/JoinRedirectHandler.jsx";
 import { NotificationProvider } from "./Pages/Dashboard/components/NotificationContext.jsx";
+import NotFound from "./Pages/NotFound.jsx";
 
 const AppRoutes = () => (
   <Routes>
@@ -128,6 +129,9 @@ const AppRoutes = () => (
         </PrivateRoute>
       }
     />
+
+    {/* Catch-all route for 404 - Must be last */}
+    <Route path="*" element={<NotFound />} />
   </Routes>
 );
 
