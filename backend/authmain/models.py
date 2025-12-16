@@ -13,6 +13,7 @@ class UserProfile(models.Model):
     faculty = models.CharField(max_length=100, blank=True, null=True)
     university = models.CharField(max_length=100, blank=True, null=True)
     cv = models.FileField(upload_to='cv_files/', null=True, blank=True)
+    phone = models.CharField(max_length=20, blank=True, null=True)
     last_post_time = models.DateTimeField(null=True, blank=True) # salveaza ultimul moment cand a fost facuta o postare pentru verificarea cooldown-ului
 
     def __str__(self):

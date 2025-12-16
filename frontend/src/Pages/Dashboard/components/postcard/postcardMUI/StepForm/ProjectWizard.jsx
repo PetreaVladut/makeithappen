@@ -11,9 +11,10 @@ import StepTopBarMUI from "../StepTopBarMUI.jsx";
 import StepOne from "./StepOne.jsx";
 import StepTwo from "./StepTwo.jsx";
 import StepThree from "./StepThree.jsx";
+import StepQuestions from "./StepQuestions.jsx";
 import { fetchIndustries, fetchUserInfo, createPost } from "../Services/api";
 
-const steps = ["Share Idea", "Add Description", "Final Step", "Success"];
+const steps = ["Share Idea", "Add Description", "Add Questions", "Final Step", "Success"];
 
 const ProjectWizard = ({ onSubmit, onPreview }) => {
     const [currentStep, setCurrentStep] = useState(0);
@@ -61,7 +62,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
             newErrors.description = "Description is required.";
         }
 
-        if (currentStep === 2 && (!Number.isInteger(formData.teamSize) || formData.teamSize < 1)) {
+        if (currentStep === 3 && (!Number.isInteger(formData.teamSize) || formData.teamSize < 1)) {
             newErrors.teamSize = "Team size must be at least 1.";
         }
 
@@ -90,6 +91,15 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                     payload.append("data_inceput", formData.startDate);
                     payload.append("data_final", formData.endDate);
                     payload.append("nr_max_de_utilizatori", parseInt(formData.teamSize, 10));
+                    if (formData.application_questions) {
+                        payload.append("application_questions", JSON.stringify(formData.application_questions));
+                    }
+                    if (formData.team_application_questions) {
+                        payload.append("team_application_questions", JSON.stringify(formData.team_application_questions));
+                    }
+                    if (formData.milestones && formData.milestones.length > 0) {
+                        payload.append("milestones", JSON.stringify(formData.milestones));
+                    }
 
                     formData.documents.forEach((item) => {
                         const file = item instanceof File ? item : item.file;
@@ -103,6 +113,9 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         data_inceput: formData.startDate,
                         data_final: formData.endDate,
                         nr_max_de_utilizatori: parseInt(formData.teamSize, 10),
+                        application_questions: formData.application_questions || [],
+                        team_application_questions: formData.team_application_questions || [],
+                        milestones: formData.milestones || [],
                     };
                 }
 
@@ -150,6 +163,9 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                     <StepTwo data={formData} setData={setFormData} errors={errors} />
                 )}
                 {currentStep === 2 && (
+                    <StepQuestions data={formData} setData={setFormData} />
+                )}
+                {currentStep === 3 && (
                     <StepThree
                         data={formData}
                         setData={setFormData}
@@ -157,7 +173,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         onPreview={() => onPreview(formData)}
                     />
                 )}
-                {currentStep === 3 && (
+                {currentStep === 4 && (
                     <Box
                         sx={{
                             minHeight: '100%',

@@ -5,6 +5,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CancelIcon from '@mui/icons-material/Cancel';
 import DeleteIcon from '@mui/icons-material/Delete';
 import DescriptionIcon from '@mui/icons-material/Description';
+import QuestionAnswerIcon from '@mui/icons-material/QuestionAnswer';
 import { authFetch } from '../../../Auth/Utilities/authFetch';
 
 export default function ApplicantsInfoPanel({ projectId }) {
@@ -12,12 +13,13 @@ export default function ApplicantsInfoPanel({ projectId }) {
     const [teamApplicants, setTeamApplicants] = useState([]);
     const [loading, setLoading] = useState(true);
     const [deleteDialog, setDeleteDialog] = useState({ open: false, type: null, id: null, name: null });
+    const [answersDialog, setAnswersDialog] = useState({ open: false, answers: [], applicantName: '' });
     const [snackbarMessage, setSnackbarMessage] = useState('');
 
     const fetchApplicants = () => {
         if (!projectId) return;
         setLoading(true);
-        
+
         Promise.all([
             authFetch(`/applications/posts/applicants/${projectId}/`, { method: 'GET' })
                 .then(res => res.ok ? res.json() : [])
@@ -99,10 +101,10 @@ export default function ApplicantsInfoPanel({ projectId }) {
         // Note: You'll need to add a delete endpoint in the backend
         const { type, id } = deleteDialog;
         try {
-            const endpoint = type === 'individual' 
+            const endpoint = type === 'individual'
                 ? `/applications/posts/${projectId}/delete-application/${id}/`
                 : `/applications/posts/${projectId}/delete-team-application/${id}/`;
-            
+
             const res = await authFetch(endpoint, { method: 'DELETE' });
             if (res.ok) {
                 setSnackbarMessage('Application deleted!');
@@ -185,8 +187,8 @@ export default function ApplicantsInfoPanel({ projectId }) {
                                     <Stack direction="row" spacing={0.5} alignItems="center">
                                         {applicant.cv && (
                                             <Tooltip title="View CV">
-                                                <IconButton 
-                                                    size="small" 
+                                                <IconButton
+                                                    size="small"
                                                     color="primary"
                                                     onClick={() => handleViewCV(applicant.cv)}
                                                 >
@@ -194,18 +196,33 @@ export default function ApplicantsInfoPanel({ projectId }) {
                                                 </IconButton>
                                             </Tooltip>
                                         )}
+                                        {Array.isArray(applicant.answers) && applicant.answers.length > 0 && (
+                                            <Tooltip title="View Answers">
+                                                <IconButton
+                                                    size="small"
+                                                    color="info"
+                                                    onClick={() => setAnswersDialog({
+                                                        open: true,
+                                                        answers: applicant.answers,
+                                                        applicantName: applicant.numePrenume || applicant.username
+                                                    })}
+                                                >
+                                                    <QuestionAnswerIcon fontSize="small" />
+                                                </IconButton>
+                                            </Tooltip>
+                                        )}
                                         <Tooltip title={applicant.status === 'accepted' ? 'Already accepted' : 'Accept'}>
                                             <span>
-                                                <IconButton 
-                                                    size="small" 
+                                                <IconButton
+                                                    size="small"
                                                     color="success"
                                                     onClick={() => handleAcceptIndividual(applicant.user_id)}
                                                     disabled={applicant.status === 'accepted'}
-                                                    sx={{ 
+                                                    sx={{
                                                         opacity: applicant.status === 'accepted' ? 0.5 : 1,
-                                                        '&.Mui-disabled': { 
+                                                        '&.Mui-disabled': {
                                                             color: 'success.main',
-                                                            opacity: 0.5 
+                                                            opacity: 0.5
                                                         }
                                                     }}
                                                 >
@@ -215,16 +232,16 @@ export default function ApplicantsInfoPanel({ projectId }) {
                                         </Tooltip>
                                         <Tooltip title={applicant.status === 'rejected' ? 'Already rejected' : 'Reject'}>
                                             <span>
-                                                <IconButton 
-                                                    size="small" 
+                                                <IconButton
+                                                    size="small"
                                                     color="error"
                                                     onClick={() => handleRejectIndividual(applicant.user_id)}
                                                     disabled={applicant.status === 'rejected'}
-                                                    sx={{ 
+                                                    sx={{
                                                         opacity: applicant.status === 'rejected' ? 0.5 : 1,
-                                                        '&.Mui-disabled': { 
+                                                        '&.Mui-disabled': {
                                                             color: 'error.main',
-                                                            opacity: 0.5 
+                                                            opacity: 0.5
                                                         }
                                                     }}
                                                 >
@@ -233,8 +250,8 @@ export default function ApplicantsInfoPanel({ projectId }) {
                                             </span>
                                         </Tooltip>
                                         <Tooltip title="Delete Application">
-                                            <IconButton 
-                                                size="small" 
+                                            <IconButton
+                                                size="small"
                                                 color="error"
                                                 onClick={() => setDeleteDialog({
                                                     open: true,
@@ -280,18 +297,33 @@ export default function ApplicantsInfoPanel({ projectId }) {
                                             {teamApp.team_name}
                                         </Typography>
                                         <Stack direction="row" spacing={0.5} alignItems="center">
+                                            {Array.isArray(teamApp.answers) && teamApp.answers.length > 0 && (
+                                                <Tooltip title="View Team Answers">
+                                                    <IconButton
+                                                        size="small"
+                                                        color="info"
+                                                        onClick={() => setAnswersDialog({
+                                                            open: true,
+                                                            answers: teamApp.answers,
+                                                            applicantName: teamApp.team_name
+                                                        })}
+                                                    >
+                                                        <QuestionAnswerIcon fontSize="small" />
+                                                    </IconButton>
+                                                </Tooltip>
+                                            )}
                                             <Tooltip title={teamApp.status === 'accepted' ? 'Already accepted' : 'Accept Team'}>
                                                 <span>
-                                                    <IconButton 
-                                                        size="small" 
+                                                    <IconButton
+                                                        size="small"
                                                         color="success"
                                                         onClick={() => handleAcceptTeam(teamApp.team)}
                                                         disabled={teamApp.status === 'accepted'}
-                                                        sx={{ 
+                                                        sx={{
                                                             opacity: teamApp.status === 'accepted' ? 0.5 : 1,
-                                                            '&.Mui-disabled': { 
+                                                            '&.Mui-disabled': {
                                                                 color: 'success.main',
-                                                                opacity: 0.5 
+                                                                opacity: 0.5
                                                             }
                                                         }}
                                                     >
@@ -301,16 +333,16 @@ export default function ApplicantsInfoPanel({ projectId }) {
                                             </Tooltip>
                                             <Tooltip title={teamApp.status === 'rejected' ? 'Already rejected' : 'Reject Team'}>
                                                 <span>
-                                                    <IconButton 
-                                                        size="small" 
+                                                    <IconButton
+                                                        size="small"
                                                         color="error"
                                                         onClick={() => handleRejectTeam(teamApp.team)}
                                                         disabled={teamApp.status === 'rejected'}
-                                                        sx={{ 
+                                                        sx={{
                                                             opacity: teamApp.status === 'rejected' ? 0.5 : 1,
-                                                            '&.Mui-disabled': { 
+                                                            '&.Mui-disabled': {
                                                                 color: 'error.main',
-                                                                opacity: 0.5 
+                                                                opacity: 0.5
                                                             }
                                                         }}
                                                     >
@@ -319,8 +351,8 @@ export default function ApplicantsInfoPanel({ projectId }) {
                                                 </span>
                                             </Tooltip>
                                             <Tooltip title="Delete Team Application">
-                                                <IconButton 
-                                                    size="small" 
+                                                <IconButton
+                                                    size="small"
                                                     color="error"
                                                     onClick={() => setDeleteDialog({
                                                         open: true,
@@ -339,7 +371,7 @@ export default function ApplicantsInfoPanel({ projectId }) {
                                             />
                                         </Stack>
                                     </Box>
-                                    
+
                                     <Typography variant="caption" color="text.secondary" display="block" mb={1}>
                                         Applied by: {teamApp.applied_by_name} (@{teamApp.applied_by_username})
                                     </Typography>
@@ -349,7 +381,7 @@ export default function ApplicantsInfoPanel({ projectId }) {
                                     <Typography variant="caption" fontWeight={600} display="block" mb={1}>
                                         Team Members ({teamApp.team_members?.length || 0}):
                                     </Typography>
-                                    
+
                                     <Stack direction="row" spacing={0.5} flexWrap="wrap" gap={0.5}>
                                         {teamApp.team_members?.map((member) => (
                                             <Box key={member.user_id} display="inline-flex" alignItems="center">
@@ -361,8 +393,8 @@ export default function ApplicantsInfoPanel({ projectId }) {
                                                 />
                                                 {member.cv && (
                                                     <Tooltip title="View CV">
-                                                        <IconButton 
-                                                            size="small" 
+                                                        <IconButton
+                                                            size="small"
                                                             color="primary"
                                                             onClick={() => handleViewCV(member.cv)}
                                                             sx={{ ml: 0.5 }}
@@ -389,8 +421,8 @@ export default function ApplicantsInfoPanel({ projectId }) {
                 <br />
                 <Typography variant="caption" color="text.secondary">
                     <strong>Total Members:</strong> {
-                        individualApplicants.filter(a => a.status === 'accepted').length + 
-                        teamApplicants.reduce((sum, team) => 
+                        individualApplicants.filter(a => a.status === 'accepted').length +
+                        teamApplicants.reduce((sum, team) =>
                             team.status === 'accepted' ? sum + (team.team_members?.length || 0) : sum, 0
                         )
                     } accepted
@@ -398,8 +430,8 @@ export default function ApplicantsInfoPanel({ projectId }) {
             </Box>
 
             {/* Delete Confirmation Dialog */}
-            <Dialog 
-                open={deleteDialog.open} 
+            <Dialog
+                open={deleteDialog.open}
                 onClose={() => setDeleteDialog({ open: false, type: null, id: null, name: null })}
             >
                 <DialogTitle>Confirm Delete</DialogTitle>
@@ -421,16 +453,45 @@ export default function ApplicantsInfoPanel({ projectId }) {
                 </DialogActions>
             </Dialog>
 
+            {/* Answers Dialog */}
+            <Dialog
+                open={answersDialog.open}
+                onClose={() => setAnswersDialog({ open: false, answers: [], applicantName: '' })}
+                fullWidth
+                maxWidth="sm"
+            >
+                <DialogTitle>Application Answers ({answersDialog.applicantName})</DialogTitle>
+                <DialogContent dividers>
+                    <Stack spacing={2}>
+                        {answersDialog.answers.map((item, idx) => (
+                            <Box key={idx}>
+                                <Typography variant="subtitle2" fontWeight="bold" gutterBottom>
+                                    Q: {item.question}
+                                </Typography>
+                                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', bgcolor: 'rgba(0,0,0,0.03)', p: 1, borderRadius: 1 }}>
+                                    {item.answer || "No answer provided."}
+                                </Typography>
+                            </Box>
+                        ))}
+                    </Stack>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setAnswersDialog({ open: false, answers: [], applicantName: '' })}>
+                        Close
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
             {/* Snackbar for success messages */}
             {snackbarMessage && (
-                <Box 
-                    sx={{ 
-                        position: 'fixed', 
-                        bottom: 16, 
-                        right: 16, 
-                        bgcolor: 'success.main', 
-                        color: 'white', 
-                        p: 2, 
+                <Box
+                    sx={{
+                        position: 'fixed',
+                        bottom: 16,
+                        right: 16,
+                        bgcolor: 'success.main',
+                        color: 'white',
+                        p: 2,
                         borderRadius: 1,
                         boxShadow: 3
                     }}

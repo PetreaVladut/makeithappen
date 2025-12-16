@@ -25,7 +25,7 @@ class PostSerializer(serializers.ModelSerializer):
             'id', 'user', 'nume', 'industrie', 'descriere',
             'data_inceput', 'data_final', 'nr_de_utilizatori',
             'nr_max_de_utilizatori', 'enable_disable',
-            'username', 'numePrenume', 'isPending', 'documents'
+            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones'
         )
         read_only_fields = ['user']
 
@@ -48,8 +48,28 @@ class PostSerializer(serializers.ModelSerializer):
         if "data_inceput" in data and "data_final" in data:
             if data["data_final"] < data["data_inceput"]:
                 raise serializers.ValidationError({
-                    "data_final": "Data de final trebuie să fie după data de început."
+                    "data_final": "End date must be after start date."
                 })
+        
+        # Validate milestones
+        milestones = data.get('milestones', [])
+        start_date = data.get('data_inceput')
+        end_date = data.get('data_final')
+        
+        if milestones and start_date and end_date:
+            from datetime import datetime
+            for idx, milestone in enumerate(milestones):
+                if not milestone.get('title') or not milestone.get('date'):
+                    raise serializers.ValidationError({"milestones": f"Milestone {idx + 1} must have both title and date."})
+                try:
+                    milestone_date = datetime.strptime(milestone['date'], '%Y-%m-%d').date()
+                    if milestone_date < start_date or milestone_date > end_date:
+                        raise serializers.ValidationError({
+                            "milestones": f"Milestone '{milestone['title']}' date must be between start date and end date."
+                        })
+                except ValueError:
+                    raise serializers.ValidationError({"milestones": f"Milestone {idx + 1} has invalid date format."})
+        
         return data
 
     def create(self, validated_data):
@@ -108,7 +128,7 @@ class PublicPostSerializer(serializers.ModelSerializer):
         model = IdeaPost
         fields = ('id', 'user', 'nume', 'industrie', 'descriere',
                   'data_inceput', 'data_final', 'nr_de_utilizatori',
-                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents')
+                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones')
         read_only_fields = ['user']
 
     def get_username(self, obj):

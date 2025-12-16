@@ -7,7 +7,7 @@ import {
     useTheme,
 } from "@mui/material";
 
-const MembersTab = ({ teamSize }) => {
+const MembersTab = ({ teamSize, isPreview = false }) => {
     const [individualApplicants, setIndividualApplicants] = useState(0);
     const [teamApplicants, setTeamApplicants] = useState(0);
 

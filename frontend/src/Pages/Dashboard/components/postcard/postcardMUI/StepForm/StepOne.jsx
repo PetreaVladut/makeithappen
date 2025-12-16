@@ -8,7 +8,13 @@ import {
     FormControl,
     useTheme,
     InputLabel,
+    Button,
+    IconButton,
+    Paper,
+    Checkbox,
+    FormControlLabel,
 } from "@mui/material";
+import { Add, Delete } from "@mui/icons-material";
 import { getCategoryIcon } from "../utils/categoryIcons.js";
 import { LocalizationProvider, DatePicker } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
@@ -17,6 +23,41 @@ import dayjs from "dayjs";
 const StepOne = ({ data, setData, errors }) => {
     const theme = useTheme();
     const isDark = theme.palette.mode === "dark";
+
+    const milestones = data.milestones || [];
+
+    const addMilestone = () => {
+        setData({
+            ...data,
+            milestones: [...milestones, { title: "", date: "", is_deadline: false }]
+        });
+    };
+
+    const removeMilestone = (index) => {
+        const newMilestones = milestones.filter((_, i) => i !== index);
+        setData({ ...data, milestones: newMilestones });
+    };
+
+    const updateMilestone = (index, field, value) => {
+        const newMilestones = [...milestones];
+        if (field === 'is_deadline') {
+            // Only one deadline allowed
+            newMilestones.forEach((m, i) => {
+                m.is_deadline = i === index ? value : false;
+            });
+        } else {
+            newMilestones[index] = { ...newMilestones[index], [field]: value };
+        }
+        setData({ ...data, milestones: newMilestones });
+    };
+
+    const isMilestoneValid = (milestoneDate) => {
+        if (!data.startDate || !data.endDate || !milestoneDate) return true;
+        const mDate = dayjs(milestoneDate);
+        const start = dayjs(data.startDate);
+        const end = dayjs(data.endDate);
+        return mDate.isAfter(start) && mDate.isBefore(end) || mDate.isSame(start) || mDate.isSame(end);
+    };
 
     return (
         <LocalizationProvider dateAdapter={AdapterDayjs}>
@@ -180,8 +221,115 @@ const StepOne = ({ data, setData, errors }) => {
                         }}
                     />
                 </Box>
+
+                {/* Milestones Section */}
+                <Box sx={{ mt: 4 }}>
+                    <Typography variant="h6" sx={{ color: "white", mb: 2, textAlign: "center" }}>
+                        📍 Project Milestones (Optional)
+                    </Typography>
+                    <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.7)", mb: 2, textAlign: "center" }}>
+                        Add important deadlines between start and end date
+                    </Typography>
+
+                    {milestones.map((milestone, index) => (
+                        <Paper
+                            key={index}
+                            sx={{
+                                p: 2,
+                                mb: 2,
+                                background: 'rgba(255,255,255,0.05)',
+                                borderRadius: 2,
+                            }}
+                        >
+                            <Box display="flex" gap={2} alignItems="center" flexWrap="wrap">
+                                <TextField
+                                    placeholder="Milestone title"
+                                    value={milestone.title}
+                                    onChange={(e) => updateMilestone(index, 'title', e.target.value)}
+                                    sx={{ flex: 1, minWidth: 150 }}
+                                    inputProps={{
+                                        style: { color: isDark ? "white" : undefined }
+                                    }}
+                                />
+                                <DatePicker
+                                    label="Date"
+                                    value={milestone.date ? dayjs(milestone.date) : null}
+                                    onChange={(newDate) =>
+                                        updateMilestone(index, 'date', newDate ? dayjs(newDate).format('YYYY-MM-DD') : '')
+                                    }
+                                    format="DD/MM/YYYY"
+                                    minDate={data.startDate ? dayjs(data.startDate) : dayjs()}
+                                    maxDate={data.endDate ? dayjs(data.endDate) : undefined}
+                                    slotProps={{
+                                        textField: {
+                                            sx: { minWidth: 150 },
+                                            error: milestone.date && !isMilestoneValid(milestone.date),
+                                            helperText: milestone.date && !isMilestoneValid(milestone.date)
+                                                ? "Must be between start and end date"
+                                                : "",
+                                        }
+                                    }}
+                                />
+                                <IconButton
+                                    onClick={() => removeMilestone(index)}
+                                    sx={{ color: '#f44336' }}
+                                >
+                                    <Delete />
+                                </IconButton>
+                            </Box>
+                            <FormControlLabel
+                                control={
+                                    <Checkbox
+                                        checked={milestone.is_deadline || false}
+                                        onChange={(e) => updateMilestone(index, 'is_deadline', e.target.checked)}
+                                        sx={{
+                                            color: 'rgba(255,255,255,0.7)',
+                                            '&.Mui-checked': {
+                                                color: '#ff9800',
+                                            },
+                                        }}
+                                    />
+                                }
+                                label={
+                                    <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.9)' }}>
+                                        Set as Application Deadline
+                                    </Typography>
+                                }
+                                sx={{ mt: 1 }}
+                            />
+                        </Paper>
+                    ))}
+
+                    <Button
+                        variant="outlined"
+                        startIcon={<Add />}
+                        onClick={addMilestone}
+                        disabled={!data.startDate || !data.endDate}
+                        sx={{
+                            mt: 1,
+                            color: 'white',
+                            borderColor: 'rgba(255,255,255,0.3)',
+                            '&:hover': {
+                                borderColor: 'white',
+                            }
+                        }}
+                    >
+                        Add Milestone
+                    </Button>
+                    {(!data.startDate || !data.endDate) && (
+                        <Typography variant="caption" sx={{ display: 'block', color: 'rgba(255,255,255,0.5)', mt: 1 }}>
+                            Set start and end dates first to add milestones
+                        </Typography>
+                    )}
+
+                    {errors.milestones && (
+                        <Typography variant="caption" color="error" sx={{ display: 'block', mt: 1 }}>
+                            {errors.milestones}
+                        </Typography>
+                    )}
+                </Box>
             </Box>
-        </LocalizationProvider>
+        </LocalizationProvider >
     );
 };
 

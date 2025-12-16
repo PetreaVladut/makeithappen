@@ -20,14 +20,32 @@ class IdeaPost(models.Model):
     enable_disable = models.BooleanField(default=True)
     isPending = models.BooleanField(default=True)
     documents = JSONField(blank=True, null=True, default=list)
+    application_questions = JSONField(blank=True, null=True, default=list)  # For individual applicants
+    team_application_questions = JSONField(blank=True, null=True, default=list)  # For team applicants
+    milestones = JSONField(blank=True, null=True, default=list)  # List of {title: str, date: str} between start and end
 
 
     def clean(self):
         today = now().date()
         if self.data_inceput < today:
-            raise ValidationError({"data_inceput": "Data de început nu poate fi în trecut."})
+            raise ValidationError({"data_inceput": "Start date cannot be in the past."})
         if self.data_final < self.data_inceput:
-            raise ValidationError({"data_final": "Data de final trebuie să fie după data de început."})
+            raise ValidationError({"data_final": "End date must be after start date."})
+        
+        # Validate milestones dates
+        if self.milestones:
+            from datetime import datetime
+            for idx, milestone in enumerate(self.milestones):
+                if not milestone.get('title') or not milestone.get('date'):
+                    raise ValidationError({"milestones": f"Milestone {idx + 1} must have both title and date."})
+                try:
+                    milestone_date = datetime.strptime(milestone['date'], '%Y-%m-%d').date()
+                    if milestone_date < self.data_inceput or milestone_date > self.data_final:
+                        raise ValidationError({
+                            "milestones": f"Milestone '{milestone['title']}' date must be between start date and end date."
+                        })
+                except ValueError:
+                    raise ValidationError({"milestones": f"Milestone {idx + 1} has invalid date format."})
 
     def save(self, *args, **kwargs):
         self.clean()

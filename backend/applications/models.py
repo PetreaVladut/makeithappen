@@ -13,6 +13,7 @@ class IdeaApplication(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)  # Studentul care aplica
     idea_post = models.ForeignKey(IdeaPost, on_delete=models.CASCADE, related_name='applications')  # Ideea la care aplica
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    answers = models.JSONField(blank=True, null=True, default=list)
     applied_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -29,6 +30,7 @@ class TeamApplication(models.Model):
     idea_post = models.ForeignKey(IdeaPost, on_delete=models.CASCADE, related_name='team_applications')  # Ideea la care aplica
     applied_by = models.ForeignKey(User, on_delete=models.CASCADE)  # User-ul care a aplicat in numele echipei (lider)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    answers = models.JSONField(blank=True, null=True, default=list)
     applied_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -37,20 +37,15 @@
 // ---- Sample Export of passwordUtils.js ----
 
 export const commonPasswords = [
-    '123456','password','12345678','qwerty','123456789','12345','1234','111111','1234567','dragon',
-    'baseball','abc123','football','monkey','letmein','shadow','master'
+    '123456', 'password', '12345678', 'qwerty', '123456789', '12345', '1234', '111111', '1234567', 'dragon',
+    'baseball', 'abc123', 'football', 'monkey', 'letmein', 'shadow', 'master'
 ];
 
 export const passwordRules = [
-    { test: pwd => pwd.length >= 12, label: 'At least 12 characters' },
+    { test: pwd => pwd.length >= 6, label: 'At least 6 characters' },
     { test: pwd => /[A-Z]/.test(pwd), label: 'One uppercase letter' },
-    { test: pwd => /[a-z]/.test(pwd), label: 'One lowercase letter' },
     { test: pwd => /[0-9]/.test(pwd), label: 'One number' },
     { test: pwd => /[^A-Za-z0-9]/.test(pwd), label: 'One special character' },
-    { test: pwd => !/\s/.test(pwd), label: 'No spaces' },
-    { test: pwd => !commonPasswords.includes(pwd), label: 'Not a common password' },
-    { test: pwd => new Set(pwd).size >= 6, label: 'Contains at least 6 unique characters' },
-    { test: pwd => !/(.)\1{4,}/.test(pwd), label: 'No long repeated characters' },
 ];
 
 export function generatePassword(length = 24) {
@@ -80,7 +75,7 @@ export function validateEmail(email) {
     if (trimmed.length > 254) return 'Email is too long';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return 'Invalid email';
     const domain = trimmed.split('@')[1];
-    if (['mailinator.com','tempmail.com'].includes(domain)) return 'Disposable email not allowed';
+    if (['mailinator.com', 'tempmail.com'].includes(domain)) return 'Disposable email not allowed';
     return '';
 }
 

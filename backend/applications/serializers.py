@@ -10,7 +10,7 @@ class IdeaApplicationSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = IdeaApplication
-        fields = ['id', 'idea_post', 'status', 'user_id', 'email', 'username', 'numePrenume', 'cv']
+        fields = ['id', 'idea_post', 'status', 'user_id', 'email', 'username', 'numePrenume', 'cv', 'answers']
 
     def get_numePrenume(self, obj):
         return f"{obj.user.first_name} {obj.user.last_name}".strip()
@@ -31,7 +31,7 @@ class TeamApplicationSerializer(serializers.ModelSerializer):
     class Meta:
         model = TeamApplication
         fields = ['id', 'team', 'team_name', 'team_code', 'idea_post', 'applied_by', 
-                  'applied_by_username', 'applied_by_name', 'status', 'applied_at', 'team_members']
+                  'applied_by_username', 'applied_by_name', 'status', 'applied_at', 'team_members', 'answers']
     
     def get_applied_by_name(self, obj):
         return f"{obj.applied_by.first_name} {obj.applied_by.last_name}".strip()

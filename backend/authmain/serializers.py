@@ -9,10 +9,11 @@ class UserSerializer(serializers.ModelSerializer):
     faculty = serializers.SerializerMethodField()
     university = serializers.SerializerMethodField()
     cv_url = serializers.SerializerMethodField()
+    phone = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'faculty', 'university', 'cv_url']
+        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'faculty', 'university', 'cv_url', 'phone']
 
     def get_role(self, obj):
         return obj.profile.role if hasattr(obj, 'profile') else None
@@ -27,6 +28,80 @@ class UserSerializer(serializers.ModelSerializer):
         if hasattr(obj, 'profile') and obj.profile.cv:
             return obj.profile.cv.url
         return None
+    
+    def get_phone(self, obj):
+        return obj.profile.phone if hasattr(obj, 'profile') else None
+
+
+# Pentru vizualizarea profilului public al unui utilizator
+class PublicUserProfileSerializer(serializers.ModelSerializer):
+    faculty = serializers.SerializerMethodField()
+    university = serializers.SerializerMethodField()
+    cv_url = serializers.SerializerMethodField()
+    phone = serializers.SerializerMethodField()
+    teams = serializers.SerializerMethodField()
+    accepted_applications = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'faculty', 'university', 'cv_url', 'phone', 'teams', 'accepted_applications']
+
+    def get_faculty(self, obj):
+        return obj.profile.faculty if hasattr(obj, 'profile') else None
+
+    def get_university(self, obj):
+        return obj.profile.university if hasattr(obj, 'profile') else None
+    
+    def get_cv_url(self, obj):
+        if hasattr(obj, 'profile') and obj.profile.cv:
+            return obj.profile.cv.url
+        return None
+    
+    def get_phone(self, obj):
+        return obj.profile.phone if hasattr(obj, 'profile') else None
+    
+    def get_teams(self, obj):
+        from posts.models import TeamMember
+        memberships = TeamMember.objects.filter(user=obj).select_related('team')
+        return [
+            {
+                'team_id': m.team.id,
+                'team_name': m.team.name,
+                'is_leader': m.is_leader,
+                'is_founder': m.is_founder
+            }
+            for m in memberships
+        ]
+    
+    def get_accepted_applications(self, obj):
+        from applications.models import IdeaApplication, TeamApplication
+        from posts.models import TeamMember
+        
+        result = []
+        
+        # Individual accepted applications
+        individual_apps = IdeaApplication.objects.filter(user=obj, status='accepted').select_related('idea_post')
+        for app in individual_apps:
+            result.append({
+                'project_id': app.idea_post.id,
+                'project_name': app.idea_post.nume,
+                'type': 'individual',
+                'accepted_at': app.applied_at.isoformat() if app.applied_at else None
+            })
+        
+        # Team accepted applications (for teams user is part of)
+        user_teams = TeamMember.objects.filter(user=obj).values_list('team_id', flat=True)
+        team_apps = TeamApplication.objects.filter(team_id__in=user_teams, status='accepted').select_related('idea_post', 'team')
+        for app in team_apps:
+            result.append({
+                'project_id': app.idea_post.id,
+                'project_name': app.idea_post.nume,
+                'type': 'team',
+                'team_name': app.team.name,
+                'accepted_at': app.applied_at.isoformat() if app.applied_at else None
+            })
+        
+        return result
 
 
 # Pentru POST /register
@@ -47,6 +122,11 @@ class CreateUserSerializer(serializers.ModelSerializer):
         if data.get('password') != data.get('confirm_password'):
             raise serializers.ValidationError({"confirm_password": "Passwords do not match."})
         return data
+
+    def validate_password(self, value):
+        if len(value) < 6:
+            raise serializers.ValidationError("Password must be at least 6 characters.")
+        return value
 
     def validate_role(self, value):
         if value == 'admin':

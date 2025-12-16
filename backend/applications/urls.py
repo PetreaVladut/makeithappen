@@ -5,7 +5,8 @@ from .views import (
     get_user_notifications, mark_notification_as_read, mark_all_notifications_as_read,
     apply_team_to_idea, get_team_applicants_for_idea, accept_team_applicant, reject_team_applicant,
     get_user_team_applied_ideas, check_user_team_status, check_application_status,
-    delete_individual_application, delete_team_application
+    delete_individual_application, delete_team_application,
+    withdraw_individual_application, withdraw_team_application
 )
 
 urlpatterns = [
@@ -26,6 +27,10 @@ urlpatterns = [
     path('posts/my-team-applications/', get_user_team_applied_ideas, name='my_team_applications'),
     path('team-status/', check_user_team_status, name='check_user_team_status'),
     path('posts/<int:idea_id>/application-status/', check_application_status, name='check_application_status'),
+    
+    # User self-withdraw
+    path('posts/<int:idea_id>/withdraw/', withdraw_individual_application, name='withdraw-individual-application'),
+    path('posts/<int:idea_id>/withdraw-team/', withdraw_team_application, name='withdraw-team-application'),
     
     # Notifications
     path('notifications/', get_user_notifications),

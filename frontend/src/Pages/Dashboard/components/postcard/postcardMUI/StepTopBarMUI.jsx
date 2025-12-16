@@ -14,10 +14,11 @@ import { motion } from "framer-motion";
 import { styled } from "@mui/material/styles";
 import CheckIcon from "@mui/icons-material/Check";
 
-// Pașii wizardului
+// Wizard steps
 const steps = [
     { label: "Share Idea", tooltip: "Brief summary of your idea" },
     { label: "Add Description", tooltip: "Provide more details" },
+    { label: "Add Questions", tooltip: "Setup application questions" },
     { label: "Final Step", tooltip: "Confirm and submit" },
 ];
 

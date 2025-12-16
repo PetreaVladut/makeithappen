@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import RegisterView, LoginView, MeView, LogoutView, GoogleLoginView, UvtLoginView, MicrosoftLoginView, UploadCVView
+from .views import RegisterView, LoginView, MeView, LogoutView, GoogleLoginView, UvtLoginView, MicrosoftLoginView, UploadCVView, UserPublicProfileView
 from rest_framework_simplejwt.views import TokenRefreshView
 
 urlpatterns = [
@@ -15,5 +15,6 @@ urlpatterns = [
     path('uvt-login/', UvtLoginView.as_view(), name='uvt-login' ),
     path('microsoft-login/', MicrosoftLoginView.as_view(), name='microsoft-login'),
     path('upload-cv/', UploadCVView.as_view(), name='upload-cv'),
+    path('user-profile/<int:user_id>/', UserPublicProfileView.as_view(), name='user-profile'),
 
 ]

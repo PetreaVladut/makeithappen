@@ -18,7 +18,7 @@ import requests
 
 from .models import UserProfile
 from .permissions import IsAdmin
-from .serializers import CreateUserSerializer, UserSerializer, LoginSerializer
+from .serializers import CreateUserSerializer, UserSerializer, LoginSerializer, PublicUserProfileSerializer
 
 from jose.exceptions import JWTError, ExpiredSignatureError
 from jose import jwt
@@ -351,16 +351,30 @@ class MeView(APIView):
         profile = request.user.profile
         faculty = request.data.get('faculty')
         university = request.data.get('university')
+        phone = request.data.get('phone')
 
         if faculty is not None:
             profile.faculty = faculty
         if university is not None:
             profile.university = university
+        if phone is not None:
+            profile.phone = phone
         
         profile.save()
         
         serializer = UserSerializer(request.user)
         return Response(serializer.data)
+
+class UserPublicProfileView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, user_id):
+        try:
+            user = User.objects.get(id=user_id)
+            serializer = PublicUserProfileSerializer(user)
+            return Response(serializer.data)
+        except User.DoesNotExist:
+            return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
 
 class LogoutView(APIView):
     permission_classes = [IsAuthenticated]

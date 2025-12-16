@@ -47,7 +47,7 @@ def create_post(request):
         post = serializer.save(enable_disable=(role == "admin"), isPending=(role == "initiator"))
         profile.last_post_time = now
         profile.save()
-        mesaj = f"Ideea ta '{post.nume}' a fost creată cu succes și a fost trimisă pentru procesare! În scurt timp o vei putea vedea în lista ta de proiecte!"
+        mesaj = f"Your idea '{post.nume}' has been created successfully and has been submitted for processing! You will be able to see it in your projects list shortly!"
         send_notification(request.user, mesaj)
         return Response({'message': 'Post created successfully!', 'post': PostSerializer(post).data}, status=status.HTTP_201_CREATED)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -72,11 +72,21 @@ def get_public_posts(request):
 def delete_post(request, post_id):
     post = get_object_or_404(IdeaPost, id=post_id)
     profile = request.user.profile
-    if post.user != request.user and profile.role != "admin":
+    
+    # Check if user is owner or admin
+    is_owner = post.user == request.user
+    is_admin = profile.role == "admin"
+    
+    if not is_owner and not is_admin:
         return Response({"error": "You do not have permission to delete this post."}, status=status.HTTP_403_FORBIDDEN)
-    password = request.data.get("password")
-    if password != "ciTTuVt2025!@":
-        return Response({"error": "Invalid password. You are not authorized to delete this post."}, status=status.HTTP_403_FORBIDDEN)
+    
+    # Admin needs password, owner can delete directly
+    if is_admin and not is_owner:
+        password = request.data.get("password")
+        if password != "ciTTuVt2025!@":
+            return Response({"error": "Invalid password. You are not authorized to delete this post."}, status=status.HTTP_403_FORBIDDEN)
+    
+    # Delete associated documents
     for file_path in post.documents or []:
         full_path = os.path.join(settings.MEDIA_ROOT, file_path)
         if os.path.isfile(full_path):
@@ -84,7 +94,14 @@ def delete_post(request, post_id):
                 os.remove(full_path)
             except Exception as e:
                 print(f"⚠️ Could not delete file {full_path}: {e}")
+    
+    post_name = post.nume
     post.delete()
+    
+    # Notify the owner if deleted by admin
+    if is_admin and not is_owner:
+        send_notification(post.user, f"Your project '{post_name}' has been deleted by an administrator.")
+    
     return Response({'message': 'The post and associated documents have been deleted successfully!'}, status=status.HTTP_200_OK)
 
 @api_view(['PUT'])
@@ -97,7 +114,7 @@ def update_post(request, post_id):
     serializer = PostSerializer(post, data=request.data, partial=True)
     if serializer.is_valid():
         serializer.save()
-        mesaj = f"Ideea ta '{post.nume}' a fost actualizată cu succes!"
+        mesaj = f"Your idea '{post.nume}' has been updated successfully!"
         send_notification(post.user, mesaj)
         return Response({'message': 'The post has been updated successfully!', 'post': serializer.data}, status=status.HTTP_200_OK)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -127,7 +144,7 @@ def create_team(request):
     code = generate_team_code()
     team = Team.objects.create(name=team_name, code=code)
     TeamMember.objects.create(user=request.user, team=team, is_leader=True, is_founder=True)
-    mesaj = f"Echipa ta '{team_name}' a fost creată cu succes! Invită-ți colegii distribuind codul unic: {code} sau codul QR!"
+    mesaj = f"Your team '{team_name}' has been created successfully! Invite your colleagues by sharing the unique code: {code} or the QR code!"
     send_notification(request.user, mesaj)
     return Response({"message": "Team created successfully!", "code": code}, status=201)
 
@@ -153,9 +170,9 @@ def join_team(request):
             return Response({"error": "User already in team."}, status=400)
         TeamMember.objects.create(user=user, team=team)
         membership = TeamMember.objects.get(team=team, is_founder=True)
-        mesaj = f"Utilizatorul '{request.user.username}' s-a alăturat echipei tale!"
+        mesaj = f"User '{request.user.username}' has joined your team!"
         send_notification(membership.user, mesaj)
-        mesaj = f"Ai intrat cu succes în echipa '{team.name}'!"
+        mesaj = f"You have successfully joined team '{team.name}'!"
         send_notification(request.user, mesaj)
         return Response({"message": "Joined team successfully!"}, status=200)
     except Exception as e:
@@ -173,7 +190,7 @@ def delete_team(request):
         return Response({"error": "Only the team founder can delete the team."}, status=403)
     team = membership.team
     team.delete()
-    mesaj = f"Echipa ta '{team.name}' a fost ștearsă cu succes"
+    mesaj = f"Your team '{team.name}' has been deleted successfully"
     send_notification(request.user, mesaj)
     return Response({"message": "Team deleted successfully."}, status=200)
 
@@ -192,7 +209,7 @@ def leave_team(request):
     if membership.is_founder:
         return Response({"error": "You are the founder of the team. You must transfer leadership before leaving."}, status=400)
     membership.delete()
-    mesaj = f"Ai părăsit cu succes echipa '{team.name}!"
+    mesaj = f"You have successfully left team '{team.name}!'"
     send_notification(request.user, mesaj)
     return Response({"message": "You have left the team successfully."}, status=200)
 
@@ -216,7 +233,7 @@ def kick_member(request):
     if target_membership.is_founder:
         return Response({"error": "You can't kick the founder of the team."}, status=403)
     target_membership.delete()
-    mesaj = f"Ai fost exclus din echipa '{team.name}' de către: {request.user.username}!"
+    mesaj = f"You have been removed from team '{team.name}' by: {request.user.username}!"
     send_notification(target_membership.user, mesaj)
     return Response({"message": "User kicked from team."}, status=200)
 
@@ -244,9 +261,9 @@ def transfer_founder(request):
     new_user = new_leader.user
     full_name = f"{new_user.first_name} {new_user.last_name}".strip()
     username = new_user.username
-    mesaj = f"Ai fost promovat la 'Lider' pentru echipa '{team.name}'!"
+    mesaj = f"You have been promoted to 'Leader' for team '{team.name}'!"
     send_notification(new_leader.user, mesaj)
-    mesaj = f"Nu mai esti liderul acestei echipe: '{team.name}'!"
+    mesaj = f"You are no longer the leader of team: '{team.name}'!"
     send_notification(current_leader.user, mesaj)
     return Response({"message": f"Leadership transferred successfully to {full_name or username} ({username})."}, status=200)
 

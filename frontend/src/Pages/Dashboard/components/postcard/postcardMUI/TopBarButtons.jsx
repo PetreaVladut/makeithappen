@@ -3,16 +3,15 @@ import CloseIcon from "@mui/icons-material/Close";
 import { useLocation } from "react-router-dom";
 import { useTheme } from "@mui/material/styles";
 
-const TopBarButtons = ({ activeTab, setActiveTab, onClose }) => {
+const TopBarButtons = ({ activeTab, setActiveTab, onClose, isOwner }) => {
   const { pathname } = useLocation();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
   const tabs = [
-    { key: "information", label: "Information" },
     { key: "about", label: "About" },
     { key: "members", label: "Apply" },
-    ...(pathname === "/my-ideas"
+    ...((pathname === "/my-ideas" || isOwner)
       ? [{ key: "participants", label: "View participants" }]
       : []),
   ];

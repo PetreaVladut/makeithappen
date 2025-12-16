@@ -42,9 +42,9 @@ const xThemeComponents = {
 
 import { Card, CardActionArea, CardContent } from "@mui/material";
 import SideMenuMobile from "./components/SideMenuMobile.jsx";
-import {CreateDialogProvider, useCreateDialog} from "./CreateDialogContext.jsx";
-import {useEffect, useState} from "react";
-import {authFetch} from "../Auth/Utilities/authFetch.jsx";
+import { CreateDialogProvider, useCreateDialog } from "./CreateDialogContext.jsx";
+import { useEffect, useState } from "react";
+import { authFetch } from "../Auth/Utilities/authFetch.jsx";
 
 // helper pentru preview
 const stripHtml = (html) => {
@@ -56,14 +56,14 @@ const stripHtml = (html) => {
 
 const PostPreviewCard = ({ title, description, category, onClick, statusBadge }) => {
     const isTeamBadge = statusBadge && statusBadge.startsWith("🏆");
-    const badgeColor = isTeamBadge 
+    const badgeColor = isTeamBadge
         ? "#1976d2"  // Blue for team applications
         : statusBadge === "Published"
             ? "success.main"
             : statusBadge === "Pending"
                 ? "warning.main"
                 : "error.main";
-    
+
     return (
         <Card
             sx={{
@@ -145,7 +145,7 @@ function DashboardContent(props) {
     } = useCreateDialog(); // ✅ Use context
     const [adminSelectedPost, setAdminSelectedPost] = React.useState(null);
     const [selectedPost, setSelectedPost] = React.useState(null);
-    const [activeTab, setActiveTab] = React.useState("information");
+    const [activeTab, setActiveTab] = React.useState("about");
     const location = useLocation();
     const { searchTerm, statusFilter } = useSearch();
     const theme = useTheme();
@@ -162,7 +162,7 @@ function DashboardContent(props) {
 
     useEffect(() => {
         if (selectedPost) {
-            setActiveTab("information");
+            setActiveTab("about");
         }
     }, [selectedPost]);
 
@@ -214,6 +214,9 @@ function DashboardContent(props) {
                         username: p.username,
                         numePrenume: p.numePrenume,
                         documents: p.documents,
+                        application_questions: p.application_questions || [],
+                        team_application_questions: p.team_application_questions || [],
+                        milestones: p.milestones || [],
                     };
                 });
 
@@ -232,6 +235,9 @@ function DashboardContent(props) {
                     enable_disable: p.enable_disable,
                     isPending: p.isPending,
                     documents: p.documents,
+                    application_questions: p.application_questions || [],
+                    team_application_questions: p.team_application_questions || [],
+                    milestones: p.milestones || [],
                 }));
 
                 const grouped = { applied: [], accepted: [], rejected: [] };
@@ -239,9 +245,9 @@ function DashboardContent(props) {
                     appsData.applications.forEach((a) => {
                         const base = postMap[a.idea_id];
                         if (!base) return;
-                        const entry = { 
-                            ...base, 
-                            status: a.status, 
+                        const entry = {
+                            ...base,
+                            status: a.status,
                             applied_at: a.applied_at,
                             application_type: a.application_type || "individual",
                             team_name: a.team_name || null
@@ -394,10 +400,10 @@ function DashboardContent(props) {
                                     ) : (
                                         getFilteredPosts().map((p) => {
                                             const isMyIdeas = location.pathname === "/my-ideas";
-                                            const isAppliedSection = location.pathname === "/applied-projects" || 
-                                                                     location.pathname === "/accepted-projects" || 
-                                                                     location.pathname === "/rejected-projects";
-                                            
+                                            const isAppliedSection = location.pathname === "/applied-projects" ||
+                                                location.pathname === "/accepted-projects" ||
+                                                location.pathname === "/rejected-projects";
+
                                             let statusBadge = null;
                                             if (isMyIdeas) {
                                                 statusBadge = p.enable_disable && !p.isPending
@@ -487,6 +493,7 @@ function DashboardContent(props) {
                             setActiveTab={setActiveTab}
                             onClose={() => setSelectedPost(null)}
                             activeColor="primary"
+                            isOwner={userData && selectedPost && userData.username === selectedPost.username}
                         />
                         <Box
                             sx={{

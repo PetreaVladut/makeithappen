@@ -115,6 +115,11 @@ export default function SignUp() {
     const emailError = validateEmail(form.email);
     if (emailError) newErrors.email = emailError;
 
+    // Password length validation
+    if (form.password && form.password.length < 6) {
+      newErrors.password = 'Password must be at least 6 characters.';
+    }
+
     if (form.confirm_password.length > 0 || form.password.length > 0) {
       newErrors.confirm_password = form.password === form.confirm_password ? undefined : 'Passwords must match.';
     }
@@ -123,84 +128,84 @@ export default function SignUp() {
     setErrors(newErrors);
 
     const allFilled = ['first_name', 'last_name', 'email', 'username', 'password', 'role']
-        .every(field => form[field]?.trim() !== '');
+      .every(field => form[field]?.trim() !== '');
     setCaptchaVisible(allFilled);
   }, [form]);
 
   return (
-      <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: 'easeOut' }}
-      >
-        <AppTheme>
-          <CssBaseline enableColorScheme />
-          <ColorModeSelect sx={{ position: 'fixed', top: 16, right: 16, zIndex: 9999 }} />
-          <AnimatedBackground direction="column" alignItems="center">
-            <Card
-                variant="outlined"
-                sx={{
-                  mt: { xs: 6, sm: 10 },
-                  mb: { xs: 6, sm: 10 },
-                }}
-            >
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
-                <Typography variant="h4" fontWeight="bold">Sign up</Typography>
-                <Box component={RouterLink} to="/">
-                  <Box component="img"
-                       src={logo}
-                       alt="Make it happen"
-                       sx={{
-                         height: 40,
-                         maxWidth: 140,
-                         transition: 'transform 0.3s ease',
-                         '&:hover': { transform: 'scale(1.1)' }
-                       }}
-                  />
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.5, ease: 'easeOut' }}
+    >
+      <AppTheme>
+        <CssBaseline enableColorScheme />
+        <ColorModeSelect sx={{ position: 'fixed', top: 16, right: 16, zIndex: 9999 }} />
+        <AnimatedBackground direction="column" alignItems="center">
+          <Card
+            variant="outlined"
+            sx={{
+              mt: { xs: 6, sm: 10 },
+              mb: { xs: 6, sm: 10 },
+            }}
+          >
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
+              <Typography variant="h4" fontWeight="bold">Sign up</Typography>
+              <Box component={RouterLink} to="/">
+                <Box component="img"
+                  src={logo}
+                  alt="Make it happen"
+                  sx={{
+                    height: 40,
+                    maxWidth: 140,
+                    transition: 'transform 0.3s ease',
+                    '&:hover': { transform: 'scale(1.1)' }
+                  }}
+                />
+              </Box>
+            </Box>
+
+            <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <PersonalDetails {...{ form, setForm, errors, touched, setTouched }} />
+              <EmailField {...{ form, setForm, errors, setErrors, touched, setTouched }} />
+              <UsernameField {...{ form, setForm, errors, touched, setTouched }} />
+              <PasswordField {...{ form, setForm, errors, touched, setTouched }} />
+              <ConfirmPasswordField {...{ form, setForm, errors, touched, setTouched }} />
+              <RoleSelect {...{ form, setForm, errors, touched, setTouched }} />
+              <Alerts alert={alert} />
+              {captchaVisible && (
+                <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+                  <ReCAPTCHA sitekey={import.meta.env.VITE_RECAPTCHA_SITE_KEY} onChange={setRecaptchaValue} />
                 </Box>
-              </Box>
+              )}
+              <Button type="submit" fullWidth variant="contained" disabled={loading || socialLoading.google || socialLoading.microsoft}>
+                {loading ? (
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <CircularProgress size={20} /> Signing up...
+                  </Box>
+                ) : 'Sign up'}
+              </Button>
+            </Box>
 
-              <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <PersonalDetails {...{ form, setForm, errors, touched, setTouched }} />
-                <EmailField {...{ form, setForm, errors, setErrors, touched, setTouched }} />
-                <UsernameField {...{ form, setForm, errors, touched, setTouched }} />
-                <PasswordField {...{ form, setForm, errors, touched, setTouched }} />
-                <ConfirmPasswordField {...{ form, setForm, errors, touched, setTouched }} />
-                <RoleSelect {...{ form, setForm, errors, touched, setTouched }} />
-                <Alerts alert={alert} />
-                {captchaVisible && (
-                    <Box sx={{ display: 'flex', justifyContent: 'center' }}>
-                      <ReCAPTCHA sitekey={import.meta.env.VITE_RECAPTCHA_SITE_KEY} onChange={setRecaptchaValue} />
-                    </Box>
-                )}
-                <Button type="submit" fullWidth variant="contained" disabled={loading || socialLoading.google || socialLoading.microsoft}>
-                  {loading ? (
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        <CircularProgress size={20} /> Signing up...
-                      </Box>
-                  ) : 'Sign up'}
-                </Button>
-              </Box>
-
-              <Divider>or Sign-up with</Divider>
-              <SocialAuthButtons
-                  navigate={navigate}
-                  setAlert={setAlert}
-                  setSocialLoading={setSocialLoading}
-                  socialLoading={socialLoading}
-                  handleMicrosoftLogin={handleMicrosoftSignUp}
-                  loadingUVT={signup.loadingUVT}
-                  loginWithUVT={signup.loginWithUVT}
-              />
+            <Divider>or Sign-up with</Divider>
+            <SocialAuthButtons
+              navigate={navigate}
+              setAlert={setAlert}
+              setSocialLoading={setSocialLoading}
+              socialLoading={socialLoading}
+              handleMicrosoftLogin={handleMicrosoftSignUp}
+              loadingUVT={signup.loadingUVT}
+              loginWithUVT={signup.loginWithUVT}
+            />
 
 
-              <Typography sx={{ textAlign: 'center', mt: 2 }}>
-                Already have an account?{' '}
-                <LinkMui component={RouterLink} to="/login">Sign in</LinkMui>
-              </Typography>
-            </Card>
-          </AnimatedBackground>
-        </AppTheme>
-      </motion.div>
+            <Typography sx={{ textAlign: 'center', mt: 2 }}>
+              Already have an account?{' '}
+              <LinkMui component={RouterLink} to="/login">Sign in</LinkMui>
+            </Typography>
+          </Card>
+        </AnimatedBackground>
+      </AppTheme>
+    </motion.div>
   );
 }

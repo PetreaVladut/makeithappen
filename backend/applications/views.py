@@ -1,4 +1,5 @@
 from django.core.mail import send_mail
+from datetime import datetime
 from django.shortcuts import render
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -29,10 +30,26 @@ def actualizeaza_nr_de_utilizatori(idea):
 def apply_to_idea(request, idea_id):
     idea = get_object_or_404(IdeaPost, id=idea_id)
     if IdeaApplication.objects.filter(user=request.user, idea_post=idea).exists():
-        return Response({"error": "Ai aplicat deja la această idee."}, status=400)
-    application = IdeaApplication.objects.create(user=request.user, idea_post=idea)
+        return Response({"error": "You have already applied to this idea."}, status=400)
+
+    # Check application deadline
+    deadline = idea.data_final
+    if idea.milestones:
+        for m in idea.milestones:
+             if m.get('is_deadline'):
+                try:
+                    deadline = datetime.strptime(m['date'], '%Y-%m-%d').date()
+                except (ValueError, TypeError):
+                    pass
+                break
+    
+    if datetime.now().date() > deadline:
+        return Response({"error": f"Applications for this project closed on {deadline}."}, status=400)
+    
+    answers = request.data.get('answers', [])
+    application = IdeaApplication.objects.create(user=request.user, idea_post=idea, answers=answers)
     serializer = IdeaApplicationSerializer(application)
-    send_notification(application.user, f"Ai aplicat cu succes la proiectul: '{idea.nume}'")
+    send_notification(application.user, f"You have successfully applied to the project: '{idea.nume}'")
     return Response(serializer.data, status=201)
 
 @api_view(['GET'])
@@ -84,13 +101,13 @@ def accept_applicant(request, idea_id, applicant_id):
     idea = get_object_or_404(IdeaPost, id=idea_id)
     # Only admin or project owner can accept applicants
     if request.user.profile.role != 'admin' and idea.user != request.user:
-        return Response({"error": "Nu ai permisiunea de a modifica această idee."}, status=403)
+        return Response({"error": "You do not have permission to modify this idea."}, status=403)
     application = get_object_or_404(IdeaApplication, idea_post=idea, user__id=applicant_id)
     application.status = 'accepted'
     application.save()
     actualizeaza_nr_de_utilizatori(idea)
-    send_notification(application.user, f"Ai fost acceptat la proiectul: '{idea.nume}'")
-    return Response({"message": f"Aplicantul {application.user.username} a fost acceptat."})
+    send_notification(application.user, f"You have been accepted to the project: '{idea.nume}'")
+    return Response({"message": f"Applicant {application.user.username} has been accepted."})
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -98,13 +115,13 @@ def reject_applicant(request, idea_id, applicant_id):
     idea = get_object_or_404(IdeaPost, id=idea_id)
     # Only admin or project owner can reject applicants
     if request.user.profile.role != 'admin' and idea.user != request.user:
-        return Response({"error": "Nu ai permisiunea de a modifica această idee."}, status=403)
+        return Response({"error": "You do not have permission to modify this idea."}, status=403)
     application = get_object_or_404(IdeaApplication, idea_post=idea, user__id=applicant_id)
     application.status = 'rejected'
     application.save()
     actualizeaza_nr_de_utilizatori(idea)
-    send_notification(application.user, f"Ai fost respins la proiectul: '{idea.nume}'")
-    return Response({"message": f"Aplicantul {application.user.username} a fost respins."})
+    send_notification(application.user, f"You have been rejected from the project: '{idea.nume}'")
+    return Response({"message": f"Applicant {application.user.username} has been rejected."})
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -137,7 +154,7 @@ def mark_all_notifications_as_read(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def apply_team_to_idea(request, idea_id):
-    """Apply as a team to an idea post"""
+    """Apply as a team to an idea post - only team leader can apply"""
     idea = get_object_or_404(IdeaPost, id=idea_id)
     
     # Check if user is part of a team
@@ -145,17 +162,37 @@ def apply_team_to_idea(request, idea_id):
         team_member = TeamMember.objects.select_related('team').get(user=request.user)
         team = team_member.team
     except TeamMember.DoesNotExist:
-        return Response({"error": "Nu ești parte dintr-o echipă. Creează sau alătură-te unei echipe pentru a aplica ca echipă."}, status=400)
+        return Response({"error": "You are not part of a team. Create or join a team to apply as a team."}, status=400)
+    
+    # Check if user is team leader
+    if not team_member.is_leader:
+        return Response({"error": "Only the team leader can apply on behalf of the team."}, status=403)
     
     # Check if team already applied
     if TeamApplication.objects.filter(team=team, idea_post=idea).exists():
-        return Response({"error": "Echipa ta a aplicat deja la această idee."}, status=400)
+        return Response({"error": "Your team has already applied to this idea."}, status=400)
+
+    # Check application deadline
+    deadline = idea.data_final
+    if idea.milestones:
+        for m in idea.milestones:
+             if m.get('is_deadline'):
+                try:
+                    deadline = datetime.strptime(m['date'], '%Y-%m-%d').date()
+                except (ValueError, TypeError):
+                    pass
+                break
+    
+    if datetime.now().date() > deadline:
+        return Response({"error": f"Applications for this project closed on {deadline}."}, status=400)
     
     # Create team application
+    answers = request.data.get('answers', [])
     application = TeamApplication.objects.create(
         team=team,
         idea_post=idea,
-        applied_by=request.user
+        applied_by=request.user,
+        answers=answers
     )
     
     # Notify all team members
@@ -163,13 +200,13 @@ def apply_team_to_idea(request, idea_id):
     for member in team_members:
         send_notification(
             member.user, 
-            f"Echipa ta '{team.name}' a aplicat la proiectul: '{idea.nume}'"
+            f"Your team '{team.name}' has applied to the project: '{idea.nume}'"
         )
     
     # Notify idea owner
     send_notification(
         idea.user,
-        f"Echipa '{team.name}' a aplicat la proiectul tău: '{idea.nume}'"
+        f"Team '{team.name}' has applied to your project: '{idea.nume}'"
     )
     
     serializer = TeamApplicationSerializer(application)
@@ -182,7 +219,7 @@ def get_team_applicants_for_idea(request, idea_id):
     idea = get_object_or_404(IdeaPost, id=idea_id)
     # Only admin or project owner can view team applicants
     if request.user.profile.role != 'admin' and idea.user != request.user:
-        return Response({'error': 'Nu ai permisiunea de a vedea aplicanții pentru această idee.'}, status=403)
+        return Response({'error': 'You do not have permission to view applicants for this idea.'}, status=403)
     
     applications = TeamApplication.objects.filter(idea_post=idea).select_related('team', 'applied_by')
     serializer = TeamApplicationSerializer(applications, many=True)
@@ -195,7 +232,7 @@ def accept_team_applicant(request, idea_id, team_id):
     idea = get_object_or_404(IdeaPost, id=idea_id)
     # Only admin or project owner can accept teams
     if request.user.profile.role != 'admin' and idea.user != request.user:
-        return Response({"error": "Nu ai permisiunea de a modifica această idee."}, status=403)
+        return Response({"error": "You do not have permission to modify this idea."}, status=403)
     
     application = get_object_or_404(TeamApplication, idea_post=idea, team__id=team_id)
     application.status = 'accepted'
@@ -210,10 +247,10 @@ def accept_team_applicant(request, idea_id, team_id):
     for member in team_members:
         send_notification(
             member.user,
-            f"Echipa ta '{application.team.name}' a fost acceptată la proiectul: '{idea.nume}'"
+            f"Your team '{application.team.name}' has been accepted to the project: '{idea.nume}'"
         )
     
-    return Response({"message": f"Echipa {application.team.name} a fost acceptată."})
+    return Response({"message": f"Team {application.team.name} has been accepted."})
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
@@ -222,7 +259,7 @@ def reject_team_applicant(request, idea_id, team_id):
     idea = get_object_or_404(IdeaPost, id=idea_id)
     # Only admin or project owner can reject teams
     if request.user.profile.role != 'admin' and idea.user != request.user:
-        return Response({"error": "Nu ai permisiunea de a modifica această idee."}, status=403)
+        return Response({"error": "You do not have permission to modify this idea."}, status=403)
     
     application = get_object_or_404(TeamApplication, idea_post=idea, team__id=team_id)
     application.status = 'rejected'
@@ -235,10 +272,10 @@ def reject_team_applicant(request, idea_id, team_id):
     for member in team_members:
         send_notification(
             member.user,
-            f"Echipa ta '{application.team.name}' a fost respinsă la proiectul: '{idea.nume}'"
+            f"Your team '{application.team.name}' has been rejected from the project: '{idea.nume}'"
         )
     
-    return Response({"message": f"Echipa {application.team.name} a fost respinsă."})
+    return Response({"message": f"Team {application.team.name} has been rejected."})
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
@@ -319,7 +356,7 @@ def delete_individual_application(request, idea_id, applicant_id):
     
     # Check if user is admin or the idea owner
     if request.user.profile.role != 'admin' and idea.user != request.user:
-        return Response({"error": "Nu ai permisiunea de a șterge această aplicație."}, status=403)
+        return Response({"error": "You do not have permission to delete this application."}, status=403)
     
     try:
         application = IdeaApplication.objects.get(idea_post=idea, user__id=applicant_id)
@@ -330,10 +367,10 @@ def delete_individual_application(request, idea_id, applicant_id):
         actualizeaza_nr_de_utilizatori(idea)
         
         return Response({
-            "message": f"Aplicația lui {applicant_username} a fost ștearsă cu succes."
+            "message": f"Application from {applicant_username} has been deleted successfully."
         }, status=200)
     except IdeaApplication.DoesNotExist:
-        return Response({"error": "Aplicația nu a fost găsită."}, status=404)
+        return Response({"error": "Application not found."}, status=404)
 
 @api_view(['DELETE'])
 @permission_classes([IsAuthenticated])
@@ -343,7 +380,7 @@ def delete_team_application(request, idea_id, team_id):
     
     # Check if user is admin or the idea owner
     if request.user.profile.role != 'admin' and idea.user != request.user:
-        return Response({"error": "Nu ai permisiunea de a șterge această aplicație."}, status=403)
+        return Response({"error": "You do not have permission to delete this application."}, status=403)
     
     try:
         application = TeamApplication.objects.get(idea_post=idea, team__id=team_id)
@@ -354,7 +391,71 @@ def delete_team_application(request, idea_id, team_id):
         actualizeaza_nr_de_utilizatori(idea)
         
         return Response({
-            "message": f"Aplicația echipei {team_name} a fost ștearsă cu succes."
+            "message": f"Team application from {team_name} has been deleted successfully."
         }, status=200)
     except TeamApplication.DoesNotExist:
-        return Response({"error": "Aplicația echipei nu a fost găsită."}, status=404)
+        return Response({"error": "Team application not found."}, status=404)
+
+# ==================== USER SELF-WITHDRAW ENDPOINTS ====================
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def withdraw_individual_application(request, idea_id):
+    """Allow user to withdraw their own individual application"""
+    idea = get_object_or_404(IdeaPost, id=idea_id)
+    
+    try:
+        application = IdeaApplication.objects.get(idea_post=idea, user=request.user)
+        
+        # Only allow withdrawal if status is pending
+        if application.status != 'pending':
+            return Response({"error": "You cannot withdraw an application that has already been processed."}, status=400)
+        
+        application.delete()
+        actualizeaza_nr_de_utilizatori(idea)
+        
+        send_notification(request.user, f"You have withdrawn your application from the project: '{idea.nume}'")
+        
+        return Response({"message": "Your application has been withdrawn successfully."}, status=200)
+    except IdeaApplication.DoesNotExist:
+        return Response({"error": "You do not have an application for this idea."}, status=404)
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def withdraw_team_application(request, idea_id):
+    """Allow team leader to withdraw team application"""
+    idea = get_object_or_404(IdeaPost, id=idea_id)
+    
+    # Check if user is part of a team
+    try:
+        team_member = TeamMember.objects.select_related('team').get(user=request.user)
+        team = team_member.team
+    except TeamMember.DoesNotExist:
+        return Response({"error": "You are not part of a team."}, status=400)
+    
+    # Check if user is team leader
+    if not team_member.is_leader:
+        return Response({"error": "Only the team leader can withdraw the team application."}, status=403)
+    
+    try:
+        application = TeamApplication.objects.get(idea_post=idea, team=team)
+        
+        # Only allow withdrawal if status is pending
+        if application.status != 'pending':
+            return Response({"error": "You cannot withdraw an application that has already been processed."}, status=400)
+        
+        team_name = team.name
+        application.delete()
+        actualizeaza_nr_de_utilizatori(idea)
+        
+        # Notify all team members
+        team_members = TeamMember.objects.filter(team=team).select_related('user')
+        for member in team_members:
+            send_notification(
+                member.user,
+                f"Team '{team_name}' application to project '{idea.nume}' has been withdrawn."
+            )
+        
+        return Response({"message": f"Team {team_name} application has been withdrawn successfully."}, status=200)
+    except TeamApplication.DoesNotExist:
+        return Response({"error": "Your team does not have an application for this idea."}, status=404)
