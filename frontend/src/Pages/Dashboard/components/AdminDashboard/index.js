@@ -7,3 +7,4 @@ export { default as ProjectDetailsContent } from './ProjectDetailsContent';
 export { default as TeamInfoPanel } from './TeamInfoPanel';
 export { default as ApplicantsInfoPanel } from './ApplicantsInfoPanel';
 export { default as DetailRow } from './DetailRow';
+export { default as UsersManagement } from './UsersManagement';

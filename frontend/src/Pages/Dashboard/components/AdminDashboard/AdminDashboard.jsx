@@ -2,10 +2,12 @@ import React, { useEffect, useState } from 'react';
 import {
     Box, Typography, CircularProgress, Snackbar, Alert,
     DialogTitle, DialogActions, DialogContent, Button, Dialog,
-    AppBar, Toolbar, IconButton
+    AppBar, Toolbar, IconButton, Tabs, Tab
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import HomeIcon from '@mui/icons-material/Home';
+import FolderIcon from '@mui/icons-material/Folder';
+import PeopleIcon from '@mui/icons-material/People';
 import { useNavigate } from 'react-router-dom';
 import {
     ChartSection, FilterBar, ProjectGrid, ProjectDetailsDialog
@@ -15,9 +17,11 @@ import { authFetch } from '../../../Auth/Utilities/authFetch';
 import TextField from "@mui/material/TextField";
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
+import UsersManagement from './UsersManagement';
 
 export default function AdminDashboard() {
     const navigate = useNavigate();
+    const [activeTab, setActiveTab] = useState(0);
     const [projects, setProjects] = useState([]);
     const [filteredProjects, setFilteredProjects] = useState([]);
     const [pinnedProjects, setPinnedProjects] = useState([]);
@@ -34,6 +38,10 @@ export default function AdminDashboard() {
     const [dateRange, setDateRange] = useState([null, null]);
     const [teamSizeRange, setTeamSizeRange] = useState([0, 10]);
     const [sortOption, setSortOption] = useState("recent");
+
+    const handleTabChange = (event, newValue) => {
+        setActiveTab(newValue);
+    };
 
     const { pieData, industryChartData, lineChartData } = useProjectStats(projects, industryMap);
 
@@ -252,10 +260,32 @@ export default function AdminDashboard() {
                         Back to Site
                     </Button>
                 </Toolbar>
+                <Tabs
+                    value={activeTab}
+                    onChange={handleTabChange}
+                    sx={{
+                        bgcolor: 'rgba(0,0,0,0.2)',
+                        '& .MuiTab-root': {
+                            color: 'rgba(255,255,255,0.7)',
+                            '&.Mui-selected': {
+                                color: '#fff',
+                            },
+                        },
+                        '& .MuiTabs-indicator': {
+                            backgroundColor: '#fff',
+                        },
+                    }}
+                >
+                    <Tab icon={<FolderIcon />} iconPosition="start" label="Projects" />
+                    <Tab icon={<PeopleIcon />} iconPosition="start" label="Users" />
+                </Tabs>
             </AppBar>
 
-            <Box p={4} pt={0}>
-
+            <Box p={4} pt={2}>
+                {activeTab === 1 ? (
+                    <UsersManagement />
+                ) : (
+                    <>
                 <ChartSection
                     pieData={pieData}
                     industryChartData={industryChartData}
@@ -334,6 +364,8 @@ export default function AdminDashboard() {
                         <Button color="error" onClick={handleDeleteConfirmed}>Delete</Button>
                     </DialogActions>
                 </Dialog>
+                    </>
+                )}
             </Box>
         </Box>
     );

@@ -381,3 +381,52 @@ class LogoutView(APIView):
 
     def post(self, request):
         return Response({"message": "Logout successful"}, status=status.HTTP_200_OK)
+
+
+class AllUsersView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        users = User.objects.all().select_related('profile').order_by('-date_joined')
+        data = []
+        for user in users:
+            profile = getattr(user, 'profile', None)
+            data.append({
+                'id': user.id,
+                'username': user.username,
+                'email': user.email,
+                'first_name': user.first_name,
+                'last_name': user.last_name,
+                'date_joined': user.date_joined.isoformat(),
+                'last_login': user.last_login.isoformat() if user.last_login else None,
+                'is_active': user.is_active,
+                'role': profile.role if profile else None,
+                'faculty': profile.faculty if profile else None,
+                'university': profile.university if profile else None,
+                'phone': profile.phone if profile else None,
+                'has_cv': bool(profile.cv) if profile else False,
+                'cv_url': profile.cv.url if profile and profile.cv else None,
+            })
+        return Response(data)
+    
+    def patch(self, request, user_id):
+        try:
+            user = User.objects.get(id=user_id)
+        except User.DoesNotExist:
+            return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+        
+        profile = user.profile
+        
+        # Update role if provided
+        new_role = request.data.get('role')
+        if new_role and new_role in ['student', 'admin', 'initiator']:
+            profile.role = new_role
+            profile.save()
+        
+        # Update is_active if provided
+        is_active = request.data.get('is_active')
+        if is_active is not None:
+            user.is_active = is_active
+            user.save()
+        
+        return Response({"detail": "User updated successfully."})
