@@ -370,7 +370,7 @@ export default function ProfilePage() {
                     bgcolor:
                       theme.palette.mode === 'dark'
                         ? 'background.paper'
-                        : '#f9f9f9',
+                        : 'grey.50',
                     borderLeft: `6px solid ${theme.palette.primary.main}`,
                   }}>
                   <Typography variant="subtitle2" gutterBottom>

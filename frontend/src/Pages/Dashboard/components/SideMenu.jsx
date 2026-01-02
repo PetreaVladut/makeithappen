@@ -9,7 +9,6 @@ import {
     ListItemButton,
     ListItemIcon,
     ListItemText,
-    ListSubheader,
     Stack,
     SwipeableDrawer,
     Tooltip,
@@ -18,37 +17,42 @@ import {
 } from "@mui/material";
 import MuiDrawer from "@mui/material/Drawer";
 import MenuIcon from "@mui/icons-material/Menu";
+import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import SchoolIcon from "@mui/icons-material/School";
 import EmojiObjectsIcon from "@mui/icons-material/EmojiObjects";
 import PersonIcon from "@mui/icons-material/Person";
+import LogoutIcon from "@mui/icons-material/Logout";
 
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { authFetch } from "../../Auth/Utilities/authFetch.jsx";
 import SelectContent from "./SelectContent.jsx";
-import MenuContent from "./MenuContent.jsx";
-import OptionsMenu from "./OptionsMenu.jsx";
+import keycloak from "../../Auth/Utilities/keycloak.js";
 import { getMenuItemsForRole } from "./menuConfig.jsx";
 
-const drawerWidth = 240;
+const drawerWidth = 260;
 
 const openedMixin = (theme) => ({
     width: drawerWidth,
     transition: theme.transitions.create("width", {
         easing: theme.transitions.easing.easeInOut,
-        duration: theme.transitions.duration.standard,
+        duration: 300,
     }),
     overflowX: "hidden",
+    background: 'linear-gradient(180deg, rgba(10, 15, 30, 0.98) 0%, rgba(15, 23, 42, 0.98) 100%)',
+    borderRight: '1px solid rgba(51, 167, 73, 0.15)',
 });
 
 const closedMixin = (theme) => ({
     transition: theme.transitions.create("width", {
         easing: theme.transitions.easing.easeInOut,
-        duration: theme.transitions.duration.standard,
+        duration: 300,
     }),
     overflowX: "hidden",
-    width: `60px`,
+    width: `72px`,
+    background: 'linear-gradient(180deg, rgba(10, 15, 30, 0.98) 0%, rgba(15, 23, 42, 0.98) 100%)',
+    borderRight: '1px solid rgba(51, 167, 73, 0.15)',
 });
 
 const Drawer = styled(MuiDrawer, { shouldForwardProp: (prop) => prop !== "open" })(
@@ -71,13 +75,22 @@ const Drawer = styled(MuiDrawer, { shouldForwardProp: (prop) => prop !== "open" 
 const getRoleIcon = (role) => {
     switch (role) {
         case "student":
-            return <SchoolIcon fontSize="small" color="primary" />;
+            return <SchoolIcon fontSize="small" sx={{ color: "#33A749" }} />;
         case "initiator":
-            return <EmojiObjectsIcon fontSize="small" sx={{ color: "orange" }} />;
+            return <EmojiObjectsIcon fontSize="small" sx={{ color: "#C7DA2C" }} />;
         case "admin":
-            return <PersonIcon fontSize="small" color="success" />;
+            return <PersonIcon fontSize="small" sx={{ color: "#33A749" }} />;
         default:
             return <PersonIcon fontSize="small" color="disabled" />;
+    }
+};
+
+const getRoleBadgeColor = (role) => {
+    switch (role) {
+        case "student": return "#33A749";
+        case "initiator": return "#C7DA2C";
+        case "admin": return "#33A749";
+        default: return "#666";
     }
 };
 
@@ -85,6 +98,7 @@ export default function SideMenu() {
     const [userData, setUserData] = useState(null);
     const [open, setOpen] = useState(true);
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [hoveredItem, setHoveredItem] = useState(null);
     const navigate = useNavigate();
     const location = useLocation();
     const theme = useTheme();
@@ -97,170 +111,350 @@ export default function SideMenu() {
             .catch((err) => console.error("User fetch error:", err));
     }, []);
 
+    const handleLogout = () => {
+        const username = userData?.username;
+        if (username && username.endsWith("_euvt")) {
+            keycloak.logout({
+                redirectUri: `${window.location.origin}/login`,
+            });
+            localStorage.removeItem("accessToken");
+            localStorage.removeItem("refreshToken");
+        } else {
+            localStorage.removeItem("accessToken");
+            localStorage.removeItem("refreshToken");
+            navigate("/login");
+        }
+    };
+
     const role = userData?.role || "";
     const menuItems = getMenuItemsForRole(role);
     const fullName = userData
         ? `${userData.first_name || ""} ${userData.last_name || ""}`.trim()
         : "";
 
-    const renderMenuItems = (label, items) => (
-        <List
-            component="nav"
-            dense
-            subheader={open ? <ListSubheader>{label}</ListSubheader> : null}
-            sx={{ px: 1 }}
-        >
-            {items.map((item, index) => (
-                <Tooltip title={!open ? item.text : ""} placement="right" key={index}>
-                    <ListItemButton
-                        selected={location.pathname === item.path}
-                        onClick={() => {
-                            navigate(item.path);
-                            if (isMobile) setMobileOpen(false);
-                        }}
-                        sx={{ justifyContent: open ? "initial" : "center", px: 2 }}
+    const renderMenuItems = (items) => (
+        <List component="nav" sx={{ px: 1.5, py: 1 }}>
+            {items.map((item, index) => {
+                const isActive = location.pathname === item.path;
+                const isHovered = hoveredItem === index;
+
+                return (
+                    <Tooltip
+                        title={!open ? item.text : ""}
+                        placement="right"
+                        key={index}
+                        arrow
                     >
-                        <ListItemIcon
+                        <ListItemButton
+                            component={motion.div}
+                            whileHover={{ x: 4 }}
+                            whileTap={{ scale: 0.98 }}
+                            selected={isActive}
+                            onMouseEnter={() => setHoveredItem(index)}
+                            onMouseLeave={() => setHoveredItem(null)}
+                            onClick={() => {
+                                navigate(item.path);
+                                if (isMobile) setMobileOpen(false);
+                            }}
                             sx={{
-                                minWidth: 0,
-                                mr: open ? 2 : "auto",
-                                color: location.pathname === item.path ? "primary.main" : "text.secondary",
-                                justifyContent: "center",
+                                justifyContent: open ? "initial" : "center",
+                                px: 2,
+                                py: 1.5,
+                                my: 0.5,
+                                borderRadius: 2,
+                                position: 'relative',
+                                overflow: 'hidden',
+                                transition: 'all 0.2s ease',
+                                backgroundColor: isActive
+                                    ? 'rgba(51, 167, 73, 0.15)'
+                                    : isHovered
+                                        ? 'rgba(51, 167, 73, 0.08)'
+                                        : 'transparent',
+                                '&::before': isActive ? {
+                                    content: '""',
+                                    position: 'absolute',
+                                    left: 0,
+                                    top: '50%',
+                                    transform: 'translateY(-50%)',
+                                    width: 4,
+                                    height: '60%',
+                                    borderRadius: '0 4px 4px 0',
+                                    background: 'linear-gradient(180deg, #C7DA2C 0%, #33A749 100%)',
+                                } : {},
+                                '&:hover': {
+                                    backgroundColor: 'rgba(51, 167, 73, 0.12)',
+                                },
                             }}
                         >
-                            {item.icon && React.createElement(item.icon)}
-                        </ListItemIcon>
-                        {open && (
-                            <ListItemText
-                                primary={item.text}
-                                primaryTypographyProps={{ fontSize: "0.875rem" }}
-                            />
-                        )}
-                    </ListItemButton>
-                </Tooltip>
-            ))}
+                            <ListItemIcon
+                                sx={{
+                                    minWidth: 0,
+                                    mr: open ? 2 : "auto",
+                                    justifyContent: "center",
+                                    color: isActive ? "#33A749" : isHovered ? "#C7DA2C" : "rgba(255,255,255,0.6)",
+                                    transition: 'color 0.2s ease',
+                                }}
+                            >
+                                {item.icon && React.createElement(item.icon, {
+                                    sx: { fontSize: 22 }
+                                })}
+                            </ListItemIcon>
+                            <AnimatePresence>
+                                {open && (
+                                    <ListItemText
+                                        component={motion.div}
+                                        initial={{ opacity: 0, x: -10 }}
+                                        animate={{ opacity: 1, x: 0 }}
+                                        exit={{ opacity: 0, x: -10 }}
+                                        transition={{ duration: 0.2 }}
+                                        primary={item.text}
+                                        primaryTypographyProps={{
+                                            fontSize: "0.9rem",
+                                            fontWeight: isActive ? 600 : 400,
+                                            color: isActive ? "#fff" : "rgba(255,255,255,0.8)",
+                                        }}
+                                    />
+                                )}
+                            </AnimatePresence>
+                        </ListItemButton>
+                    </Tooltip>
+                );
+            })}
         </List>
     );
 
     const drawerContent = (
         <Box display="flex" flexDirection="column" height="100%">
-            {/* Header */}
+            {/* Header with gradient */}
             <Box
                 sx={{
+                    background: 'linear-gradient(135deg, #C7DA2C 0%, #33A749 50%, #1e4e27 100%)',
+                    p: 2,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: open ? "space-between" : "center",
-                    px: 1.5,
-                    py: 2,
+                    minHeight: 70,
                 }}
             >
-                <Box
-                    component={motion.div}
-                    whileHover={{ scale: 1.1 }}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={() => navigate("/")}
+                <AnimatePresence>
+                    {open && (
+                        <Box
+                            component={motion.div}
+                            initial={{ opacity: 0, scale: 0.9 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.9 }}
+                            whileHover={{ scale: 1.05 }}
+                            whileTap={{ scale: 0.95 }}
+                            onClick={() => navigate("/")}
+                            sx={{
+                                cursor: "pointer",
+                                display: "flex",
+                                alignItems: "center",
+                            }}
+                        >
+                            <SelectContent />
+                        </Box>
+                    )}
+                </AnimatePresence>
+
+                <IconButton
+                    onClick={() => setOpen(!open)}
+                    component={motion.button}
+                    whileHover={{ scale: 1.1, rotate: open ? 0 : 180 }}
+                    whileTap={{ scale: 0.9 }}
                     sx={{
-                        cursor: "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        pr: 1,
+                        color: 'white',
+                        backgroundColor: 'rgba(255,255,255,0.15)',
+                        backdropFilter: 'blur(4px)',
+                        '&:hover': {
+                            backgroundColor: 'rgba(255,255,255,0.25)',
+                        }
                     }}
                 >
-                    {open && <SelectContent />}
-                </Box>
-
-                <IconButton onClick={() => setOpen(!open)}>
-                    <MenuIcon />
+                    {open ? <ChevronLeftIcon /> : <MenuIcon />}
                 </IconButton>
             </Box>
 
-            <Divider />
-
-            {/* Menu */}
-            <Box flexGrow={1}>
-                {menuItems.length > 0
-                    ? renderMenuItems(role.charAt(0).toUpperCase() + role.slice(1), menuItems)
-                    : <MenuContent />}
-            </Box>
-
-            <Divider />
-
-            {/* Footer */}
-            <Stack direction="row" alignItems="center" spacing={1} sx={{ px: 2, py: 2 }}>
+            {/* Navigation Label */}
+            <AnimatePresence>
                 {open && (
-                    <Avatar
-                        alt={fullName || userData?.username}
-                        src="/static/images/avatar/7.jpg"
-                        sx={{
-                            width: 40,
-                            height: 40,
-                            border: "2px solid",
-                            borderColor: "primary.main",
-                            boxShadow: 2,
-                        }}
-                    />
-                )}
-                {open && (
-                    <Box flexGrow={1}>
-                        <Typography variant="body2" fontWeight={500}>
-                            {fullName || userData?.username}
-                        </Typography>
-                        <Tooltip
-                            title={
-                                (() => {
-                                    switch (role) {
-                                        case "initiator":
-                                            return "You are an initiator";
-                                        case "admin":
-                                            return "You are an admin";
-                                        case "student":
-                                            return "You are a student";
-                                        default:
-                                            return "You are a guest";
-                                    }
-                                })()
-                            }
-                            arrow
+                    <Box
+                        component={motion.div}
+                        initial={{ opacity: 0, y: -10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -10 }}
+                        sx={{ px: 3, pt: 3, pb: 1 }}
+                    >
+                        <Typography
+                            variant="overline"
+                            sx={{
+                                color: 'rgba(255,255,255,0.4)',
+                                letterSpacing: 2,
+                                fontSize: '0.7rem',
+                                fontWeight: 600,
+                            }}
                         >
-                            <Typography
-                                variant="caption"
-                                color="text.secondary"
-                                sx={{
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: 0.5,
-                                    textTransform: "capitalize",
-                                    transition: "all 0.3s ease",
-                                    "&:hover": {
-                                        color: "primary.main",
-                                        transform: "scale(1.05)",
-                                    },
-                                }}
-                            >
-                                <Box
-                                    component={motion.span}
-                                    initial={{ opacity: 0, scale: 0.8 }}
-                                    animate={{ opacity: 1, scale: 1 }}
-                                    transition={{ duration: 0.4 }}
-                                    sx={{ display: "flex", alignItems: "center" }}
-                                >
-                                    {getRoleIcon(role)}
-                                </Box>
-                                {role || "Guest"}
-                            </Typography>
-                        </Tooltip>
+                            Navigation
+                        </Typography>
                     </Box>
                 )}
-                <OptionsMenu />
+            </AnimatePresence>
+
+            {/* Menu Items */}
+            <Box flexGrow={1} sx={{ py: 1 }}>
+                {menuItems.length > 0 && renderMenuItems(menuItems)}
+            </Box>
+
+            {/* Divider with gradient */}
+            <Box sx={{ px: 2 }}>
+                <Divider sx={{
+                    borderColor: 'rgba(51, 167, 73, 0.2)',
+                    '&::before, &::after': {
+                        borderColor: 'rgba(51, 167, 73, 0.2)',
+                    }
+                }} />
+            </Box>
+
+            {/* User Profile Footer */}
+            {/* User Profile Footer */}
+            <Stack
+                direction="row"
+                alignItems="center"
+                sx={{
+                    p: 1.5,
+                    m: 1,
+                    borderRadius: 2,
+                    justifyContent: open ? 'space-between' : 'center',
+                }}
+            >
+                {/* Profile Click Area */}
+                <Box
+                    onClick={() => navigate('/profile')}
+                    sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: open ? 1.5 : 0,
+                        cursor: 'pointer',
+                        borderRadius: 2,
+                        p: 1,
+                        flexGrow: 1,
+                        transition: 'background-color 0.2s ease',
+                        '&:hover': {
+                            backgroundColor: 'rgba(51, 167, 73, 0.08)',
+                        }
+                    }}
+                >
+                    <Box
+                        component={motion.div}
+                        whileHover={{ scale: 1.1 }}
+                        sx={{ position: 'relative' }}
+                    >
+                        <Avatar
+                            alt={fullName || userData?.username}
+                            src="/static/images/avatar/7.jpg"
+                            sx={{
+                                width: 42,
+                                height: 42,
+                                border: "3px solid",
+                                borderColor: getRoleBadgeColor(role),
+                                boxShadow: `0 0 12px ${getRoleBadgeColor(role)}40`,
+                            }}
+                        />
+                        {/* Online indicator */}
+                        <Box
+                            sx={{
+                                position: 'absolute',
+                                bottom: 2,
+                                right: 2,
+                                width: 10,
+                                height: 10,
+                                borderRadius: '50%',
+                                backgroundColor: '#33A749',
+                                border: '2px solid rgba(10, 15, 30, 0.98)',
+                            }}
+                        />
+                    </Box>
+
+                    <AnimatePresence>
+                        {open && (
+                            <Box
+                                component={motion.div}
+                                initial={{ opacity: 0, x: -10 }}
+                                animate={{ opacity: 1, x: 0 }}
+                                exit={{ opacity: 0, x: -10 }}
+                                sx={{ overflow: "hidden" }}
+                            >
+                                <Typography
+                                    variant="body2"
+                                    fontWeight={600}
+                                    sx={{ color: 'white', lineHeight: 1.2, whiteSpace: "nowrap" }}
+                                >
+                                    {fullName || userData?.username}
+                                </Typography>
+                                <Stack direction="row" alignItems="center" spacing={0.5}>
+                                    {getRoleIcon(role)}
+                                    <Typography
+                                        variant="caption"
+                                        sx={{
+                                            color: getRoleBadgeColor(role),
+                                            textTransform: "capitalize",
+                                            fontWeight: 500,
+                                        }}
+                                    >
+                                        {role || "Guest"}
+                                    </Typography>
+                                </Stack>
+                            </Box>
+                        )}
+                    </AnimatePresence>
+                </Box>
+
+                {/* Logout Button - Separate */}
+                {open && (
+                    <IconButton
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            handleLogout();
+                        }}
+                        size="small"
+                        sx={{
+                            color: 'rgba(255, 255, 255, 0.5)',
+                            ml: 0.5,
+                            mr: 2,
+                            p: 1,
+                            transition: 'all 0.2s',
+                            '&:hover': {
+                                color: '#ef4444',
+                                bgcolor: 'rgba(239, 68, 68, 0.1)',
+                            }
+                        }}
+                    >
+                        <LogoutIcon fontSize="small" />
+                    </IconButton>
+                )}
             </Stack>
         </Box>
     );
 
     if (!userData) {
         return (
-            <Box sx={{ width: drawerWidth, p: 3 }}>
-                <Typography variant="body2">Loading menu...</Typography>
+            <Box
+                sx={{
+                    width: drawerWidth,
+                    p: 3,
+                    background: 'linear-gradient(180deg, rgba(10, 15, 30, 0.98) 0%, rgba(15, 23, 42, 0.98) 100%)',
+                    height: '100vh',
+                }}
+            >
+                <Box
+                    component={motion.div}
+                    animate={{ opacity: [0.5, 1, 0.5] }}
+                    transition={{ duration: 1.5, repeat: Infinity }}
+                >
+                    <Typography variant="body2" color="rgba(255,255,255,0.5)">
+                        Loading...
+                    </Typography>
+                </Box>
             </Box>
         );
     }
@@ -270,7 +464,13 @@ export default function SideMenu() {
             open={mobileOpen}
             onOpen={() => setMobileOpen(true)}
             onClose={() => setMobileOpen(false)}
-            sx={{ '& .MuiDrawer-paper': { width: drawerWidth } }}
+            sx={{
+                '& .MuiDrawer-paper': {
+                    width: drawerWidth,
+                    background: 'linear-gradient(180deg, rgba(10, 15, 30, 0.98) 0%, rgba(15, 23, 42, 0.98) 100%)',
+                    borderRight: '1px solid rgba(51, 167, 73, 0.15)',
+                }
+            }}
         >
             {drawerContent}
         </SwipeableDrawer>

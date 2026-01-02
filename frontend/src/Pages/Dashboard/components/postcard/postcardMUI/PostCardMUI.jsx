@@ -59,16 +59,17 @@ const PostCardMUI = ({ onSubmit }) => {
                         sx={{
                             position: 'absolute',
                             top: { xs: 38, sm: 8 },
-                            right: 8,
-                            bgcolor: "#ff9bbe",
+                            right: 24,
+                            bgcolor: "#b91c1c",
                             color: "white",
-                            padding: "4px",                // ⬅️ face butonul mai compact
-                            minWidth: "28px",              // ⬅️ dimensiune minimă
-                            width: "32px", height: "32px", // ⬅️ dimensiuni mai mici
-                            "&:hover": { bgcolor: "#ff7ca0" },
+                            padding: "4px",
+                            minWidth: "28px",
+                            width: "32px", height: "32px",
+                            zIndex: 1000,
+                            "&:hover": { bgcolor: "#991b1b" },
                         }}
                     >
-                        <CloseIcon sx={{ fontSize: 18 }} /> {/* ⬅️ reduce dimensiunea iconului */}
+                        <CloseIcon sx={{ fontSize: 18 }} />
                     </IconButton>
 
 

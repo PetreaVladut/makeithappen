@@ -10,9 +10,9 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 
 export const SearchContext = React.createContext({
     searchTerm: '',
-    setSearchTerm: () => {},
+    setSearchTerm: () => { },
     statusFilter: 'all',
-    setStatusFilter: () => {},
+    setStatusFilter: () => { },
 });
 
 export function useSearch() {
@@ -102,11 +102,11 @@ export default function Search() {
                     value={searchTerm}
                     onChange={handleSearchChange}
                     placeholder="Search..."
-                    sx={{
+                    sx={(theme) => ({
                         bgcolor: 'background.paper',
-                        boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
+                        boxShadow: 1,
                         '&:hover': {
-                            boxShadow: '0 4px 8px rgba(0,0,0,0.15)',
+                            boxShadow: 2,
                         },
                         transition: 'box-shadow 0.2s ease-in-out',
                         height: '32px',
@@ -123,7 +123,7 @@ export default function Search() {
                             py: 0.5,
                             px: 1,
                         }
-                    }}
+                    })}
                     startAdornment={
                         <InputAdornment position="start" sx={{ color: "text.primary", pl: 1 }}>
                             <SearchRoundedIcon fontSize="small" />

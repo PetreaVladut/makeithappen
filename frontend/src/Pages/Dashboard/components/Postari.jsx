@@ -34,7 +34,6 @@ const glassStyle = {
     border: '1px solid rgba(255, 255, 255, 0.08)',
     boxShadow: '0 8px 32px 0 rgba(10, 15, 30, 0.37)',
     borderRadius: '16px',
-    color: '#fff',
     padding: 2,
 };
 
@@ -54,7 +53,7 @@ const renderFormattedHTML = (html) => (
             '& .ql-syntax': {
                 fontFamily: 'monospace',
                 backgroundColor: 'rgba(0, 0, 0, 0.2)',
-                color: '#90caf9',
+                color: '#33A749',
                 padding: '15px',
                 borderRadius: '8px',
                 margin: '10px 0',
@@ -66,7 +65,7 @@ const renderFormattedHTML = (html) => (
                 fontWeight: 600,
                 color: 'white',
                 marginBottom: '1rem',
-                borderBottom: '2px solid rgba(144, 202, 249, 0.2)',
+                borderBottom: '2px solid rgba(51, 167, 73, 0.3)',
                 paddingBottom: '0.5rem'
             },
             '& h2': {
@@ -93,21 +92,21 @@ const renderFormattedHTML = (html) => (
                 marginBottom: '0.5rem'
             },
             '& blockquote': {
-                borderLeft: '4px solid rgba(144, 202, 249, 0.3)',
+                borderLeft: '4px solid rgba(51, 167, 73, 0.4)',
                 paddingLeft: '1rem',
                 margin: '1rem 0',
                 fontStyle: 'italic',
                 color: 'rgba(255, 255, 255, 0.8)'
             },
             '& a': {
-                color: '#2196f3',
+                color: '#33A749',
                 textDecoration: 'none',
                 '&:hover': {
                     textDecoration: 'underline'
                 }
             },
             '& strong': {
-                color: '#90caf9',
+                color: '#C7DA2C',
                 fontWeight: 600
             },
             '& em': {
@@ -413,7 +412,7 @@ const Postari = ({ posts, activeTab }) => {
                     <Typography variant="h4" mb={1} fontWeight="bold">
                         {post.title} {getCategoryIcon(post.domain)}
                     </Typography>
-                    <Typography color="#ccc" mb={3}>
+                    <Typography color="text.secondary" mb={3}>
                         Posted by: {post.numePrenume} ({post.username})
                     </Typography>
 
@@ -445,7 +444,7 @@ const Postari = ({ posts, activeTab }) => {
                                     left: 0,
                                     right: 0,
                                     height: 3,
-                                    bgcolor: '#90caf9',
+                                    bgcolor: '#024A76',
                                     transform: 'translateY(-50%)',
                                     borderRadius: 2,
                                 }} />

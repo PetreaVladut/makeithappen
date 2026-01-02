@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { styled } from '@mui/material/styles';
+import { styled, alpha } from '@mui/material/styles';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
@@ -106,7 +106,7 @@ export default function AppNavbar() {
               Dashboard
             </Typography>
           </Stack>
-          
+
           {/* Notification Icon */}
           <IconButton color="inherit" size="small" onClick={handleOpenNotifications}>
             <Badge badgeContent={unreadCount} color="error">
@@ -126,8 +126,7 @@ export default function AppNavbar() {
                 width: 320,
                 p: 1.5,
                 maxHeight: 400,
-                bgcolor: (theme) =>
-                  theme.palette.mode === "dark" ? "#0e1117" : "#f9f9f9",
+                bgcolor: "background.paper",
                 borderRadius: 3,
                 boxShadow: 4,
               },
@@ -176,7 +175,7 @@ export default function AppNavbar() {
                 >
                   <MenuItem
                     onClick={() => handleFadeOutAndMarkAsRead(n.id)}
-                    sx={{
+                    sx={(theme) => ({
                       display: "flex",
                       flexDirection: "column",
                       alignItems: "flex-start",
@@ -186,17 +185,17 @@ export default function AppNavbar() {
                       borderRadius: 2,
                       whiteSpace: "normal",
                       wordBreak: "break-word",
-                      bgcolor: "rgba(25,118,210,0.25)",
+                      bgcolor: alpha(theme.palette.primary.main, 0.15),
                       "&:hover": {
-                        bgcolor: "rgba(25,118,210,0.35)",
+                        bgcolor: alpha(theme.palette.primary.main, 0.25),
                         transform: "scale(1.01)",
                       },
                       transition: "all 0.3s ease",
-                    }}
+                    })}
                   >
                     <Typography
                       variant="body2"
-                      sx={{ color: "#fff", fontWeight: 500 }}
+                      sx={{ color: "text.primary", fontWeight: 500 }}
                     >
                       {n.message}
                     </Typography>

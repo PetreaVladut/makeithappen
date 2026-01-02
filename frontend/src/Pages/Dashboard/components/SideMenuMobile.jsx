@@ -32,7 +32,7 @@ const getRoleIcon = (role) => {
     case "student":
       return <SchoolIcon fontSize="small" color="primary" />;
     case "initiator":
-      return <EmojiObjectsIcon fontSize="small" sx={{ color: "orange" }} />;
+      return <EmojiObjectsIcon fontSize="small" sx={{ color: "warning.main" }} />;
     case "admin":
       return <PersonIcon fontSize="small" color="success" />;
     default:
@@ -48,110 +48,110 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
 
   useEffect(() => {
     authFetch("/auth/me/", { method: "GET" })
-        .then((res) => (res.ok ? res.json() : Promise.reject(res)))
-        .then((data) => setUserData(data))
-        .catch((err) => {
-          console.error("User fetch error:", err);
-          setUserData(null);
-        });
+      .then((res) => (res.ok ? res.json() : Promise.reject(res)))
+      .then((data) => setUserData(data))
+      .catch((err) => {
+        console.error("User fetch error:", err);
+        setUserData(null);
+      });
   }, []);
 
   const role = userData?.role || "";
   const menuItems = getMenuItemsForRole(role);
   const fullName = userData
-      ? `${userData.first_name || ""} ${userData.last_name || ""}`.trim()
-      : "Guest";
+    ? `${userData.first_name || ""} ${userData.last_name || ""}`.trim()
+    : "Guest";
 
   return (
-      <Drawer
-          anchor="right"
-          open={open}
-          onClose={toggleDrawer(false)}
-          sx={{
-            zIndex: (theme) => theme.zIndex.drawer + 1,
-            [`& .${drawerClasses.paper}`]: {
-              backgroundColor: "background.paper",
-              backgroundImage: "none",
-            },
-          }}
-      >
-        <Stack sx={{ maxWidth: "70dvw", height: "100%" }}>
-          {/* Header */}
-          <Stack direction="row" alignItems="center" sx={{ p: 2, pb: 0, gap: 1 }}>
-            <Avatar
-                alt={fullName}
-                src="/static/images/avatar/7.jpg"
-                sx={{ width: 28, height: 28 }}
-            />
-            <Stack>
-              <Typography variant="h6">{fullName}</Typography>
-              <Stack direction="row" spacing={0.5} alignItems="center">
-                {getRoleIcon(role)}
-                <Typography variant="caption" sx={{ textTransform: "capitalize" }}>
-                  {role || "guest"}
-                </Typography>
-              </Stack>
+    <Drawer
+      anchor="right"
+      open={open}
+      onClose={toggleDrawer(false)}
+      sx={{
+        zIndex: (theme) => theme.zIndex.drawer + 1,
+        [`& .${drawerClasses.paper}`]: {
+          backgroundColor: "background.paper",
+          backgroundImage: "none",
+        },
+      }}
+    >
+      <Stack sx={{ maxWidth: "70dvw", height: "100%" }}>
+        {/* Header */}
+        <Stack direction="row" alignItems="center" sx={{ p: 2, pb: 0, gap: 1 }}>
+          <Avatar
+            alt={fullName}
+            src="/static/images/avatar/7.jpg"
+            sx={{ width: 28, height: 28 }}
+          />
+          <Stack>
+            <Typography variant="h6">{fullName}</Typography>
+            <Stack direction="row" spacing={0.5} alignItems="center">
+              {getRoleIcon(role)}
+              <Typography variant="caption" sx={{ textTransform: "capitalize" }}>
+                {role || "guest"}
+              </Typography>
             </Stack>
           </Stack>
+        </Stack>
 
+        <Divider />
+
+        {/* Menu Items */}
+        <Stack sx={{ flexGrow: 1 }}>
+          <List dense sx={{ px: 1, py: 0.5 }}>
+            {menuItems.map((item, i) => {
+              const isAdvanced = item.path === "/admin/dashboard";
+              return (
+                <React.Fragment key={i}>
+                  {isAdvanced && <Divider sx={{ my: 1 }} />}
+                  <Tooltip title={item.text} placement="right">
+                    <ListItemButton
+                      selected={location.pathname === item.path}
+                      onClick={() => {
+                        navigate(item.path);
+                        toggleDrawer(false)();
+                      }}
+                      sx={{ borderRadius: 1, my: 0.25, minHeight: 42 }}
+                    >
+                      <ListItemIcon sx={{ minWidth: 32 }}>
+                        {item.icon && React.createElement(item.icon)}
+                      </ListItemIcon>
+                      <ListItemText
+                        primary={item.text}
+                        primaryTypographyProps={{ variant: "body2" }}
+                      />
+                    </ListItemButton>
+                  </Tooltip>
+                </React.Fragment>
+              );
+            })}
+          </List>
           <Divider />
+        </Stack>
 
-          {/* Menu Items */}
-          <Stack sx={{ flexGrow: 1 }}>
-            <List dense sx={{ px: 1, py: 0.5 }}>
-              {menuItems.map((item, i) => {
-                const isAdvanced = item.path === "/admin/dashboard";
-                return (
-                    <React.Fragment key={i}>
-                      {isAdvanced && <Divider sx={{ my: 1 }} />}
-                      <Tooltip title={item.text} placement="right">
-                        <ListItemButton
-                            selected={location.pathname === item.path}
-                            onClick={() => {
-                              navigate(item.path);
-                              toggleDrawer(false)();
-                            }}
-                            sx={{ borderRadius: 1, my: 0.25, minHeight: 42 }}
-                        >
-                          <ListItemIcon sx={{ minWidth: 32 }}>
-                            {item.icon && React.createElement(item.icon)}
-                          </ListItemIcon>
-                          <ListItemText
-                              primary={item.text}
-                              primaryTypographyProps={{ variant: "body2" }}
-                          />
-                        </ListItemButton>
-                      </Tooltip>
-                    </React.Fragment>
-                );
-              })}
-            </List>
-            <Divider />
-          </Stack>
-
-          {/* Footer Actions */}
-          <Stack spacing={1} sx={{ p: 2 }}>
-            {(role === "admin" || role === "initiator") && (
+        {/* Footer Actions */}
+        <Stack spacing={1} sx={{ p: 2 }}>
+          {(role === "admin" || role === "initiator") && (
             <Button
-                fullWidth
-                variant="contained"
-                size="small"
-                startIcon={<AddIcon />}
-                onClick={() => {
-                  toggleDrawer(false)();
-                  setTimeout(openDialog, 300);
-                }}
+              fullWidth
+              variant="contained"
+              size="small"
+              startIcon={<AddIcon />}
+              onClick={() => {
+                toggleDrawer(false)();
+                setTimeout(openDialog, 300);
+              }}
             >
               Add Project
             </Button>
-            )}
+          )}
 
-            <Box mt={2} pt={1} borderTop="1px solid" borderColor="divider">
-              <OptionsMenu />
-            </Box>
-          </Stack>
+          <Box mt={2} pt={1} borderTop="1px solid" borderColor="divider">
+            <OptionsMenu />
+          </Box>
         </Stack>
-      </Drawer>
+      </Stack>
+    </Drawer>
   );
 }
 

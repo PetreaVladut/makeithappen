@@ -11,6 +11,7 @@ import {
   Button,
   Fade,
 } from "@mui/material";
+import { alpha } from "@mui/material/styles";
 import NotificationsRoundedIcon from "@mui/icons-material/NotificationsRounded";
 import NavbarBreadcrumbs from "./NavbarBreadcrumbs.jsx";
 import CustomDatePicker from "./CustomDatePicker.jsx";
@@ -85,8 +86,7 @@ export default function Header({ title }) {
               width: 340,
               p: 1.5,
               maxHeight: 420,
-              bgcolor: (theme) =>
-                theme.palette.mode === "dark" ? "#0e1117" : "#f9f9f9",
+              bgcolor: "background.paper",
               borderRadius: 3,
               boxShadow: 4,
             },
@@ -135,7 +135,7 @@ export default function Header({ title }) {
               >
                 <MenuItem
                   onClick={() => handleFadeOutAndMarkAsRead(n.id)}
-                  sx={{
+                  sx={(theme) => ({
                     display: "flex",
                     flexDirection: "column",
                     alignItems: "flex-start",
@@ -145,17 +145,17 @@ export default function Header({ title }) {
                     borderRadius: 2,
                     whiteSpace: "normal",
                     wordBreak: "break-word",
-                    bgcolor: "rgba(25,118,210,0.25)",
+                    bgcolor: alpha(theme.palette.primary.main, 0.15),
                     "&:hover": {
-                      bgcolor: "rgba(25,118,210,0.35)",
+                      bgcolor: alpha(theme.palette.primary.main, 0.25),
                       transform: "scale(1.01)",
                     },
                     transition: "all 0.3s ease",
-                  }}
+                  })}
                 >
                   <Typography
                     variant="body2"
-                    sx={{ color: "#fff", fontWeight: 500 }}
+                    sx={{ color: "text.primary", fontWeight: 500 }}
                   >
                     {n.message}
                   </Typography>

@@ -9,6 +9,7 @@ import AddIcon from "@mui/icons-material/Add";
 import { Dialog, DialogContent } from "@mui/material";
 import { useLocation } from "react-router-dom";
 import { useTheme, useMediaQuery } from "@mui/material";
+import { motion } from "framer-motion";
 import AppNavbar from "./components/AppNavbar.jsx";
 import Header from "./components/Header.jsx";
 import SideMenu from "./components/SideMenu.jsx";
@@ -57,7 +58,7 @@ const stripHtml = (html) => {
 const PostPreviewCard = ({ title, description, category, onClick, statusBadge }) => {
     const isTeamBadge = statusBadge && statusBadge.startsWith("🏆");
     const badgeColor = isTeamBadge
-        ? "#1976d2"  // Blue for team applications
+        ? "primary.main"
         : statusBadge === "Published"
             ? "success.main"
             : statusBadge === "Pending"
@@ -66,23 +67,26 @@ const PostPreviewCard = ({ title, description, category, onClick, statusBadge })
 
     return (
         <Card
-            sx={{
+            sx={(theme) => ({
                 width: 250,
                 height: 250,
                 display: "flex",
                 flexDirection: "column",
                 justifyContent: "space-around",
                 textAlign: "center",
-                bgcolor: "#1e1e2f",
-                color: "white",
+                bgcolor: theme.palette.mode === 'dark' ? 'grey.900' : 'grey.100',
+                color: "text.primary",
                 borderRadius: 3,
                 position: "relative",
                 transition: "transform 0.2s, box-shadow 0.2s",
+                border: `1px solid ${theme.palette.divider}`,
                 "&:hover": {
                     transform: "translateY(-4px)",
-                    boxShadow: "0 4px 20px rgba(0,0,0,0.4)",
+                    boxShadow: theme.palette.mode === 'dark'
+                        ? "0 4px 20px rgba(0,0,0,0.6)"
+                        : "0 4px 20px rgba(0,0,0,0.15)",
                 },
-            }}
+            })}
         >
             {statusBadge && (
                 <Box
@@ -113,12 +117,12 @@ const PostPreviewCard = ({ title, description, category, onClick, statusBadge })
                     <Typography variant="h6" fontWeight="bold" gutterBottom>
                         {title}
                     </Typography>
-                    <Typography variant="subtitle2" color="#90caf9" gutterBottom>
+                    <Typography variant="subtitle2" color="primary.light" gutterBottom>
                         {category}
                     </Typography>
                     <Typography
                         variant="body2"
-                        color="gray"
+                        color="text.secondary"
                         sx={{
                             overflow: "hidden",
                             textOverflow: "ellipsis",
@@ -445,14 +449,19 @@ function DashboardContent(props) {
                     <Button
                         onClick={openDialog}
                         startIcon={<AddIcon />}
-                        variant="contained"
                         sx={{
                             px: 3,
                             py: 1.5,
                             borderRadius: 999,
-                            boxShadow: 3,
-                            fontWeight: "bold",
+                            background: 'linear-gradient(135deg, #C7DA2C 0%, #33A749 50%, #1e4e27 100%)',
+                            boxShadow: '0 8px 32px rgba(51, 167, 73, 0.4)',
+                            fontWeight: 700,
                             textTransform: "none",
+                            color: 'white',
+                            '&:hover': {
+                                background: 'linear-gradient(135deg, #d4e534 0%, #3cb854 50%, #256331 100%)',
+                                boxShadow: '0 12px 40px rgba(51, 167, 73, 0.5)',
+                            },
                         }}
                     >
                         Add project
@@ -472,20 +481,33 @@ function DashboardContent(props) {
             )}
 
             {selectedPost && selectedPost.id && (
-                <Dialog open onClose={() => setSelectedPost(null)} maxWidth="md" fullWidth>
+                <Dialog
+                    open
+                    onClose={() => setSelectedPost(null)}
+                    maxWidth="md"
+                    fullWidth
+                    hideBackdrop
+                    PaperProps={{
+                        sx: {
+                            background: 'linear-gradient(135deg, rgba(10, 15, 30, 1) 0%, rgba(15, 23, 42, 1) 100%)',
+                            borderRadius: 3,
+                            height: { xs: "90vh", sm: "600px" },
+                            maxWidth: { xs: "95vw", sm: "900px" },
+                        }
+                    }}
+                >
                     <DialogContent
                         sx={{
                             p: 0,
-                            height: { xs: "90vh", sm: "600px" },
-                            maxWidth: { xs: "95vw", sm: "900px" },
+                            height: "100%",
                             width: "100%",
                             display: "flex",
                             flexDirection: "column",
                             alignItems: "center",
-                            justifyContent: "space-around",
                             position: "relative",
                             textAlign: "center",
                             overflowX: "hidden",
+                            background: 'transparent',
                         }}
                     >
                         <TopBarButtons
@@ -503,7 +525,6 @@ function DashboardContent(props) {
                                 display: "flex",
                                 flexDirection: "column",
                                 alignItems: "center",
-                                justifyContent: "space-around",
                                 p: { xs: 2, sm: 4 },
                                 textAlign: "center",
                             }}

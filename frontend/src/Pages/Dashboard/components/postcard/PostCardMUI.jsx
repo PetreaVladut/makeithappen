@@ -21,8 +21,48 @@ import axios from "axios";
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
 
-import StepSidebarMUI from "./postcardMUI/StepSidebarMUI.jsx";
+import StepSidebarMUI from "./postcardMUI/StepSideBarMUI.jsx";
 import TopBarButtons from "./postcardMUI/TopBarButtons.jsx";
+
+const modules = {
+  toolbar: [
+    [{ header: [1, 2, false] }],
+    ["bold", "italic", "underline", "strike", "blockquote"],
+    [{ list: "ordered" }, { list: "bullet" }],
+    ["link"],
+    ["clean"],
+  ],
+};
+
+const formats = [
+  "header",
+  "bold",
+  "italic",
+  "underline",
+  "strike",
+  "blockquote",
+  "list",
+  "bullet",
+  "link",
+];
+
+const getCategoryIcon = (category) => {
+  switch (category) {
+    case "IT": return "💻";
+    case "Business": return "💼";
+    case "Engineering": return "⚙️";
+    case "Art": return "🎨";
+    case "Science": return "🔬";
+    case "Medicine": return "🏥";
+    case "Education": return "🎓";
+    case "Law": return "⚖️";
+    default: return "📁";
+  }
+};
+
+const renderFormattedHTML = (htmlContent) => {
+  return <div dangerouslySetInnerHTML={{ __html: htmlContent }} />;
+};
 
 import EditIcon from "@mui/icons-material/Edit";
 
@@ -178,9 +218,9 @@ const PostCardMUI = ({ onSubmit }) => {
                 position: "absolute",
                 top: 8,
                 right: 8,
-                bgcolor: "#ff9bbe",
+                bgcolor: "#b91c1c",
                 color: "white",
-                "&:hover": { bgcolor: "#ff7ca0" },
+                "&:hover": { bgcolor: "#991b1b" },
               }}
             >
               <CloseIcon />
@@ -199,7 +239,7 @@ const PostCardMUI = ({ onSubmit }) => {
                 }}
               >
                 <Typography variant="h4" color="success.main">
-                🎉 The post has been created successfully!
+                  🎉 The post has been created successfully!
                 </Typography>
                 <Button
                   variant="contained"
@@ -306,8 +346,8 @@ const PostCardMUI = ({ onSubmit }) => {
                       <Typography variant="h5" textAlign="center" mb={4}>
                         Add Project Description 📝
                       </Typography>
-                      <Box 
-                        sx={{ 
+                      <Box
+                        sx={{
                           width: '100%',
                           '.ql-container': {
                             height: '300px',
@@ -353,13 +393,13 @@ const PostCardMUI = ({ onSubmit }) => {
                             }
                           },
                           '.ql-stroke': {
-                            stroke: '#90caf9',
+                            stroke: '#024A76',
                           },
                           '.ql-fill': {
-                            fill: '#90caf9',
+                            fill: '#024A76',
                           },
                           '.ql-picker': {
-                            color: '#90caf9',
+                            color: '#024A76',
                           },
                           '.ql-picker-options': {
                             background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.98) 0%, rgba(20, 29, 47, 0.98) 100%)',
@@ -369,12 +409,12 @@ const PostCardMUI = ({ onSubmit }) => {
                             padding: '8px 0',
                           },
                           '.ql-picker-item': {
-                            color: '#90caf9',
+                            color: '#024A76',
                             padding: '8px 20px',
                             transition: 'all 0.2s ease',
                             '&:hover': {
-                              color: '#2196f3',
-                              backgroundColor: 'rgba(144, 202, 249, 0.1)',
+                              color: '#33A749',
+                              backgroundColor: 'rgba(2, 74, 118, 0.1)',
                             },
                           },
                           '.ql-picker-label': {
@@ -387,12 +427,12 @@ const PostCardMUI = ({ onSubmit }) => {
                             }
                           },
                           '.ql-active': {
-                            color: '#2196f3 !important',
+                            color: '#33A749 !important',
                             '.ql-stroke': {
-                              stroke: '#2196f3',
+                              stroke: '#33A749',
                             },
                             '.ql-fill': {
-                              fill: '#2196f3',
+                              fill: '#33A749',
                             }
                           },
                           '.ql-formats': {
@@ -408,24 +448,24 @@ const PostCardMUI = ({ onSubmit }) => {
                                 backgroundColor: 'rgba(144, 202, 249, 0.1)',
                                 borderColor: 'rgba(66, 153, 225, 0.4)',
                                 '.ql-stroke': {
-                                  stroke: '#2196f3',
+                                  stroke: '#33A749',
                                 },
                                 '.ql-fill': {
-                                  fill: '#2196f3',
+                                  fill: '#33A749',
                                 }
                               },
                             },
                           },
                           '.ql-tooltip': {
                             background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.98) 0%, rgba(20, 29, 47, 0.98) 100%)',
-                            border: '1px solid rgba(66, 153, 225, 0.2)',
+                            border: '1px solid rgba(51, 167, 73, 0.3)',
                             borderRadius: '8px',
                             boxShadow: '0 4px 12px rgba(0, 0, 0, 0.2)',
                             padding: '12px 16px',
-                            color: '#90caf9',
+                            color: '#024A76',
                             '& input': {
-                              backgroundColor: 'rgba(144, 202, 249, 0.1)',
-                              border: '1px solid rgba(66, 153, 225, 0.2)',
+                              backgroundColor: 'rgba(2, 74, 118, 0.1)',
+                              border: '1px solid rgba(51, 167, 73, 0.3)',
                               borderRadius: '6px',
                               color: 'white',
                               padding: '6px 12px',
@@ -433,19 +473,19 @@ const PostCardMUI = ({ onSubmit }) => {
                               transition: 'all 0.2s ease',
                               '&:focus': {
                                 outline: 'none',
-                                borderColor: '#2196f3',
-                                backgroundColor: 'rgba(144, 202, 249, 0.15)',
+                                borderColor: '#33A749',
+                                backgroundColor: 'rgba(2, 74, 118, 0.15)',
                               },
                             },
                             '& a': {
-                              color: '#2196f3',
+                              color: '#33A749',
                               textDecoration: 'none',
                               marginRight: '8px',
                               padding: '4px 8px',
                               borderRadius: '4px',
                               transition: 'all 0.2s ease',
                               '&:hover': {
-                                backgroundColor: 'rgba(144, 202, 249, 0.1)',
+                                backgroundColor: 'rgba(51, 167, 73, 0.1)',
                               },
                             },
                             '&.ql-editing': {
@@ -804,38 +844,38 @@ const PostCardMUI = ({ onSubmit }) => {
                   );
                 })()}
 
-                  {mode !== "create" && activeTab === "participants" && (
-                      <Box sx={{ textAlign: 'center', width: '100%' }}>
-                          <Typography variant="h4" fontWeight="bold" mb={3}>
-                              All Participants
-                          </Typography>
+                {mode !== "create" && activeTab === "participants" && (
+                  <Box sx={{ textAlign: 'center', width: '100%' }}>
+                    <Typography variant="h4" fontWeight="bold" mb={3}>
+                      All Participants
+                    </Typography>
 
-                          {participants.length > 0 ? (
-                              <List sx={{ maxWidth: 600, margin: '0 auto', backgroundColor: '#2d2d2d', borderRadius: 2 }}>
-                                  {participants.map((p) => (
-                                      <ListItem key={p.id} disablePadding>
-                                          <ListItemButton
-                                              onClick={() => window.open(p.cvLink, "_blank")}
-                                              sx={{
-                                                  borderBottom: '1px solid #444',
-                                                  '&:hover': {
-                                                      backgroundColor: '#424242',
-                                                  }
-                                              }}
-                                          >
-                                              <ListItemText
-                                                  primary={p.name}
-                                                  primaryTypographyProps={{ color: 'white', fontSize: '1rem' }}
-                                              />
-                                          </ListItemButton>
-                                      </ListItem>
-                                  ))}
-                              </List>
-                          ) : (
-                              <Typography color="gray">No participants have applied yet.</Typography>
-                          )}
-                      </Box>
-                  )}
+                    {participants.length > 0 ? (
+                      <List sx={{ maxWidth: 600, margin: '0 auto', backgroundColor: '#2d2d2d', borderRadius: 2 }}>
+                        {participants.map((p) => (
+                          <ListItem key={p.id} disablePadding>
+                            <ListItemButton
+                              onClick={() => window.open(p.cvLink, "_blank")}
+                              sx={{
+                                borderBottom: '1px solid #444',
+                                '&:hover': {
+                                  backgroundColor: '#424242',
+                                }
+                              }}
+                            >
+                              <ListItemText
+                                primary={p.name}
+                                primaryTypographyProps={{ color: 'white', fontSize: '1rem' }}
+                              />
+                            </ListItemButton>
+                          </ListItem>
+                        ))}
+                      </List>
+                    ) : (
+                      <Typography color="gray">No participants have applied yet.</Typography>
+                    )}
+                  </Box>
+                )}
 
 
               </Box>
