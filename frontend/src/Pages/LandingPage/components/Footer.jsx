@@ -63,11 +63,11 @@ export default function Footer() {
                     },
                 }
             );
-            setMessage('✅ Subscribed successfully!');
+            setMessage('Subscribed successfully!');
             setEmail('');
         } catch (err) {
             console.error(err);
-            setError('❌ Subscription failed. Please try again.');
+            setError('Subscription failed. Please try again.');
         }
     };
 

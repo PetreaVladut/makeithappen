@@ -11,6 +11,9 @@ import ReactQuill from "react-quill";
 import "react-quill/dist/quill.snow.css";
 import { modules, formats } from "../utils/quillConfig";
 import AttachFileIcon from '@mui/icons-material/AttachFile';
+import Edit from '@mui/icons-material/Edit';
+import Description from '@mui/icons-material/Description';
+import Cancel from '@mui/icons-material/Cancel';
 
 const MAX_WORDS = 150;
 const MAX_CHARACTERS = 1000;
@@ -124,8 +127,10 @@ const StepTwo = ({ data, setData, errors }) => {
                     fontWeight={700}
                     mb={1}
                     color="white"
+                    sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}
                 >
-                    ✍️ Project Description
+                    <Edit sx={{ color: '#2196f3' }} />
+                    Project Description
                 </Typography>
                 <Tooltip title="Provide details about your idea, its goals, and how others can contribute." arrow>
                     <Typography variant="body2" color="text.secondary">
@@ -287,7 +292,10 @@ const StepTwo = ({ data, setData, errors }) => {
                     </Typography>
                     {data.documents.map((doc, index) => (
                         <Box key={index} display="flex" justifyContent="center" alignItems="center" gap={1} mb={0.5}>
-                            <Typography fontSize="0.9rem">📄 {doc.name}</Typography>
+                            <Typography fontSize="0.9rem" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                <Description sx={{ fontSize: 18, color: '#ff9800' }} />
+                                {doc.name}
+                            </Typography>
                             <Button size="small" onClick={() => window.open(doc.previewUrl, '_blank')}>Preview</Button>
                             <Button
                                 size="small"
@@ -299,7 +307,7 @@ const StepTwo = ({ data, setData, errors }) => {
                                     setData({ ...data, documents: updatedDocs });
                                 }}
                                 sx={{ minWidth: "auto", fontSize: "1rem", padding: 0, lineHeight: 1 }}
-                            >❌</Button>
+                            ><Cancel sx={{ color: '#f44336' }} /></Button>
                         </Box>
                     ))}
                 </Box>

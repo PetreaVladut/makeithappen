@@ -6,7 +6,8 @@ from .views import (
     apply_team_to_idea, get_team_applicants_for_idea, accept_team_applicant, reject_team_applicant,
     get_user_team_applied_ideas, check_user_team_status, check_application_status,
     delete_individual_application, delete_team_application,
-    withdraw_individual_application, withdraw_team_application
+    withdraw_individual_application, withdraw_team_application,
+    check_profile_complete_endpoint
 )
 
 urlpatterns = [
@@ -36,4 +37,7 @@ urlpatterns = [
     path('notifications/', get_user_notifications),
     path('notifications/<int:notification_id>/read/', mark_notification_as_read),
     path('notifications/mark-all-read/', mark_all_notifications_as_read),
+    
+    # Profile check
+    path('profile/check-complete/', check_profile_complete_endpoint, name='check-profile-complete'),
 ]

@@ -21,6 +21,9 @@ import BusinessIcon from "@mui/icons-material/Business";
 import GroupsIcon from "@mui/icons-material/Groups";
 import WorkIcon from "@mui/icons-material/Work";
 import DescriptionIcon from "@mui/icons-material/Description";
+import PersonIcon from "@mui/icons-material/Person";
+import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
+import StarIcon from "@mui/icons-material/Star";
 import axios from "axios";
 
 const glassStyle = {
@@ -82,8 +85,9 @@ const UserProfileDialog = ({ open, onClose, userId }) => {
                 }
             }}
         >
-            <DialogTitle sx={{ color: '#90caf9', fontWeight: 'bold' }}>
-                👤 User Profile
+            <DialogTitle sx={{ color: '#90caf9', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: 1 }}>
+                <PersonIcon sx={{ color: '#00bcd4' }} />
+                User Profile
             </DialogTitle>
             <DialogContent>
                 {loading ? (
@@ -119,8 +123,9 @@ const UserProfileDialog = ({ open, onClose, userId }) => {
                         <Divider sx={{ my: 2, borderColor: 'rgba(255,255,255,0.2)' }} />
 
                         {/* Contact Info */}
-                        <Typography variant="h6" mb={2} color="#90caf9">
-                            📞 Contact Information
+                        <Typography variant="h6" mb={2} color="#90caf9" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <PhoneIcon sx={{ color: '#4caf50' }} />
+                            Contact Information
                         </Typography>
                         <Stack spacing={1.5} mb={3}>
                             <Box display="flex" alignItems="center" gap={1}>
@@ -135,7 +140,8 @@ const UserProfileDialog = ({ open, onClose, userId }) => {
 
                         {/* Education */}
                         <Typography variant="h6" mb={2} color="#90caf9">
-                            🎓 Education
+                            <SchoolIcon sx={{ mr: 0.5, color: '#2196f3' }} />
+                            Education
                         </Typography>
                         <Stack spacing={1.5} mb={3}>
                             <Box display="flex" alignItems="center" gap={1}>
@@ -150,13 +156,20 @@ const UserProfileDialog = ({ open, onClose, userId }) => {
                                     <strong>University:</strong> {profile.university || "Not specified"}
                                 </Typography>
                             </Box>
+                            <Box display="flex" alignItems="center" gap={1}>
+                                <WorkIcon sx={{ color: '#90caf9' }} />
+                                <Typography>
+                                    <strong>Position:</strong> {profile.position || "Not specified"}
+                                </Typography>
+                            </Box>
                         </Stack>
 
                         {/* CV */}
                         {profile.cv_url && (
                             <>
-                                <Typography variant="h6" mb={2} color="#90caf9">
-                                    📄 CV
+                                <Typography variant="h6" mb={2} color="#90caf9" sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                    <DescriptionIcon sx={{ color: '#ff9800' }} />
+                                    CV
                                 </Typography>
                                 <Button
                                     variant="contained"
@@ -184,7 +197,13 @@ const UserProfileDialog = ({ open, onClose, userId }) => {
                                     {profile.teams.map((team, idx) => (
                                         <Chip
                                             key={idx}
-                                            label={`${team.team_name}${team.is_leader ? ' 👑' : ''}${team.is_founder ? ' ⭐' : ''}`}
+                                            label={
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                                    {team.team_name}
+                                                    {team.is_leader && <WorkspacePremiumIcon sx={{ fontSize: 16, color: '#ffd700' }} />}
+                                                    {team.is_founder && <StarIcon sx={{ fontSize: 16, color: '#ffc107' }} />}
+                                                </Box>
+                                            }
                                             sx={{
                                                 bgcolor: 'rgba(25, 118, 210, 0.3)',
                                                 color: '#fff',

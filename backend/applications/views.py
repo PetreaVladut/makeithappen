@@ -4,12 +4,51 @@ from django.shortcuts import render
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework import status
 from .models import IdeaPost, IdeaApplication, TeamApplication, Notification
 from .serializers import IdeaApplicationSerializer, TeamApplicationSerializer, NotificationSerializer
 from django.shortcuts import get_object_or_404
 from backend import settings
 from posts.views import send_notification
 from posts.models import TeamMember, Team
+from authmain.models import UserProfile
+
+def check_profile_complete(user):
+    """Check if user profile is complete. Returns (is_complete, missing_fields)"""
+    missing_fields = []
+    
+    # Check User fields
+    if not user.first_name or not user.first_name.strip():
+        missing_fields.append("First Name")
+    if not user.last_name or not user.last_name.strip():
+        missing_fields.append("Last Name")
+    
+    # Check UserProfile fields
+    profile = getattr(user, 'profile', None)
+    if not profile:
+        missing_fields.extend(["Phone", "Institution/Company", "Position", "CV"])
+        return False, missing_fields
+    
+    if not profile.phone or not profile.phone.strip():
+        missing_fields.append("Phone Number")
+    if not profile.university or not profile.university.strip():
+        missing_fields.append("Institution/Company")
+    if not profile.position or not profile.position.strip():
+        missing_fields.append("Position")
+    if not profile.cv:
+        missing_fields.append("CV")
+    
+    return len(missing_fields) == 0, missing_fields
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def check_profile_complete_endpoint(request):
+    """Endpoint to check if user profile is complete"""
+    is_complete, missing_fields = check_profile_complete(request.user)
+    return Response({
+        "is_complete": is_complete,
+        "missing_fields": missing_fields
+    })
 
 def actualizeaza_nr_de_utilizatori(idea):
     # Count individual accepted applications
@@ -31,6 +70,15 @@ def apply_to_idea(request, idea_id):
     idea = get_object_or_404(IdeaPost, id=idea_id)
     if IdeaApplication.objects.filter(user=request.user, idea_post=idea).exists():
         return Response({"error": "You have already applied to this idea."}, status=400)
+
+    # Check if profile is complete
+    is_complete, missing_fields = check_profile_complete(request.user)
+    if not is_complete:
+        return Response({
+            "error": "Profile incomplete",
+            "missing_fields": missing_fields,
+            "message": "Please complete your profile before applying. Missing fields: " + ", ".join(missing_fields)
+        }, status=status.HTTP_400_BAD_REQUEST)
 
     # Check application deadline
     deadline = idea.data_final
@@ -167,6 +215,15 @@ def apply_team_to_idea(request, idea_id):
     # Check if user is team leader
     if not team_member.is_leader:
         return Response({"error": "Only the team leader can apply on behalf of the team."}, status=403)
+    
+    # Check if profile is complete
+    is_complete, missing_fields = check_profile_complete(request.user)
+    if not is_complete:
+        return Response({
+            "error": "Profile incomplete",
+            "missing_fields": missing_fields,
+            "message": "Please complete your profile before applying. Missing fields: " + ", ".join(missing_fields)
+        }, status=status.HTTP_400_BAD_REQUEST)
     
     # Check if team already applied
     if TeamApplication.objects.filter(team=team, idea_post=idea).exists():

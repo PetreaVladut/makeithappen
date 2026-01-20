@@ -96,6 +96,23 @@ class MicrosoftLoginView(APIView):
             )
 
             refresh = RefreshToken.for_user(user)
+
+            # Log activity
+            from authmain.models import ActivityLog
+            action_type = 'microsoft_login'
+            description = f"{user.username} logged in via Microsoft" + (" (new user)" if created else "")
+            ActivityLog.objects.create(
+                user=user,
+                action=action_type,
+                description=description,
+                ip_address=request.META.get('REMOTE_ADDR'),
+                user_agent=request.META.get('HTTP_USER_AGENT', ''),
+                method='POST',
+                path=request.path,
+                status_code=200,
+                request_data={'note': 'Microsoft OAuth login'},
+            )
+
             return Response({
                 "access": str(refresh.access_token),
                 "refresh": str(refresh),
@@ -140,6 +157,22 @@ class GoogleLoginView(APIView):
             )
 
             refresh = RefreshToken.for_user(user)
+
+            # Log activity
+            from authmain.models import ActivityLog
+            action_type = 'google_login'
+            description = f"{user.username} logged in via Google" + (" (new user)" if created else "")
+            ActivityLog.objects.create(
+                user=user,
+                action=action_type,
+                description=description,
+                ip_address=request.META.get('REMOTE_ADDR'),
+                user_agent=request.META.get('HTTP_USER_AGENT', ''),
+                method='POST',
+                path=request.path,
+                status_code=200,
+                request_data={'note': 'Google OAuth login'},
+            )
 
             return Response({
                 "access": str(refresh.access_token),
@@ -198,6 +231,20 @@ class UvtLoginView(APIView):
             last_name = payload.get("sn", "")
             faculty = ""
             university = "West University of Timisoara"
+            
+            # Determine position based on email pattern
+            # Students: prenume.numeXX@e-uvt.ro (XX = birth year, e.g., 04 for 2004)
+            # Staff: prenume.nume@e-uvt.ro (no digits before @)
+            import re
+            if email and email.endswith("@e-uvt.ro"):
+                email_local = email.split("@")[0]
+                # Check if email ends with 2 digits before @ (student pattern)
+                if re.match(r'.*\.\w+\d{2}$', email_local):
+                    position = "Student"
+                else:
+                    position = "UVT Staff"
+            else:
+                position = "Student"  # Default for non-UVT emails
 
             if not email:
                 return Response({"detail": "Email missing from token"}, status=status.HTTP_400_BAD_REQUEST)
@@ -216,9 +263,26 @@ class UvtLoginView(APIView):
             profile, _ = UserProfile.objects.get_or_create(user=user)
             profile.faculty = faculty
             profile.university = university
+            profile.position = position
             profile.save()
 
             refresh = RefreshToken.for_user(user)
+
+            # Log activity
+            from authmain.models import ActivityLog
+            action_type = 'uvt_login'
+            description = f"{user.username} logged in via e-UVT" + (" (new user)" if created else "")
+            ActivityLog.objects.create(
+                user=user,
+                action=action_type,
+                description=description,
+                ip_address=request.META.get('REMOTE_ADDR'),
+                user_agent=request.META.get('HTTP_USER_AGENT', ''),
+                method='POST',
+                path=request.path,
+                status_code=200,
+                request_data={'note': 'e-UVT OAuth login'},
+            )
 
             return Response({
                 "access": str(refresh.access_token),
@@ -273,6 +337,21 @@ class RegisterView(APIView):
         serializer = CreateUserSerializer(data=request.data)
         if serializer.is_valid():
             user = serializer.save()
+            
+            # Log registration activity
+            from authmain.models import ActivityLog
+            ActivityLog.objects.create(
+                user=user,
+                action='register',
+                description=f"New user registered: {user.username}",
+                ip_address=request.META.get('REMOTE_ADDR'),
+                user_agent=request.META.get('HTTP_USER_AGENT', ''),
+                method='POST',
+                path=request.path,
+                status_code=201,
+                request_data={'note': 'User registration (sensitive data redacted)'},
+            )
+            
             return Response(get_tokens_for_user(user), status=status.HTTP_201_CREATED)
 
         print("Serializer errors:", serializer.errors)
@@ -321,6 +400,21 @@ class LoginView(APIView):
         if serializer.is_valid():
             user = serializer.validated_data
             cache.delete(cache_key)
+            
+            # Log login activity
+            from authmain.models import ActivityLog
+            ActivityLog.objects.create(
+                user=user,
+                action='login',
+                description=f"{user.username} logged in",
+                ip_address=ip,
+                user_agent=request.META.get('HTTP_USER_AGENT', ''),
+                method='POST',
+                path=request.path,
+                status_code=200,
+                request_data={'note': 'User login (credentials redacted)'},
+            )
+            
             return Response(get_tokens_for_user(user), status=status.HTTP_200_OK)
 
         failed_attempts += 1
@@ -352,6 +446,7 @@ class MeView(APIView):
         faculty = request.data.get('faculty')
         university = request.data.get('university')
         phone = request.data.get('phone')
+        position = request.data.get('position')
 
         if faculty is not None:
             profile.faculty = faculty
@@ -359,6 +454,8 @@ class MeView(APIView):
             profile.university = university
         if phone is not None:
             profile.phone = phone
+        if position is not None:
+            profile.position = position
         
         profile.save()
         
@@ -380,6 +477,20 @@ class LogoutView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        # Log logout activity
+        from authmain.models import ActivityLog
+        ActivityLog.objects.create(
+            user=request.user,
+            action='logout',
+            description=f"{request.user.username} logged out",
+            ip_address=request.META.get('REMOTE_ADDR'),
+            user_agent=request.META.get('HTTP_USER_AGENT', ''),
+            method='POST',
+            path=request.path,
+            status_code=200,
+            request_data={'note': 'User logout'},
+        )
+        
         return Response({"message": "Logout successful"}, status=status.HTTP_200_OK)
 
 
@@ -430,3 +541,73 @@ class AllUsersView(APIView):
             user.save()
         
         return Response({"detail": "User updated successfully."})
+
+class ActivityLogsView(APIView):
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        """
+        Get activity logs for admin dashboard
+        Supports pagination and filtering
+        """
+        from authmain.models import ActivityLog
+        from django.utils import timezone
+        from datetime import timedelta
+
+        # Get query parameters
+        limit = int(request.query_params.get('limit', 100))
+        offset = int(request.query_params.get('offset', 0))
+        action = request.query_params.get('action', None)
+        user_id = request.query_params.get('user_id', None)
+        days = int(request.query_params.get('days', 30))  # Default last 30 days
+
+        # Build queryset
+        queryset = ActivityLog.objects.all()
+
+        # Filter by date range
+        if days:
+            date_threshold = timezone.now() - timedelta(days=days)
+            queryset = queryset.filter(created_at__gte=date_threshold)
+
+        # Filter by action
+        if action:
+            queryset = queryset.filter(action=action)
+
+        # Filter by user
+        if user_id:
+            queryset = queryset.filter(user_id=user_id)
+
+        # Order by oldest first (so newest appear at bottom when displayed)
+        queryset = queryset.order_by('created_at')
+
+        # Get total count
+        total_count = queryset.count()
+
+        # Apply pagination
+        logs = queryset[offset:offset + limit]
+
+        # Serialize data
+        data = []
+        for log in logs:
+            data.append({
+                'id': log.id,
+                'user': {
+                    'id': log.user.id if log.user else None,
+                    'username': log.user.username if log.user else 'Anonymous',
+                    'email': log.user.email if log.user else None,
+                } if log.user else None,
+                'action': log.action,
+                'action_display': log.get_action_display(),
+                'description': log.description,
+                'ip_address': str(log.ip_address) if log.ip_address else None,
+                'method': log.method,
+                'path': log.path,
+                'status_code': log.status_code,
+                'request_data': log.request_data,
+                'created_at': log.created_at.isoformat(),
+            })
+
+        return Response({
+            'count': total_count,
+            'results': data,
+        })

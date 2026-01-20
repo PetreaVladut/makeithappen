@@ -6,6 +6,7 @@ import {
     useTheme,
     useMediaQuery
 } from "@mui/material";
+import CelebrationIcon from "@mui/icons-material/Celebration";
 import StepSideBarMUI from "../StepSideBarMUI.jsx";
 import StepTopBarMUI from "../StepTopBarMUI.jsx";
 import StepOne from "./StepOne.jsx";
@@ -185,8 +186,9 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                             px: 4,
                         }}
                     >
-                        <Typography variant="h4" color="success.main" gutterBottom>
-                            🎉 The post has been successfully submitted for review!
+                        <Typography variant="h4" color="success.main" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <CelebrationIcon sx={{ color: '#ffc107' }} />
+                            The post has been successfully submitted for review!
                         </Typography>
                         <Typography color="#fff" mb={3}>
                             Our team will verify your submission and approve it shortly.

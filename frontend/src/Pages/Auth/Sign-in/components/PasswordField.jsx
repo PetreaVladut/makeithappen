@@ -74,7 +74,11 @@ export default function PasswordField({
                 InputProps={{
                     endAdornment: (
                         <InputAdornment position="end">
-                            <IconButton onClick={toggleShowPassword} edge="end">
+                            <IconButton 
+                                onClick={toggleShowPassword} 
+                                edge="end"
+                                tabIndex={-1}
+                            >
                                 {showPassword ? <VisibilityOff /> : <Visibility />}
                             </IconButton>
                         </InputAdornment>

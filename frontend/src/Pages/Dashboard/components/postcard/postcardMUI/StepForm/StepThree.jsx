@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import {
     Typography,
     Box,
@@ -12,7 +12,7 @@ import {
 import { styled } from '@mui/system';
 import RemoveIcon from '@mui/icons-material/Remove';
 import AddIcon from '@mui/icons-material/Add';
-import { useEffect } from "react";
+import GpsFixed from '@mui/icons-material/GpsFixed';
 
 const StepThree = ({ data = {}, setData, errors = {}, onPreview }) => {
     const theme = useTheme();
@@ -34,7 +34,8 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview }) => {
                 fontWeight={600}
                 color="#fff"
             >
-                🎯 Final Step: Define Your Team
+                <GpsFixed sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 20, color: '#9c27b0' }} />
+                Final Step: Define Your Team
             </Typography>
 
             <NumberInput

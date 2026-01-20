@@ -67,6 +67,7 @@ export default function PasswordField({ form, setForm, errors, setErrors, touche
                     variant="text"
                     size="small"
                     disableRipple
+                    tabIndex={-1}
                     onClick={() => {
                         const newPassword = generatePassword();
                         setForm(prev => ({ ...prev, password: newPassword }));

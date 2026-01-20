@@ -16,7 +16,12 @@ export default function RememberMe({ rememberMe, setRememberMe, clearLogin, user
                 label="Remember me"
             />
             {rememberMe && username && (
-                <Button onClick={clearLogin} size="small" sx={{ mt: -1 }}>
+                <Button 
+                    onClick={clearLogin} 
+                    size="small" 
+                    sx={{ mt: -1 }}
+                    tabIndex={-1}
+                >
                     Clear remembered login
                 </Button>
             )}

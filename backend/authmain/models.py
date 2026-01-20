@@ -11,10 +11,58 @@ class UserProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default='student')
     faculty = models.CharField(max_length=100, blank=True, null=True)
-    university = models.CharField(max_length=100, blank=True, null=True)
+    university = models.CharField(max_length=200, blank=True, null=True)  # Institution/Company/University
     cv = models.FileField(upload_to='cv_files/', null=True, blank=True)
-    phone = models.CharField(max_length=20, blank=True, null=True)
+    phone = models.CharField(max_length=30, blank=True, null=True)  # Full phone number with prefix (e.g., +40123456789)
+    position = models.CharField(max_length=100, blank=True, null=True)  # Position/Function
     last_post_time = models.DateTimeField(null=True, blank=True) # salveaza ultimul moment cand a fost facuta o postare pentru verificarea cooldown-ului
 
     def __str__(self):
         return f"{self.user.username} ({self.role})"
+
+class ActivityLog(models.Model):
+    ACTION_CHOICES = [
+        ('register', 'User Registration'),
+        ('profile_update', 'Profile Update'),
+        ('profile_cv_upload', 'CV Upload'),
+        ('post_created', 'Post Created'),
+        ('post_updated', 'Post Updated'),
+        ('post_deleted', 'Post Deleted'),
+        ('application_submitted', 'Application Submitted'),
+        ('application_withdrawn', 'Application Withdrawn'),
+        ('application_accepted', 'Application Accepted'),
+        ('application_rejected', 'Application Rejected'),
+        ('team_created', 'Team Created'),
+        ('team_joined', 'Team Joined'),
+        ('team_left', 'Team Left'),
+        ('login', 'Login'),
+        ('google_login', 'Google Login'),
+        ('microsoft_login', 'Microsoft Login'),
+        ('uvt_login', 'UVT Login'),
+        ('logout', 'Logout'),
+        ('other', 'Other'),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='activity_logs')
+    action = models.CharField(max_length=50, choices=ACTION_CHOICES, default='other')
+    description = models.TextField()
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=255, blank=True, null=True)
+    method = models.CharField(max_length=10, blank=True, null=True)  # GET, POST, PUT, DELETE, etc.
+    path = models.CharField(max_length=500, blank=True, null=True)  # API endpoint path
+    status_code = models.IntegerField(null=True, blank=True)
+    request_data = models.JSONField(null=True, blank=True)  # Store request payload
+    response_data = models.JSONField(null=True, blank=True)  # Store response data (if needed)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['-created_at']),
+            models.Index(fields=['user', '-created_at']),
+            models.Index(fields=['action', '-created_at']),
+        ]
+
+    def __str__(self):
+        username = self.user.username if self.user else 'Anonymous'
+        return f"{username} - {self.action} - {self.created_at}"

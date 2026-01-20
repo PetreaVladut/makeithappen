@@ -10,8 +10,8 @@ import {
     useTheme,
     Tooltip
 } from "@mui/material";
-import { CheckCircle, LocationOn } from "@mui/icons-material";
-import { getCategoryIcon } from "../utils/categoryIcons.js";
+import { CheckCircle, LocationOn, Description as DescriptionIcon, CalendarToday, Place } from "@mui/icons-material";
+import { getCategoryIcon } from "../utils/categoryIcons.jsx";
 import { renderFormattedHTML } from "../utils/htmlRender.jsx";
 
 const industryList = [
@@ -103,7 +103,8 @@ const PreviewAboutTab = ({ data, previewDocuments = [] }) => {
                 justifyContent="center"
                 fontSize={isMobile ? "1rem" : "1.25rem"}
             >
-                📅 Timeline
+                <CalendarToday sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18, color: '#2196f3' }} />
+                Timeline
             </Typography>
 
             {/* Main Timeline with Start/End */}
@@ -263,7 +264,8 @@ const PreviewAboutTab = ({ data, previewDocuments = [] }) => {
                                 color="rgba(255,255,255,0.8)"
                                 fontSize={isMobile ? "0.9rem" : "1rem"}
                             >
-                                📍 Key Milestones
+                                <Place sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 16, color: '#ff9800' }} />
+                                Key Milestones
                             </Typography>
                             <Box display="flex" flexWrap="wrap" gap={1.5} justifyContent="center">
                                 {data.milestones.map((milestone, idx) => (
@@ -350,7 +352,7 @@ const PreviewAboutTab = ({ data, previewDocuments = [] }) => {
                                 <Button
                                     key={idx}
                                     variant="contained"
-                                    endIcon={<span role="img" aria-label="pdf">📄</span>}
+                                    endIcon={<DescriptionIcon />}
                                     onClick={() => window.open(doc.previewUrl, "_blank")}
                                     sx={{
                                         fontSize: isMobile ? "0.75rem" : "0.9rem",

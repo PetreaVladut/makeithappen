@@ -8,6 +8,7 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import HomeIcon from '@mui/icons-material/Home';
 import FolderIcon from '@mui/icons-material/Folder';
 import PeopleIcon from '@mui/icons-material/People';
+import BarChart from '@mui/icons-material/BarChart';
 import { useNavigate } from 'react-router-dom';
 import {
     ChartSection, FilterBar, ProjectGrid, ProjectDetailsDialog
@@ -18,10 +19,12 @@ import TextField from "@mui/material/TextField";
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import UsersManagement from './UsersManagement';
+import LogsView from './LogsView';
 
 export default function AdminDashboard() {
     const navigate = useNavigate();
     const [activeTab, setActiveTab] = useState(0);
+    const [isAdmin, setIsAdmin] = useState(null);
     const [projects, setProjects] = useState([]);
     const [filteredProjects, setFilteredProjects] = useState([]);
     const [pinnedProjects, setPinnedProjects] = useState([]);
@@ -39,30 +42,104 @@ export default function AdminDashboard() {
     const [teamSizeRange, setTeamSizeRange] = useState([0, 10]);
     const [sortOption, setSortOption] = useState("recent");
 
-    const handleTabChange = (event, newValue) => {
-        setActiveTab(newValue);
-    };
-
+    // Call useProjectStats hook BEFORE conditional returns
     const { pieData, industryChartData, lineChartData } = useProjectStats(projects, industryMap);
 
-    const onRequestDelete = (id) => {
-        setDeleteDialog({ open: true, projectId: id });
-        setDeletePassword('');
-    };
+    // Check if user is admin
+    useEffect(() => {
+        const checkAdmin = async () => {
+            try {
+                const res = await authFetch('/auth/me/', { method: 'GET' });
+                if (res.ok) {
+                    const userData = await res.json();
+                    if (userData.role !== 'admin') {
+                        navigate('/dashboard');
+                    } else {
+                        setIsAdmin(true);
+                    }
+                } else {
+                    navigate('/dashboard');
+                }
+            } catch (error) {
+                console.error('Error checking admin status:', error);
+                navigate('/dashboard');
+            }
+        };
+        checkAdmin();
+    }, [navigate]);
 
-    const handleDeleteConfirmed = async () => {
-        const res = await authFetch(`/posts/delete/${deleteDialog.projectId}/`, {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ password: deletePassword }),
-        });
-        if (res.ok) {
-            setSnackbar({ open: true, message: 'Post deleted.', severity: 'success' });
-            fetchProjects();
-        } else {
-            setSnackbar({ open: true, message: 'Incorrect password.', severity: 'error' });
+    // Load pinned projects from localStorage
+    useEffect(() => {
+        const stored = localStorage.getItem("pinnedProjects");
+        if (stored) {
+            try {
+                setPinnedProjects(JSON.parse(stored));
+            } catch (e) {
+                console.error("Invalid pinnedProjects in storage");
+            }
         }
-        setDeleteDialog({ open: false, projectId: null });
+    }, []);
+
+    // Fetch projects on mount (only if admin)
+    useEffect(() => {
+        if (isAdmin === true) {
+            fetchProjects();
+        }
+    }, [isAdmin]);
+
+    // Filter projects based on filters
+    useEffect(() => {
+        if (isAdmin !== true) return; // Only run when admin is confirmed
+        
+        let result = [...projects];
+
+        if (filter === "accepted") {
+            result = result.filter(p => p.enable_disable === true && p.isPending === false);
+        } else if (filter === "rejected") {
+            result = result.filter(p => p.enable_disable === false && p.isPending === false);
+        } else if (filter === "pending") {
+            result = result.filter(p => p.enable_disable === false && p.isPending === true);
+        }
+
+        if (industryFilter) {
+            result = result.filter(p => p.industrie === industryFilter.id);
+        }
+
+        if (dateRange[0] && dateRange[1]) {
+            const [start, end] = dateRange;
+            result = result.filter(p => {
+                const dStart = new Date(p.data_inceput);
+                const dEnd = new Date(p.data_final);
+                return dStart >= start && dEnd <= end;
+            });
+        }
+
+        if (teamSizeRange) {
+            result = result.filter(p =>
+                p.nr_de_utilizatori >= teamSizeRange[0] &&
+                p.nr_de_utilizatori <= teamSizeRange[1]
+            );
+        }
+
+        result = result.filter(p =>
+            p.nume.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            p.descriere.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (p.username || "").toLowerCase().includes(searchQuery.toLowerCase())
+        );
+
+        if (sortOption === "recent") {
+            result.sort((a, b) => new Date(b.data_inceput) - new Date(a.data_inceput));
+        } else if (sortOption === "active") {
+            result.sort((a, b) => (b.nr_de_utilizatori || 0) - (a.nr_de_utilizatori || 0));
+        } else if (sortOption === "alpha") {
+            result.sort((a, b) => a.nume.localeCompare(b.nume));
+        }
+
+        setFilteredProjects(result);
+    }, [projects, filter, searchQuery, industryFilter, dateRange, teamSizeRange, sortOption, isAdmin]);
+
+    const handleTabChange = (event, newValue) => {
+        setActiveTab(newValue);
     };
 
     const fetchProjects = async () => {
@@ -130,20 +207,27 @@ export default function AdminDashboard() {
             localStorage.setItem("pinnedProjects", JSON.stringify(updated));
             return updated;
         });
-    }
+    };
 
-    useEffect(() => {
-        const stored = localStorage.getItem("pinnedProjects");
-        if (stored) {
-            try {
-                setPinnedProjects(JSON.parse(stored));
-            } catch (e) {
-                console.error("Invalid pinnedProjects in storage");
-            }
+    const onRequestDelete = (id) => {
+        setDeleteDialog({ open: true, projectId: id });
+        setDeletePassword('');
+    };
+
+    const handleDeleteConfirmed = async () => {
+        const res = await authFetch(`/posts/delete/${deleteDialog.projectId}/`, {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: deletePassword }),
+        });
+        if (res.ok) {
+            setSnackbar({ open: true, message: 'Post deleted.', severity: 'success' });
+            fetchProjects();
+        } else {
+            setSnackbar({ open: true, message: 'Incorrect password.', severity: 'error' });
         }
-    }, []);
-
-
+        setDeleteDialog({ open: false, projectId: null });
+    };
 
     const exportToPDF = async () => {
         const node = document.getElementById("project-list");
@@ -162,66 +246,17 @@ export default function AdminDashboard() {
         }
     };
 
-    useEffect(() => {
-        fetchProjects();
-    }, []);
-
-    useEffect(() => {
-        let result = [...projects];
-
-        if (filter === "accepted") {
-            result = result.filter(p => p.enable_disable === true && p.isPending === false);
-        } else if (filter === "rejected") {
-            result = result.filter(p => p.enable_disable === false && p.isPending === false);
-        } else if (filter === "pending") {
-            result = result.filter(p => p.enable_disable === false && p.isPending === true);
-        }
-
-        if (industryFilter) {
-            result = result.filter(p => p.industrie === industryFilter.id);
-        }
-
-        if (dateRange[0] && dateRange[1]) {
-            const [start, end] = dateRange;
-            result = result.filter(p => {
-                const dStart = new Date(p.data_inceput);
-                const dEnd = new Date(p.data_final);
-                return dStart >= start && dEnd <= end;
-            });
-        }
-
-        if (teamSizeRange) {
-            result = result.filter(p =>
-                p.nr_de_utilizatori >= teamSizeRange[0] &&
-                p.nr_de_utilizatori <= teamSizeRange[1]
-            );
-        }
-
-        result = result.filter(p =>
-            p.nume.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            p.descriere.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (p.username || "").toLowerCase().includes(searchQuery.toLowerCase())
+    if (isAdmin === null) {
+        return (
+            <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
+                <CircularProgress />
+            </Box>
         );
+    }
 
-        if (sortOption === "recent") {
-            result.sort((a, b) => new Date(b.data_inceput) - new Date(a.data_inceput));
-        } else if (sortOption === "active") {
-            result.sort((a, b) => (b.nr_de_utilizatori || 0) - (a.nr_de_utilizatori || 0));
-        } else if (sortOption === "alpha") {
-            result.sort((a, b) => a.nume.localeCompare(b.nume));
-        }
-
-
-        if (sortOption === "recent") {
-            result.sort((a, b) => new Date(b.data_inceput) - new Date(a.data_inceput));
-        } else if (sortOption === "active") {
-            result.sort((a, b) => (b.nr_de_utilizatori || 0) - (a.nr_de_utilizatori || 0));
-        } else if (sortOption === "alpha") {
-            result.sort((a, b) => a.nume.localeCompare(b.nume));
-        }
-
-        setFilteredProjects(result);
-    }, [projects, filter, searchQuery, industryFilter, dateRange, teamSizeRange, sortOption]);
+    if (!isAdmin) {
+        return null; // Will redirect
+    }
 
     return (
         <Box>
@@ -246,7 +281,8 @@ export default function AdminDashboard() {
                         <ArrowBackIcon />
                     </IconButton>
                     <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 600 }}>
-                        📊 Admin Dashboard
+                        <BarChart sx={{ mr: 1, color: '#2196f3' }} />
+                        Admin Dashboard
                     </Typography>
                     <Button
                         color="inherit"
@@ -278,12 +314,15 @@ export default function AdminDashboard() {
                 >
                     <Tab icon={<FolderIcon />} iconPosition="start" label="Projects" />
                     <Tab icon={<PeopleIcon />} iconPosition="start" label="Users" />
+                    <Tab icon={<BarChart />} iconPosition="start" label="Logs" />
                 </Tabs>
             </AppBar>
 
             <Box p={4} pt={2}>
                 {activeTab === 1 ? (
                     <UsersManagement />
+                ) : activeTab === 2 ? (
+                    <LogsView />
                 ) : (
                     <>
                 <ChartSection

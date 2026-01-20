@@ -8,6 +8,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import StarIcon from '@mui/icons-material/Star';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
+import SearchIcon from '@mui/icons-material/Search';
 import { motion, AnimatePresence } from 'framer-motion';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
@@ -159,7 +160,7 @@ export default function ProjectCard({
                             )}
                             <Tooltip title={`${applicantsCount.individual} individual, ${applicantsCount.team} team(s)`}>
                                 <Chip
-                                    label={`👤 ${applicantsCount.individual + applicantsCount.team}`}
+                                    label={`${applicantsCount.individual + applicantsCount.team} applicants`}
                                     color="primary"
                                     size="small"
                                     variant="outlined"
@@ -221,7 +222,7 @@ export default function ProjectCard({
                                             }}
                                             dangerouslySetInnerHTML={{ __html: expanded || shouldAutoExpand ? fullHtml : shortHtml }}
                                         />
-                                        <Box component="span" fontSize={18} color="primary.main" flexShrink={0}>🔍</Box>
+                                        <SearchIcon sx={{ fontSize: 18, color: 'primary.main' }} />
                                     </Box>
                                 </motion.div>
                             </AnimatePresence>

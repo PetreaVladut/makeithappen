@@ -8,8 +8,8 @@ import {
     useMediaQuery,
     useTheme,
 } from "@mui/material";
-import { ThumbUpAlt, Favorite } from "@mui/icons-material";
-import { getCategoryIcon } from "./utils/categoryIcons.js";
+import { ThumbUpAlt, Favorite, Chat, CalendarToday } from "@mui/icons-material";
+import { getCategoryIcon } from "./utils/categoryIcons.jsx";
 
 const industryList = [
     { code: "aia", label: "Agriculture and Food Industry" },
@@ -95,7 +95,8 @@ const InfoTab = ({ data, authorName }) => {
                 alignItems="center"
                 justifyContent="center"
             >
-                📅 Timeline
+                <CalendarToday sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18, color: '#2196f3' }} />
+                Timeline
             </Typography>
 
             <Box
@@ -126,7 +127,7 @@ const InfoTab = ({ data, authorName }) => {
                 </IconButton>
 
                 <IconButton sx={{ p: isMobile ? 0.5 : 1 }}>
-                    <span style={{ fontSize: isMobile ? 20 : 24 }}>💬</span>
+                    <Chat sx={{ fontSize: isMobile ? 20 : 24, color: '#9c27b0' }} />
                 </IconButton>
 
                 <IconButton

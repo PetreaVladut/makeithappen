@@ -41,7 +41,13 @@ export default function TeamInfoPanel({ projectId, showMeta = false }) {
                     >
                         <Chip
                             avatar={<Avatar>{member.username.charAt(0).toUpperCase()}</Avatar>}
-                            label={`${member.username}${member.is_leader ? ' 👑' : ''}${member.is_founder ? ' 🌟' : ''}`}
+                            label={
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                    {member.username}
+                                    {member.is_leader && <WorkspacePremiumIcon sx={{ fontSize: 14, color: '#ffd700' }} />}
+                                    {member.is_founder && <StarIcon sx={{ fontSize: 14, color: '#ffc107' }} />}
+                                </Box>
+                            }
                             variant="outlined"
                         />
                     </Tooltip>

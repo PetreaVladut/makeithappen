@@ -1,18 +1,24 @@
 import * as React from 'react';
 import {
     AppBar,
+    Avatar,
     Box,
     Button,
     Container,
     Divider,
     IconButton,
+    Menu,
     Toolbar,
     Drawer,
     MenuItem,
+    Typography,
 } from '@mui/material';
 import { styled, alpha } from '@mui/material/styles';
 import MenuIcon from '@mui/icons-material/Menu';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
+import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
+import DashboardIcon from '@mui/icons-material/Dashboard';
+import PersonIcon from '@mui/icons-material/Person';
 import { Link as RouterLink } from 'react-router-dom';
 import { motion, useAnimation } from 'framer-motion';
 import ColorModeIconDropdown from '../../../Customization/shared-theme/ColorModeIconDropdown.jsx';
@@ -20,6 +26,9 @@ import Sitemark from './SitemarkIcon.jsx';
 import SwipeableDrawer from '@mui/material/SwipeableDrawer';
 import { useTheme } from '@mui/material/styles';
 import { useNavigate } from 'react-router-dom';
+import { authFetch } from '../../Auth/Utilities/authFetch.jsx';
+import { API_BASE } from '../../Auth/Utilities/contants.js';
+import keycloak from '../../Auth/Utilities/keycloak.js';
 
 const navItems = [
     { label: 'How It Works', href: '#features' },
@@ -73,6 +82,11 @@ export default function AppAppBar() {
     const [scrollProgress, setScrollProgress] = React.useState(0);
     const controls = useAnimation();
     const hideTimerRef = React.useRef(null);
+    const [userData, setUserData] = React.useState(null);
+    const [isAuthenticated, setIsAuthenticated] = React.useState(false);
+    const [isLoadingAuth, setIsLoadingAuth] = React.useState(true);
+    const [anchorEl, setAnchorEl] = React.useState(null);
+    const menuOpen = Boolean(anchorEl);
 
     const toggleDrawer = (newOpen) => () => setOpen(newOpen);
 
@@ -145,6 +159,105 @@ export default function AppAppBar() {
     const handleNavClick = () => {
         showAppBar();
         startInactivityTimer();
+    };
+
+    // Check authentication and fetch user data
+    React.useEffect(() => {
+        const checkAuth = async () => {
+            setIsLoadingAuth(true);
+            const accessToken = localStorage.getItem('accessToken');
+            const refreshToken = localStorage.getItem('refreshToken');
+            
+            if (!accessToken || !refreshToken) {
+                setIsAuthenticated(false);
+                setUserData(null);
+                setIsLoadingAuth(false);
+                return;
+            }
+
+            try {
+                // Use direct fetch to avoid redirects from authFetch
+                const res = await fetch(`${API_BASE}/auth/me/`, {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${accessToken}`,
+                        'Content-Type': 'application/json',
+                    },
+                });
+
+                if (res.ok) {
+                    const data = await res.json();
+                    setUserData(data);
+                    setIsAuthenticated(true);
+                } else if (res.status === 401) {
+                    // Token expired or invalid
+                    setIsAuthenticated(false);
+                    setUserData(null);
+                    localStorage.removeItem('accessToken');
+                    localStorage.removeItem('refreshToken');
+                } else {
+                    setIsAuthenticated(false);
+                    setUserData(null);
+                }
+            } catch (err) {
+                // Network error or other issues
+                setIsAuthenticated(false);
+                setUserData(null);
+            } finally {
+                setIsLoadingAuth(false);
+            }
+        };
+        checkAuth();
+    }, []);
+
+    // Generate user initials
+    const getUserInitials = () => {
+        if (!userData) return '';
+        const firstName = userData.first_name || '';
+        const lastName = userData.last_name || '';
+        if (firstName && lastName) {
+            return `${firstName[0]}${lastName[0]}`.toUpperCase();
+        }
+        if (userData.username) {
+            return userData.username.substring(0, 2).toUpperCase();
+        }
+        return 'U';
+    };
+
+    // Get user full name
+    const getUserName = () => {
+        if (!userData) return '';
+        const fullName = `${userData.first_name || ''} ${userData.last_name || ''}`.trim();
+        return fullName || userData.username || 'User';
+    };
+
+    // Handle menu open
+    const handleMenuClick = (event) => {
+        setAnchorEl(event.currentTarget);
+    };
+
+    // Handle menu close
+    const handleMenuClose = () => {
+        setAnchorEl(null);
+    };
+
+    // Handle logout
+    const handleLogout = () => {
+        handleMenuClose();
+        const username = userData?.username;
+        if (username && username.endsWith("_euvt")) {
+            keycloak.logout({
+                redirectUri: `${window.location.origin}/login`,
+            });
+            localStorage.removeItem("accessToken");
+            localStorage.removeItem("refreshToken");
+        } else {
+            // On homepage, just clear tokens and update state without navigation
+            localStorage.removeItem("accessToken");
+            localStorage.removeItem("refreshToken");
+        }
+        setIsAuthenticated(false);
+        setUserData(null);
     };
 
     return (
@@ -246,21 +359,119 @@ export default function AppAppBar() {
 
                             {/* Desktop Buttons */}
                             <Box sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', gap: 1 }}>
-                                <Button component={RouterLink} to="/signin" color="primary" variant="text" size="small">
-                                    Sign in
-                                </Button>
-                                <MotionButton
-                                    component={RouterLink}
-                                    to="/signup"
-                                    color="primary"
-                                    variant="contained"
-                                    size="small"
-                                    whileTap={{ scale: 0.95 }}
-                                    whileHover={{ boxShadow: '0 0 10px rgba(0,0,0,0.3)' }}
-                                >
-                                    Sign up
-                                </MotionButton>
-                                <ColorModeIconDropdown />
+                                {!isLoadingAuth && isAuthenticated && userData ? (
+                                    <>
+                                        <Box
+                                            onClick={handleMenuClick}
+                                            sx={{
+                                                display: 'flex',
+                                                alignItems: 'center',
+                                                gap: 1,
+                                                cursor: 'pointer',
+                                                px: 1.5,
+                                                py: 0.5,
+                                                borderRadius: 2,
+                                                transition: 'background-color 0.2s ease',
+                                                '&:hover': {
+                                                    backgroundColor: alpha(theme.palette.primary.main, 0.1),
+                                                },
+                                            }}
+                                        >
+                                            <Avatar
+                                                sx={{
+                                                    width: 36,
+                                                    height: 36,
+                                                    bgcolor: theme.palette.primary.main,
+                                                    fontSize: '0.875rem',
+                                                    fontWeight: 600,
+                                                }}
+                                            >
+                                                {getUserInitials()}
+                                            </Avatar>
+                                            <Typography
+                                                variant="body2"
+                                                sx={{
+                                                    fontWeight: 500,
+                                                    color: 'text.primary',
+                                                    display: { xs: 'none', lg: 'block' },
+                                                }}
+                                            >
+                                                {getUserName()}
+                                            </Typography>
+                                        </Box>
+                                        <Menu
+                                            anchorEl={anchorEl}
+                                            open={menuOpen}
+                                            onClose={handleMenuClose}
+                                            anchorOrigin={{
+                                                vertical: 'bottom',
+                                                horizontal: 'right',
+                                            }}
+                                            transformOrigin={{
+                                                vertical: 'top',
+                                                horizontal: 'right',
+                                            }}
+                                            PaperProps={{
+                                                sx: {
+                                                    mt: 1,
+                                                    minWidth: 200,
+                                                    boxShadow: '0 4px 20px rgba(0,0,0,0.15)',
+                                                },
+                                            }}
+                                        >
+                                            <MenuItem
+                                                onClick={() => {
+                                                    handleMenuClose();
+                                                    navigate('/dashboard');
+                                                }}
+                                            >
+                                                <DashboardIcon sx={{ mr: 1.5, fontSize: 20 }} />
+                                                Dashboard
+                                            </MenuItem>
+                                            <MenuItem
+                                                onClick={() => {
+                                                    handleMenuClose();
+                                                    navigate('/profile');
+                                                }}
+                                            >
+                                                <PersonIcon sx={{ mr: 1.5, fontSize: 20 }} />
+                                                Profile
+                                            </MenuItem>
+                                            <Divider />
+                                            <MenuItem
+                                                onClick={handleLogout}
+                                                sx={{
+                                                    color: '#ff6b6b',
+                                                    '&:hover': {
+                                                        backgroundColor: 'rgba(255, 107, 107, 0.1)',
+                                                    },
+                                                }}
+                                            >
+                                                <LogoutRoundedIcon sx={{ mr: 1.5, fontSize: 20 }} />
+                                                Sign out
+                                            </MenuItem>
+                                        </Menu>
+                                        <ColorModeIconDropdown />
+                                    </>
+                                ) : !isLoadingAuth ? (
+                                    <>
+                                        <Button component={RouterLink} to="/signin" color="primary" variant="text" size="small">
+                                            Sign in
+                                        </Button>
+                                        <MotionButton
+                                            component={RouterLink}
+                                            to="/signup"
+                                            color="primary"
+                                            variant="contained"
+                                            size="small"
+                                            whileTap={{ scale: 0.95 }}
+                                            whileHover={{ boxShadow: '0 0 10px rgba(0,0,0,0.3)' }}
+                                        >
+                                            Sign up
+                                        </MotionButton>
+                                        <ColorModeIconDropdown />
+                                    </>
+                                ) : null}
                             </Box>
 
                             {/* Mobile Drawer Toggle */}
@@ -361,27 +572,128 @@ export default function AppAppBar() {
                                             borderColor: 'divider',
                                         }}
                                     >
-                                        <Button
-                                            component={RouterLink}
-                                            to="/signin"
-                                            size="medium"
-                                            color="primary"
-                                            variant="text"
-                                            fullWidth
-                                            sx={{ mb: 1 }}
-                                        >
-                                            Sign in
-                                        </Button>
-                                        <Button
-                                            component={RouterLink}
-                                            to="/signup"
-                                            size="medium"
-                                            color="primary"
-                                            variant="contained"
-                                            fullWidth
-                                        >
-                                            Sign up
-                                        </Button>
+                                        {!isLoadingAuth && isAuthenticated && userData ? (
+                                            <>
+                                                <Box
+                                                    sx={{
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        gap: 1.5,
+                                                        mb: 2,
+                                                        p: 1.5,
+                                                        borderRadius: 2,
+                                                        backgroundColor: alpha(theme.palette.primary.main, 0.08),
+                                                    }}
+                                                >
+                                                    <Avatar
+                                                        sx={{
+                                                            width: 40,
+                                                            height: 40,
+                                                            bgcolor: theme.palette.primary.main,
+                                                            fontSize: '0.875rem',
+                                                            fontWeight: 600,
+                                                        }}
+                                                    >
+                                                        {getUserInitials()}
+                                                    </Avatar>
+                                                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                                                        <Typography
+                                                            variant="body2"
+                                                            sx={{
+                                                                fontWeight: 600,
+                                                                color: 'text.primary',
+                                                                overflow: 'hidden',
+                                                                textOverflow: 'ellipsis',
+                                                                whiteSpace: 'nowrap',
+                                                            }}
+                                                        >
+                                                            {getUserName()}
+                                                        </Typography>
+                                                        <Typography
+                                                            variant="caption"
+                                                            sx={{
+                                                                color: 'text.secondary',
+                                                                overflow: 'hidden',
+                                                                textOverflow: 'ellipsis',
+                                                                whiteSpace: 'nowrap',
+                                                            }}
+                                                        >
+                                                            {userData.role || 'User'}
+                                                        </Typography>
+                                                    </Box>
+                                                </Box>
+                                                <Button
+                                                    component={RouterLink}
+                                                    to="/dashboard"
+                                                    size="medium"
+                                                    color="primary"
+                                                    variant="outlined"
+                                                    fullWidth
+                                                    startIcon={<DashboardIcon />}
+                                                    onClick={toggleDrawer(false)}
+                                                    sx={{ mb: 1 }}
+                                                >
+                                                    Dashboard
+                                                </Button>
+                                                <Button
+                                                    component={RouterLink}
+                                                    to="/profile"
+                                                    size="medium"
+                                                    color="primary"
+                                                    variant="outlined"
+                                                    fullWidth
+                                                    startIcon={<PersonIcon />}
+                                                    onClick={toggleDrawer(false)}
+                                                    sx={{ mb: 1 }}
+                                                >
+                                                    Profile
+                                                </Button>
+                                                <Button
+                                                    size="medium"
+                                                    variant="text"
+                                                    fullWidth
+                                                    startIcon={<LogoutRoundedIcon />}
+                                                    onClick={() => {
+                                                        toggleDrawer(false)();
+                                                        handleLogout();
+                                                    }}
+                                                    sx={{
+                                                        color: '#ff6b6b',
+                                                        '&:hover': {
+                                                            backgroundColor: 'rgba(255, 107, 107, 0.1)',
+                                                        },
+                                                    }}
+                                                >
+                                                    Sign out
+                                                </Button>
+                                            </>
+                                        ) : !isLoadingAuth ? (
+                                            <>
+                                                <Button
+                                                    component={RouterLink}
+                                                    to="/signin"
+                                                    size="medium"
+                                                    color="primary"
+                                                    variant="text"
+                                                    fullWidth
+                                                    onClick={toggleDrawer(false)}
+                                                    sx={{ mb: 1 }}
+                                                >
+                                                    Sign in
+                                                </Button>
+                                                <Button
+                                                    component={RouterLink}
+                                                    to="/signup"
+                                                    size="medium"
+                                                    color="primary"
+                                                    variant="contained"
+                                                    fullWidth
+                                                    onClick={toggleDrawer(false)}
+                                                >
+                                                    Sign up
+                                                </Button>
+                                            </>
+                                        ) : null}
                                     </Box>
                                 </SwipeableDrawer>
 

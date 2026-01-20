@@ -6,6 +6,8 @@ import CancelIcon from '@mui/icons-material/Cancel';
 import DeleteIcon from '@mui/icons-material/Delete';
 import DescriptionIcon from '@mui/icons-material/Description';
 import QuestionAnswerIcon from '@mui/icons-material/QuestionAnswer';
+import PersonIcon from '@mui/icons-material/Person';
+import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import { authFetch } from '../../../Auth/Utilities/authFetch';
 
 export default function ApplicantsInfoPanel({ projectId }) {
@@ -149,9 +151,9 @@ export default function ApplicantsInfoPanel({ projectId }) {
 
     const getStatusLabel = (status) => {
         switch (status) {
-            case 'accepted': return '✓ Accepted';
-            case 'rejected': return '✗ Rejected';
-            default: return '⏳ Pending';
+            case 'accepted': return 'Accepted';
+            case 'rejected': return 'Rejected';
+            default: return 'Pending';
         }
     };
 
@@ -161,8 +163,9 @@ export default function ApplicantsInfoPanel({ projectId }) {
             {hasIndividuals && (
                 <Accordion defaultExpanded>
                     <AccordionSummary expandIcon={<ExpandMoreIcon />}>
-                        <Typography variant="subtitle2" fontWeight={600}>
-                            👤 Individual Applicants ({individualApplicants.length})
+                        <Typography variant="subtitle2" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                            <PersonIcon sx={{ fontSize: 18 }} />
+                            Individual Applicants ({individualApplicants.length})
                         </Typography>
                     </AccordionSummary>
                     <AccordionDetails>
@@ -281,7 +284,8 @@ export default function ApplicantsInfoPanel({ projectId }) {
                 <Accordion defaultExpanded>
                     <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                         <Typography variant="subtitle2" fontWeight={600}>
-                            🏆 Team Applicants ({teamApplicants.length})
+                            <EmojiEvents sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18, color: '#ffd700' }} />
+                            Team Applicants ({teamApplicants.length})
                         </Typography>
                     </AccordionSummary>
                     <AccordionDetails>
@@ -387,7 +391,12 @@ export default function ApplicantsInfoPanel({ projectId }) {
                                             <Box key={member.user_id} display="inline-flex" alignItems="center">
                                                 <Chip
                                                     avatar={<Avatar sx={{ width: 24, height: 24 }}>{member.username.charAt(0).toUpperCase()}</Avatar>}
-                                                    label={`${member.username}${member.is_leader ? ' 👑' : ''}`}
+                                                    label={
+                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                                            {member.username}
+                                                            {member.is_leader && <WorkspacePremiumIcon sx={{ fontSize: 14, color: '#ffd700' }} />}
+                                                        </Box>
+                                                    }
                                                     size="small"
                                                     variant="outlined"
                                                 />

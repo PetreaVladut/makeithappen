@@ -14,7 +14,26 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { ThumbUpAlt, Favorite } from "@mui/icons-material";
+import { 
+    ThumbUpAlt, 
+    Favorite,
+    Laptop,
+    BusinessCenter,
+    Settings,
+    Palette as PaletteIcon,
+    Biotech,
+    LocalHospital,
+    School as SchoolIcon,
+    Gavel,
+    Folder,
+    Celebration,
+    RocketLaunch,
+    Description,
+    Chat,
+    Edit,
+    Cancel,
+    CalendarToday
+} from "@mui/icons-material";
 import CloseIcon from "@mui/icons-material/Close";
 import { motion, AnimatePresence } from "framer-motion";
 import axios from "axios";
@@ -47,24 +66,23 @@ const formats = [
 ];
 
 const getCategoryIcon = (category) => {
+  const iconStyle = { fontSize: 24 };
   switch (category) {
-    case "IT": return "💻";
-    case "Business": return "💼";
-    case "Engineering": return "⚙️";
-    case "Art": return "🎨";
-    case "Science": return "🔬";
-    case "Medicine": return "🏥";
-    case "Education": return "🎓";
-    case "Law": return "⚖️";
-    default: return "📁";
+    case "IT": return <Laptop sx={{ ...iconStyle, color: '#2196f3' }} />;
+    case "Business": return <BusinessCenter sx={{ ...iconStyle, color: '#4caf50' }} />;
+    case "Engineering": return <Settings sx={{ ...iconStyle, color: '#ff9800' }} />;
+    case "Art": return <PaletteIcon sx={{ ...iconStyle, color: '#9c27b0' }} />;
+    case "Science": return <Biotech sx={{ ...iconStyle, color: '#00bcd4' }} />;
+    case "Medicine": return <LocalHospital sx={{ ...iconStyle, color: '#f44336' }} />;
+    case "Education": return <SchoolIcon sx={{ ...iconStyle, color: '#3f51b5' }} />;
+    case "Law": return <Gavel sx={{ ...iconStyle, color: '#795548' }} />;
+    default: return <Folder sx={{ ...iconStyle, color: '#757575' }} />;
   }
 };
 
 const renderFormattedHTML = (htmlContent) => {
   return <div dangerouslySetInnerHTML={{ __html: htmlContent }} />;
 };
-
-import EditIcon from "@mui/icons-material/Edit";
 
 
 const PostCardMUI = ({ onSubmit }) => {
@@ -238,8 +256,9 @@ const PostCardMUI = ({ onSubmit }) => {
                   gap: 2,
                 }}
               >
-                <Typography variant="h4" color="success.main">
-                  🎉 The post has been created successfully!
+                <Typography variant="h4" color="success.main" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+                  <Celebration sx={{ color: '#ffc107' }} />
+                  The post has been created successfully!
                 </Typography>
                 <Button
                   variant="contained"
@@ -263,8 +282,9 @@ const PostCardMUI = ({ onSubmit }) => {
                 >
                   {currentStep === 0 && (
                     <>
-                      <Typography variant="h5" textAlign="center" mb={4}>
-                        Share Your Project Idea 🚀
+                      <Typography variant="h5" textAlign="center" mb={4} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+                        Share Your Project Idea
+                        <RocketLaunch sx={{ color: '#ff5722' }} />
                       </Typography>
                       <TextField
                         label="Project Name"
@@ -344,7 +364,8 @@ const PostCardMUI = ({ onSubmit }) => {
                   {currentStep === 1 && (
                     <>
                       <Typography variant="h5" textAlign="center" mb={4}>
-                        Add Project Description 📝
+                        Add Project Description
+                        <Edit sx={{ ml: 1, color: '#2196f3' }} />
                       </Typography>
                       <Box
                         sx={{
@@ -514,8 +535,9 @@ const PostCardMUI = ({ onSubmit }) => {
 
                   {currentStep === 2 && (
                     <>
-                      <Typography variant="h5" textAlign="center" mb={4}>
-                        Final Step 🎉
+                      <Typography variant="h5" textAlign="center" mb={4} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+                        Final Step
+                        <Celebration sx={{ color: '#ffc107' }} />
                       </Typography>
                       <TextField
                         label="Team Members Needed"
@@ -694,7 +716,8 @@ const PostCardMUI = ({ onSubmit }) => {
                 <Divider sx={{ my: 2 }} />
 
                 <Typography variant="h6" mb={2}>
-                  📅 Timeline
+                  <CalendarToday sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18, color: '#2196f3' }} />
+                  Timeline
                 </Typography>
                 <Box
                   display="flex"
@@ -715,7 +738,7 @@ const PostCardMUI = ({ onSubmit }) => {
                     <ThumbUpAlt color={isLiked ? "primary" : "disabled"} />
                   </IconButton>
                   <IconButton>
-                    <span style={{ fontSize: 24 }}>💬</span>
+                    <Chat sx={{ fontSize: 24, color: '#9c27b0' }} />
                   </IconButton>
                   <IconButton onClick={() => setIsFavorite(!isFavorite)}>
                     <Favorite color={isFavorite ? "error" : "disabled"} />
@@ -762,11 +785,7 @@ const PostCardMUI = ({ onSubmit }) => {
                 <Button
                   variant="contained"
                   color="primary"
-                  endIcon={
-                    <span role="img" aria-label="doc">
-                      📄
-                    </span>
-                  }
+                  endIcon={<Description />}
                   onClick={() =>
                     window.open("https://docs.google.com", "_blank")
                   }

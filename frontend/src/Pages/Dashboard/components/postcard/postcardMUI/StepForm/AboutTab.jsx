@@ -1,5 +1,6 @@
 import React from "react";
 import { Box, Typography, Divider, Button, Stack, useMediaQuery, useTheme } from "@mui/material";
+import DescriptionIcon from "@mui/icons-material/Description";
 import { renderFormattedHTML } from "../utils/htmlRender.jsx";
 
 const AboutTab = ({ description, previewDocuments = [] }) => {
@@ -69,7 +70,7 @@ const AboutTab = ({ description, previewDocuments = [] }) => {
                             <Button
                                 key={idx}
                                 variant="contained"
-                                endIcon={<span role="img" aria-label="pdf">📄</span>}
+                                endIcon={<DescriptionIcon />}
                                 onClick={() => window.open(doc.previewUrl, "_blank")}
                                 sx={{
                                     fontSize: isMobile ? "0.75rem" : "0.9rem",

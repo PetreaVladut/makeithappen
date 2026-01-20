@@ -56,7 +56,7 @@ const stripHtml = (html) => {
 };
 
 const PostPreviewCard = ({ title, description, category, onClick, statusBadge }) => {
-    const isTeamBadge = statusBadge && statusBadge.startsWith("🏆");
+    const isTeamBadge = statusBadge && statusBadge.includes("Team:");
     const badgeColor = isTeamBadge
         ? "primary.main"
         : statusBadge === "Published"
@@ -169,6 +169,13 @@ function DashboardContent(props) {
             setActiveTab("about");
         }
     }, [selectedPost]);
+
+    // Close post dialog when navigating away from dashboard
+    useEffect(() => {
+        if (location.pathname !== "/dashboard" && location.pathname !== "/my-ideas") {
+            setSelectedPost(null);
+        }
+    }, [location.pathname]);
 
     const [userData, setUserData] = useState(null);
 
@@ -416,7 +423,7 @@ function DashboardContent(props) {
                                                         ? "Pending"
                                                         : "Rejected";
                                             } else if (isAppliedSection && p.application_type === "team") {
-                                                statusBadge = `🏆 Team: ${p.team_name}`;
+                                                statusBadge = `Team: ${p.team_name}`;
                                             }
 
                                             return (
@@ -486,13 +493,18 @@ function DashboardContent(props) {
                     onClose={() => setSelectedPost(null)}
                     maxWidth="md"
                     fullWidth
-                    hideBackdrop
                     PaperProps={{
                         sx: {
                             background: 'linear-gradient(135deg, rgba(10, 15, 30, 1) 0%, rgba(15, 23, 42, 1) 100%)',
                             borderRadius: 3,
                             height: { xs: "90vh", sm: "600px" },
                             maxWidth: { xs: "95vw", sm: "900px" },
+                        }
+                    }}
+                    BackdropProps={{
+                        sx: {
+                            backgroundColor: 'rgba(0, 0, 0, 0.7)',
+                            backdropFilter: 'blur(4px)',
                         }
                     }}
                 >

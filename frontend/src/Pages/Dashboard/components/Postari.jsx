@@ -13,20 +13,50 @@ import {
     TextField,
     Tooltip
 } from "@mui/material";
-import { ThumbUpAlt, Favorite, Delete, CheckCircle, LocationOn } from "@mui/icons-material";
+import { 
+    ThumbUpAlt, 
+    Favorite, 
+    Delete, 
+    CheckCircle, 
+    LocationOn,
+    LocalFlorist,
+    Factory,
+    Palette,
+    DirectionsCar,
+    Public,
+    HelpOutline,
+    Celebration,
+    CheckCircleOutline,
+    Cancel,
+    Warning,
+    Phone,
+    School,
+    Description,
+    Person,
+    RocketLaunch,
+    Chat,
+    Lightbulb,
+    Search,
+    Visibility,
+    CalendarToday,
+    Place,
+    EmojiEvents,
+    WorkspacePremium
+} from "@mui/icons-material";
+import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import UserProfileDialog from "./UserProfileDialog";
 
 const getCategoryIcon = (category) => {
     const icons = {
-        "Agriculture and Food Industry": "🌾",
-        "Energy Efficiency and Sustainable Construction": "🌇️",
-        "Cultural and Creative Industries": "🎨",
-        "Manufacturing and Processing Industry": "🏭",
-        "IT&C and Automotive": "🚗",
-        "Tourism, Health and Quality of Life": "🌍",
+        "Agriculture and Food Industry": <LocalFlorist sx={{ fontSize: 24, color: '#4caf50' }} />,
+        "Energy Efficiency and Sustainable Construction": <Factory sx={{ fontSize: 24, color: '#ff9800' }} />,
+        "Cultural and Creative Industries": <Palette sx={{ fontSize: 24, color: '#9c27b0' }} />,
+        "Manufacturing and Processing Industry": <Factory sx={{ fontSize: 24, color: '#2196f3' }} />,
+        "IT&C and Automotive": <DirectionsCar sx={{ fontSize: 24, color: '#f44336' }} />,
+        "Tourism, Health and Quality of Life": <Public sx={{ fontSize: 24, color: '#00bcd4' }} />,
     };
-    return icons[category] || "❓";
+    return icons[category] || <HelpOutline sx={{ fontSize: 24, color: '#757575' }} />;
 };
 
 const glassStyle = {
@@ -124,6 +154,7 @@ const renderFormattedHTML = (html) => (
 );
 
 const Postari = ({ posts, activeTab }) => {
+    const navigate = useNavigate();
     const [individuals, setIndividuals] = useState(posts[0].individuals);
     const [teams, setTeams] = useState(posts[0].teams);
     const [participants, setParticipants] = useState([]);
@@ -150,6 +181,10 @@ const Postari = ({ posts, activeTab }) => {
 
     // State for user profile dialog
     const [profileDialog, setProfileDialog] = useState({ open: false, userId: null });
+    const [profileIncompleteDialog, setProfileIncompleteDialog] = useState({ open: false, missingFields: [] });
+    const [applicationSuccessDialog, setApplicationSuccessDialog] = useState({ open: false, message: "" });
+    const [withdrawConfirmDialog, setWithdrawConfirmDialog] = useState({ open: false, type: null, onConfirm: null });
+    const [withdrawResultDialog, setWithdrawResultDialog] = useState({ open: false, success: false, message: "" });
 
     // Config for delete functionality
     const [currentUser, setCurrentUser] = useState(null);
@@ -344,25 +379,60 @@ const Postari = ({ posts, activeTab }) => {
                 },
             });
 
-            if (type === "individual") {
-                alert("Application submitted successfully!");
-            } else {
-                alert(`Your team "${userTeamStatus.team_name}" has successfully applied to this project!`);
-            }
-
+            // Close application dialog first
             setApplyDialogOpen(false);
             setApplyAnswers({});
             setPendingApplyType(null);
+            
+            // Show success dialog
+            const successMessage = type === "individual"
+                ? "Application submitted successfully!"
+                : `Your team "${userTeamStatus.team_name}" has successfully applied to this project!`;
+            setApplicationSuccessDialog({ open: true, message: successMessage });
+            
             await checkApplicationStatus();
 
         } catch (err) {
             console.error("Eroare la aplicare:", err);
             const errorMsg = err.response?.data?.error || "A apărut o eroare la aplicare.";
-            alert(errorMsg);
+            
+            // Check if it's a profile incomplete error
+            if (err.response?.data?.error === "Profile incomplete" && err.response?.data?.missing_fields) {
+                setProfileIncompleteDialog({
+                    open: true,
+                    missingFields: err.response.data.missing_fields
+                });
+            } else {
+                alert(errorMsg);
+            }
         }
     };
 
-    const initiateApply = (type) => {
+    const checkProfileComplete = async () => {
+        try {
+            const response = await axios.get('/api/applications/profile/check-complete/', {
+                headers: {
+                    Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
+                },
+            });
+            return response.data;
+        } catch (error) {
+            console.error("Error checking profile:", error);
+            return { is_complete: false, missing_fields: [] };
+        }
+    };
+
+    const initiateApply = async (type) => {
+        // Check if profile is complete first
+        const profileCheck = await checkProfileComplete();
+        if (!profileCheck.is_complete) {
+            setProfileIncompleteDialog({
+                open: true,
+                missingFields: profileCheck.missing_fields || []
+            });
+            return;
+        }
+
         // Select correct questions based on application type
         const questions = type === "team"
             ? (post.team_application_questions || [])
@@ -427,7 +497,10 @@ const Postari = ({ posts, activeTab }) => {
 
                     <Divider sx={{ my: 2, borderColor: "rgba(255,255,255,0.2)" }} />
 
-                    <Typography variant="h6" mb={2}>📅 Timeline</Typography>
+                    <Typography variant="h6" mb={2} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                        <CalendarToday sx={{ color: '#2196f3', fontSize: 20 }} />
+                        Timeline
+                    </Typography>
 
                     {/* Main Timeline with Start/End */}
                     <Box sx={{ position: 'relative', mb: 3 }}>
@@ -579,7 +652,8 @@ const Postari = ({ posts, activeTab }) => {
                         {post.milestones && post.milestones.length > 0 && (
                             <Box sx={{ mt: 3 }}>
                                 <Typography variant="subtitle2" mb={1} textAlign="center" color="rgba(255,255,255,0.8)">
-                                    📍 Key Milestones
+                                    <Place sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 16, color: '#ff9800' }} />
+                                    Key Milestones
                                 </Typography>
                                 <Box display="flex" flexWrap="wrap" gap={1.5} justifyContent="center">
                                     {post.milestones.map((milestone, idx) => (
@@ -647,7 +721,7 @@ const Postari = ({ posts, activeTab }) => {
                                     key={index}
                                     variant="contained"
                                     color="primary"
-                                    endIcon={<span role="img" aria-label="pdf">📄</span>}
+                                    endIcon={<Description />}
                                     onClick={() => window.open(`${import.meta.env.VITE_BACKEND_URL || ""}/media/${docPath}`, "_blank")}
                                     sx={{
                                         whiteSpace: "normal",
@@ -696,7 +770,7 @@ const Postari = ({ posts, activeTab }) => {
                     {isApplicationClosed && (
                         <Paper sx={{ p: 2, bgcolor: 'rgba(211, 47, 47, 0.1)', border: '1px solid #ef5350', mb: 3 }}>
                             <Typography color="error" fontWeight="bold" textAlign="center">
-                                ⚠️ Applications for this project are closed (Deadline: {applicationDeadline})
+                                Applications for this project are closed (Deadline: {applicationDeadline})
                             </Typography>
                         </Paper>
                     )}
@@ -723,7 +797,12 @@ const Postari = ({ posts, activeTab }) => {
                                 minWidth: 120,
                             }}
                         >
-                            {applicationStatus.has_individual_application ? "✓ ALREADY APPLIED" : "APPLY INDIVIDUALLY"}
+                            {applicationStatus.has_individual_application ? (
+                                <>
+                                    <CheckCircleOutline sx={{ mr: 1, verticalAlign: 'middle', color: '#4caf50' }} />
+                                    ALREADY APPLIED
+                                </>
+                            ) : "APPLY INDIVIDUALLY"}
                         </Button>
                         <Button
                             fullWidth
@@ -748,7 +827,12 @@ const Postari = ({ posts, activeTab }) => {
                             }}
                         >
                             {applicationStatus.has_team_application
-                                ? "✓ TEAM APPLIED"
+                                ? (
+                                    <>
+                                        <CheckCircleOutline sx={{ mr: 1, verticalAlign: 'middle', color: '#4caf50' }} />
+                                        TEAM APPLIED
+                                    </>
+                                )
                                 : loadingTeamStatus
                                     ? "Loading..."
                                     : !userTeamStatus.has_team
@@ -762,27 +846,43 @@ const Postari = ({ posts, activeTab }) => {
                     {applicationStatus.has_individual_application && (
                         <Box mt={2} textAlign="center">
                             <Typography color="info.main" fontWeight="bold">
-                                ✓ You have already applied individually to this project!
+                                <CheckCircleOutline sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18, color: '#4caf50' }} />
+                                You have already applied individually to this project!
                             </Typography>
                             <Button
                                 variant="outlined"
                                 color="error"
                                 size="small"
                                 sx={{ mt: 1 }}
-                                onClick={async () => {
-                                    if (!window.confirm("Are you sure you want to withdraw your application?")) return;
-                                    try {
-                                        const res = await axios.delete(`/api/applications/posts/${post.id}/withdraw/`, {
-                                            headers: { Authorization: `Bearer ${token}` }
-                                        });
-                                        alert("Your application has been withdrawn!");
-                                        checkApplicationStatus();
-                                    } catch (err) {
-                                        alert(err.response?.data?.error || "Error withdrawing application.");
-                                    }
+                                onClick={() => {
+                                    setWithdrawConfirmDialog({
+                                        open: true,
+                                        type: "individual",
+                                        onConfirm: async () => {
+                                            try {
+                                                const res = await axios.delete(`/api/applications/posts/${post.id}/withdraw/`, {
+                                                    headers: { Authorization: `Bearer ${token}` }
+                                                });
+                                                setWithdrawResultDialog({
+                                                    open: true,
+                                                    success: true,
+                                                    message: "Your application has been withdrawn successfully!"
+                                                });
+                                                checkApplicationStatus();
+                                            } catch (err) {
+                                                setWithdrawResultDialog({
+                                                    open: true,
+                                                    success: false,
+                                                    message: err.response?.data?.error || "Error withdrawing application."
+                                                });
+                                            }
+                                            setWithdrawConfirmDialog({ open: false, type: null, onConfirm: null });
+                                        }
+                                    });
                                 }}
                             >
-                                🗑️ Withdraw Application
+                                <Delete sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18, color: '#f44336' }} />
+                                Withdraw Application
                             </Button>
                         </Box>
                     )}
@@ -790,7 +890,8 @@ const Postari = ({ posts, activeTab }) => {
                     {applicationStatus.has_team_application && (
                         <Box mt={2} textAlign="center">
                             <Typography color="info.main" fontWeight="bold">
-                                ✓ Your team has already applied to this project!
+                                <CheckCircleOutline sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18, color: '#4caf50' }} />
+                                Your team has already applied to this project!
                             </Typography>
                             {userTeamStatus.is_leader && (
                                 <Button
@@ -798,20 +899,35 @@ const Postari = ({ posts, activeTab }) => {
                                     color="error"
                                     size="small"
                                     sx={{ mt: 1 }}
-                                    onClick={async () => {
-                                        if (!window.confirm("Are you sure you want to withdraw the team application?")) return;
-                                        try {
-                                            const res = await axios.delete(`/api/applications/posts/${post.id}/withdraw-team/`, {
-                                                headers: { Authorization: `Bearer ${token}` }
-                                            });
-                                            alert("Team application has been withdrawn!");
-                                            checkApplicationStatus();
-                                        } catch (err) {
-                                            alert(err.response?.data?.error || "Error withdrawing application.");
-                                        }
+                                    onClick={() => {
+                                        setWithdrawConfirmDialog({
+                                            open: true,
+                                            type: "team",
+                                            onConfirm: async () => {
+                                                try {
+                                                    const res = await axios.delete(`/api/applications/posts/${post.id}/withdraw-team/`, {
+                                                        headers: { Authorization: `Bearer ${token}` }
+                                                    });
+                                                    setWithdrawResultDialog({
+                                                        open: true,
+                                                        success: true,
+                                                        message: "Team application has been withdrawn successfully!"
+                                                    });
+                                                    checkApplicationStatus();
+                                                } catch (err) {
+                                                    setWithdrawResultDialog({
+                                                        open: true,
+                                                        success: false,
+                                                        message: err.response?.data?.error || "Error withdrawing application."
+                                                    });
+                                                }
+                                                setWithdrawConfirmDialog({ open: false, type: null, onConfirm: null });
+                                            }
+                                        });
                                     }}
                                 >
-                                    🗑️ Withdraw Team Application
+                                    <Delete sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18, color: '#f44336' }} />
+                                    Withdraw Team Application
                                 </Button>
                             )}
                         </Box>
@@ -819,7 +935,8 @@ const Postari = ({ posts, activeTab }) => {
 
                     {!userTeamStatus.has_team && !loadingTeamStatus && !applicationStatus.has_any_application && (
                         <Typography mt={2} color="warning.main" textAlign="center">
-                            💡 You are not part of a team. Create or join a team to apply as a team!
+                            <Lightbulb sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18, color: '#ffc107' }} />
+                            You are not part of a team. Create or join a team to apply as a team!
                         </Typography>
                     )}
 
@@ -905,7 +1022,8 @@ const Postari = ({ posts, activeTab }) => {
                                                 }}
                                                 onClick={() => handleDecision(participant.user_id, "accept")}
                                             >
-                                                ✓ Accept
+                                                <CheckCircle sx={{ mr: 0.5, verticalAlign: 'middle', color: '#4caf50' }} />
+                                                Accept
                                             </Box>
                                             <Box
                                                 sx={{
@@ -928,7 +1046,8 @@ const Postari = ({ posts, activeTab }) => {
                                                 }}
                                                 onClick={() => handleDecision(participant.user_id, "reject")}
                                             >
-                                                ✗ Reject
+                                                <Cancel sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 16 }} />
+                                                Reject
                                             </Box>
                                         </Box>
 
@@ -960,7 +1079,8 @@ const Postari = ({ posts, activeTab }) => {
                                                     }
                                                 }}
                                             >
-                                                📄 CV
+                                                <Description sx={{ mr: 0.5, verticalAlign: 'middle', color: '#2196f3' }} />
+                                                CV
                                             </Box>
 
                                             {participant.answers && participant.answers.length > 0 && (
@@ -987,7 +1107,8 @@ const Postari = ({ posts, activeTab }) => {
                                                         applicantName: participant.numePrenume
                                                     })}
                                                 >
-                                                    💬 Answers
+                                                    <Chat sx={{ mr: 0.5, verticalAlign: 'middle', color: '#9c27b0' }} />
+                                                    Answers
                                                 </Box>
                                             )}
 
@@ -1010,7 +1131,8 @@ const Postari = ({ posts, activeTab }) => {
                                                 }}
                                                 onClick={() => setProfileDialog({ open: true, userId: participant.user_id })}
                                             >
-                                                👤 Profil
+                                                <Person sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 16, color: '#00bcd4' }} />
+                                                Profil
                                             </Box>
                                         </Box>
                                     </Box>
@@ -1035,8 +1157,9 @@ const Postari = ({ posts, activeTab }) => {
                             }}>
                                 <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
                                     <Box>
-                                        <Typography variant="h5" fontWeight="bold" color="#90caf9">
-                                            🏆 {teamApp.team_name}
+                                        <Typography variant="h5" fontWeight="bold" color="#90caf9" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                            <EmojiEvents sx={{ fontSize: 24, color: '#ffd700' }} />
+                                            {teamApp.team_name}
                                         </Typography>
                                         <Typography variant="body2" color="gray">
                                             Applied by: {teamApp.applied_by_name} (@{teamApp.applied_by_username})
@@ -1106,7 +1229,8 @@ const Postari = ({ posts, activeTab }) => {
                                                 applicantName: teamApp.team_name
                                             })}
                                         >
-                                            💬 Answers
+                                            <Chat sx={{ mr: 0.5, verticalAlign: 'middle', color: '#9c27b0' }} />
+                                            Answers
                                         </Box>
                                     )}
                                 </Box>
@@ -1127,7 +1251,7 @@ const Postari = ({ posts, activeTab }) => {
                                     }}>
                                         <Box>
                                             <Typography variant="body1" fontWeight="bold">
-                                                {member.numePrenume} {member.is_leader && "👑"}
+                                                {member.numePrenume} {member.is_leader && <WorkspacePremium sx={{ ml: 0.5, verticalAlign: 'middle', fontSize: 16, color: '#ffd700' }} />}
                                             </Typography>
                                             <Typography variant="body2" color="gray">
                                                 @{member.username} • {member.email}
@@ -1151,7 +1275,8 @@ const Postari = ({ posts, activeTab }) => {
                                                         window.open(`${base}${member.cv}`, "_blank");
                                                     }}
                                                 >
-                                                    📄 View CV
+                                                    <Description sx={{ mr: 0.5, verticalAlign: 'middle', color: '#2196f3' }} />
+                                                    View CV
                                                 </Box>
                                             )}
                                             <Box
@@ -1167,7 +1292,8 @@ const Postari = ({ posts, activeTab }) => {
                                                 }}
                                                 onClick={() => setProfileDialog({ open: true, userId: member.user_id })}
                                             >
-                                                👤 Profil
+                                                <Person sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 16, color: '#00bcd4' }} />
+                                                Profil
                                             </Box>
                                         </Box>
                                     </Box>
@@ -1289,6 +1415,192 @@ const Postari = ({ posts, activeTab }) => {
                 <DialogActions>
                     <Button onClick={() => setViewAnswersDialog({ ...viewAnswersDialog, open: false })} sx={{ color: "#fff" }}>
                         Close
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
+            {/* Profile Incomplete Dialog */}
+            <Dialog
+                open={profileIncompleteDialog.open}
+                onClose={() => setProfileIncompleteDialog({ open: false, missingFields: [] })}
+                PaperProps={{
+                    sx: {
+                        ...glassStyle,
+                        minWidth: 400,
+                    }
+                }}
+            >
+                <DialogTitle sx={{ color: '#ff9800', fontWeight: 'bold', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+                    <Warning sx={{ color: '#ff9800' }} />
+                    Profile Incomplete
+                </DialogTitle>
+                <DialogContent>
+                    <Typography variant="body1" sx={{ mb: 2, color: 'white' }}>
+                        Please complete your profile before applying to projects.
+                    </Typography>
+                    <Typography variant="subtitle2" sx={{ mb: 1, color: '#90caf9', fontWeight: 'bold' }}>
+                        Missing fields:
+                    </Typography>
+                    <Box component="ul" sx={{ pl: 2, color: 'white' }}>
+                        {profileIncompleteDialog.missingFields.map((field, index) => (
+                            <Typography key={index} component="li" variant="body2" sx={{ mb: 0.5 }}>
+                                {field}
+                            </Typography>
+                        ))}
+                    </Box>
+                </DialogContent>
+                <DialogActions sx={{ p: 2 }}>
+                    <Button
+                        onClick={() => setProfileIncompleteDialog({ open: false, missingFields: [] })}
+                        variant="outlined"
+                        sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)' }}
+                    >
+                        Cancel
+                    </Button>
+                    <Button
+                        onClick={() => {
+                            // Close all dialogs first
+                            setProfileIncompleteDialog({ open: false, missingFields: [] });
+                            setApplyDialogOpen(false);
+                            setViewAnswersDialog({ open: false, answers: [], applicantName: "" });
+                            setProfileDialog({ open: false, userId: null });
+                            setApplyAnswers({});
+                            setPendingApplyType(null);
+                            // Navigate to profile
+                            navigate('/profile');
+                        }}
+                        variant="contained"
+                        sx={{ bgcolor: '#33A749', '&:hover': { bgcolor: '#2d8f3f' } }}
+                    >
+                        Go to Profile
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
+            {/* Application Success Dialog */}
+            <Dialog
+                open={applicationSuccessDialog.open}
+                onClose={() => setApplicationSuccessDialog({ open: false, message: "" })}
+                PaperProps={{
+                    sx: {
+                        ...glassStyle,
+                        minWidth: 400,
+                    }
+                }}
+            >
+                <DialogTitle sx={{ color: '#33A749', fontWeight: 'bold', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+                    <CheckCircle sx={{ color: '#33A749' }} />
+                    Success!
+                </DialogTitle>
+                <DialogContent>
+                    <Typography variant="body1" sx={{ color: 'white', textAlign: 'center', py: 2 }}>
+                        {applicationSuccessDialog.message}
+                    </Typography>
+                    <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.7)', textAlign: 'center', mt: 1 }}>
+                        You will be notified about the status of your application.
+                    </Typography>
+                </DialogContent>
+                <DialogActions sx={{ p: 2, justifyContent: 'center' }}>
+                    <Button
+                        onClick={() => setApplicationSuccessDialog({ open: false, message: "" })}
+                        variant="contained"
+                        sx={{ bgcolor: '#33A749', '&:hover': { bgcolor: '#2d8f3f' } }}
+                    >
+                        OK
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
+            {/* Withdraw Confirmation Dialog */}
+            <Dialog
+                open={withdrawConfirmDialog.open}
+                onClose={() => setWithdrawConfirmDialog({ open: false, type: null, onConfirm: null })}
+                PaperProps={{
+                    sx: {
+                        ...glassStyle,
+                        minWidth: 400,
+                    }
+                }}
+            >
+                <DialogTitle sx={{ color: '#ff9800', fontWeight: 'bold', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+                    <Warning sx={{ color: '#ff9800' }} />
+                    Confirm Withdrawal
+                </DialogTitle>
+                <DialogContent>
+                    <Typography variant="body1" sx={{ color: 'white', textAlign: 'center', py: 2 }}>
+                        Are you sure you want to withdraw your {withdrawConfirmDialog.type === "team" ? "team " : ""}application?
+                    </Typography>
+                    <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.7)', textAlign: 'center', mt: 1 }}>
+                        This action cannot be undone.
+                    </Typography>
+                </DialogContent>
+                <DialogActions sx={{ p: 2, justifyContent: 'center', gap: 1 }}>
+                    <Button
+                        onClick={() => setWithdrawConfirmDialog({ open: false, type: null, onConfirm: null })}
+                        variant="outlined"
+                        sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)' }}
+                    >
+                        Cancel
+                    </Button>
+                    <Button
+                        onClick={() => {
+                            if (withdrawConfirmDialog.onConfirm) {
+                                withdrawConfirmDialog.onConfirm();
+                            }
+                        }}
+                        variant="contained"
+                        sx={{ bgcolor: '#ff9800', '&:hover': { bgcolor: '#f57c00' } }}
+                    >
+                        Yes, Withdraw
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
+            {/* Withdraw Result Dialog */}
+            <Dialog
+                open={withdrawResultDialog.open}
+                onClose={() => setWithdrawResultDialog({ open: false, success: false, message: "" })}
+                PaperProps={{
+                    sx: {
+                        ...glassStyle,
+                        minWidth: 400,
+                    }
+                }}
+            >
+                <DialogTitle sx={{ 
+                    color: withdrawResultDialog.success ? '#33A749' : '#f44336', 
+                    fontWeight: 'bold', 
+                    textAlign: 'center' 
+                }}>
+                    {withdrawResultDialog.success ? (
+                        <>
+                            <CheckCircle sx={{ mr: 1, color: '#33A749' }} />
+                            Success!
+                        </>
+                    ) : (
+                        <>
+                            <Cancel sx={{ mr: 1, color: '#f44336' }} />
+                            Error
+                        </>
+                    )}
+                </DialogTitle>
+                <DialogContent>
+                    <Typography variant="body1" sx={{ color: 'white', textAlign: 'center', py: 2 }}>
+                        {withdrawResultDialog.message}
+                    </Typography>
+                </DialogContent>
+                <DialogActions sx={{ p: 2, justifyContent: 'center' }}>
+                    <Button
+                        onClick={() => setWithdrawResultDialog({ open: false, success: false, message: "" })}
+                        variant="contained"
+                        sx={{ 
+                            bgcolor: withdrawResultDialog.success ? '#33A749' : '#f44336', 
+                            '&:hover': { 
+                                bgcolor: withdrawResultDialog.success ? '#2d8f3f' : '#d32f2f' 
+                            } 
+                        }}
+                    >
+                        OK
                     </Button>
                 </DialogActions>
             </Dialog>

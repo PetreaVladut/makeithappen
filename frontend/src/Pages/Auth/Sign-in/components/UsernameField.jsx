@@ -24,7 +24,8 @@ export default function UsernameField({ username, onChange, error }) {
     };
 
     const handleKeyDown = (e) => {
-        if ([' ', 'Tab', 'Enter'].includes(e.key)) {
+        // Only block Space and Enter, allow Tab for navigation
+        if ([' ', 'Enter'].includes(e.key)) {
             e.preventDefault();
         }
     };

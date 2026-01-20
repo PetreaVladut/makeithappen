@@ -13,6 +13,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline';
 import PersonIcon from '@mui/icons-material/Person';
 import GroupsIcon from '@mui/icons-material/Groups';
+import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 
 const StepQuestions = ({ data, setData }) => {
     const theme = useTheme();
@@ -98,8 +99,10 @@ const StepQuestions = ({ data, setData }) => {
                     fontWeight={700}
                     mb={1}
                     color="white"
+                    sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}
                 >
-                    ❓ Application Questions
+                    <HelpOutlineIcon sx={{ color: '#9c27b0' }} />
+                    Application Questions
                 </Typography>
                 <Typography variant="body2" color="text.secondary">
                     Add questions for applicants. You can set different questions for individual and team applicants.

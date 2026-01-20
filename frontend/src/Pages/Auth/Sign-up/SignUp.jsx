@@ -15,6 +15,9 @@ import EmailField from './components/EmailField';
 import UsernameField from './components/UsernameField';
 import PasswordField from './components/PasswordField';
 import RoleSelect from './components/RoleSelect';
+import InstitutionField from './components/InstitutionField';
+import PhoneField from './components/PhoneField';
+import PositionField from './components/PositionField';
 import SocialAuthButtons from '../SocialLogins.jsx';
 import Alerts from './components/Alerts';
 import ConfirmPasswordField from './components/ConfirmPasswordField.jsx';
@@ -37,7 +40,10 @@ export default function SignUp() {
     username: '',
     password: '',
     confirm_password: '',
-    role: ''
+    role: '',
+    university: '',
+    phone: '',
+    position: ''
   });
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({ confirm_password: true });
@@ -125,9 +131,15 @@ export default function SignUp() {
     }
 
     if (!form.role) newErrors.role = 'Select a role.';
+    
+    // New required fields
+    if (!form.university?.trim()) newErrors.university = 'Required';
+    if (!form.phone?.trim()) newErrors.phone = 'Required';
+    if (!form.position?.trim()) newErrors.position = 'Required';
+    
     setErrors(newErrors);
 
-    const allFilled = ['first_name', 'last_name', 'email', 'username', 'password', 'role']
+    const allFilled = ['first_name', 'last_name', 'email', 'username', 'password', 'role', 'university', 'phone', 'position']
       .every(field => form[field]?.trim() !== '');
     setCaptchaVisible(allFilled);
   }, [form]);
@@ -168,10 +180,13 @@ export default function SignUp() {
             <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <PersonalDetails {...{ form, setForm, errors, touched, setTouched }} />
               <EmailField {...{ form, setForm, errors, setErrors, touched, setTouched }} />
+              <PhoneField {...{ form, setForm, errors, touched, setTouched }} />
               <UsernameField {...{ form, setForm, errors, touched, setTouched }} />
               <PasswordField {...{ form, setForm, errors, touched, setTouched }} />
               <ConfirmPasswordField {...{ form, setForm, errors, touched, setTouched }} />
               <RoleSelect {...{ form, setForm, errors, touched, setTouched }} />
+              <InstitutionField {...{ form, setForm, errors, touched, setTouched }} />
+              <PositionField {...{ form, setForm, errors, touched, setTouched }} />
               <Alerts alert={alert} />
               {captchaVisible && (
                 <Box sx={{ display: 'flex', justifyContent: 'center' }}>

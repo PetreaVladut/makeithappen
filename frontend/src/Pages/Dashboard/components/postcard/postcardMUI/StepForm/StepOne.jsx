@@ -14,8 +14,8 @@ import {
     Checkbox,
     FormControlLabel,
 } from "@mui/material";
-import { Add, Delete } from "@mui/icons-material";
-import { getCategoryIcon } from "../utils/categoryIcons.js";
+import { Add, Delete, RocketLaunch as RocketLaunchIcon, Place } from "@mui/icons-material";
+import { getCategoryIcon } from "../utils/categoryIcons.jsx";
 import { LocalizationProvider, DatePicker } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs from "dayjs";
@@ -63,8 +63,9 @@ const StepOne = ({ data, setData, errors }) => {
         <LocalizationProvider dateAdapter={AdapterDayjs}>
             <Box sx={{ width: "100%", maxWidth: 600, mx: "auto" }}>
                 <Box sx={{ mt: 14, mb: 4, textAlign: "center" }}>
-                    <Typography variant="h4" sx={{ color: "white", fontWeight: 600 }}>
-                        Share Your Project Idea 🚀
+                    <Typography variant="h4" sx={{ color: "white", fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+                        Share Your Project Idea
+                        <RocketLaunchIcon sx={{ color: '#ff5722' }} />
                     </Typography>
                 </Box>
 
@@ -225,7 +226,8 @@ const StepOne = ({ data, setData, errors }) => {
                 {/* Milestones Section */}
                 <Box sx={{ mt: 4 }}>
                     <Typography variant="h6" sx={{ color: "white", mb: 2, textAlign: "center" }}>
-                        📍 Project Milestones (Optional)
+                        <Place sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18, color: '#ff9800' }} />
+                        Project Milestones (Optional)
                     </Typography>
                     <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.7)", mb: 2, textAlign: "center" }}>
                         Add important deadlines between start and end date

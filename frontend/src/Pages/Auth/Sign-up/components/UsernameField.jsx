@@ -1,6 +1,7 @@
 // File: components/fields/UsernameField.jsx
 import React, { useState, useEffect } from 'react';
 import { FormControl, FormLabel, TextField, Typography, Box, Button } from '@mui/material';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import { AnimatePresence, motion } from 'framer-motion';
 import { generateUsername } from '../passwordUtils';
 
@@ -25,6 +26,7 @@ export default function UsernameField({ form, setForm, errors, touched, setTouch
                     variant="text"
                     size="small"
                     disableRipple
+                    tabIndex={-1}
                     onClick={() => {
                         const newUsername = generateUsername();
                         setForm(prev => ({ ...prev, username: newUsername }));
@@ -69,8 +71,9 @@ export default function UsernameField({ form, setForm, errors, touched, setTouch
                         style={{ marginTop: '4px' }}
                     >
                         {isValid ? (
-                            <Typography variant="caption" color="success.main">
-                                🎉 Username is valid!
+                            <Typography variant="caption" color="success.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                <CheckCircleIcon sx={{ fontSize: 16, color: '#4caf50' }} />
+                                Username is valid!
                             </Typography>
                         ) : (
                             <Typography variant="caption" color="error">

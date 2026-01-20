@@ -10,10 +10,11 @@ class UserSerializer(serializers.ModelSerializer):
     university = serializers.SerializerMethodField()
     cv_url = serializers.SerializerMethodField()
     phone = serializers.SerializerMethodField()
+    position = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'faculty', 'university', 'cv_url', 'phone']
+        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'faculty', 'university', 'cv_url', 'phone', 'position']
 
     def get_role(self, obj):
         return obj.profile.role if hasattr(obj, 'profile') else None
@@ -31,6 +32,9 @@ class UserSerializer(serializers.ModelSerializer):
     
     def get_phone(self, obj):
         return obj.profile.phone if hasattr(obj, 'profile') else None
+    
+    def get_position(self, obj):
+        return obj.profile.position if hasattr(obj, 'profile') else None
 
 
 # Pentru vizualizarea profilului public al unui utilizator
@@ -39,12 +43,13 @@ class PublicUserProfileSerializer(serializers.ModelSerializer):
     university = serializers.SerializerMethodField()
     cv_url = serializers.SerializerMethodField()
     phone = serializers.SerializerMethodField()
+    position = serializers.SerializerMethodField()
     teams = serializers.SerializerMethodField()
     accepted_applications = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'faculty', 'university', 'cv_url', 'phone', 'teams', 'accepted_applications']
+        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'faculty', 'university', 'cv_url', 'phone', 'position', 'teams', 'accepted_applications']
 
     def get_faculty(self, obj):
         return obj.profile.faculty if hasattr(obj, 'profile') else None
@@ -59,6 +64,9 @@ class PublicUserProfileSerializer(serializers.ModelSerializer):
     
     def get_phone(self, obj):
         return obj.profile.phone if hasattr(obj, 'profile') else None
+    
+    def get_position(self, obj):
+        return obj.profile.position if hasattr(obj, 'profile') else None
     
     def get_teams(self, obj):
         from posts.models import TeamMember
@@ -111,11 +119,13 @@ class CreateUserSerializer(serializers.ModelSerializer):
     last_name = serializers.CharField(max_length=30)
     confirm_password = serializers.CharField(write_only=True)
     faculty = serializers.CharField(max_length=100, required=False, allow_blank=True)
-    university = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    university = serializers.CharField(max_length=200, required=True)  # Institution/Company/University
+    phone = serializers.CharField(max_length=30, required=True)
+    position = serializers.CharField(max_length=100, required=True)
 
     class Meta:
         model = User
-        fields = ['username', 'email', 'password', 'confirm_password', 'role', 'first_name', 'last_name', 'faculty', 'university']
+        fields = ['username', 'email', 'password', 'confirm_password', 'role', 'first_name', 'last_name', 'faculty', 'university', 'phone', 'position']
         extra_kwargs = {'password': {'write_only': True}}
 
     def validate(self, data):
@@ -143,12 +153,16 @@ class CreateUserSerializer(serializers.ModelSerializer):
         role = validated_data.pop('role')
         faculty = validated_data.pop('faculty', '')
         university = validated_data.pop('university', '')
+        phone = validated_data.pop('phone', '')
+        position = validated_data.pop('position', '')
         validated_data.pop('confirm_password', None)  # ✅ Remove confirm_password
 
         user = User.objects.create_user(**validated_data)
         user.profile.role = role
         user.profile.faculty = faculty
         user.profile.university = university
+        user.profile.phone = phone
+        user.profile.position = position
         user.profile.save()
         return user
 
