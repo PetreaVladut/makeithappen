@@ -11,13 +11,30 @@ class UserSerializer(serializers.ModelSerializer):
     cv_url = serializers.SerializerMethodField()
     phone = serializers.SerializerMethodField()
     position = serializers.SerializerMethodField()
+    needs_role_selection = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'faculty', 'university', 'cv_url', 'phone', 'position']
+        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'faculty', 'university', 'cv_url', 'phone', 'position', 'needs_role_selection']
 
     def get_role(self, obj):
         return obj.profile.role if hasattr(obj, 'profile') else None
+
+    def get_needs_role_selection(self, obj):
+        """Check if user needs to select a role (social login users who haven't selected yet)"""
+        if not hasattr(obj, 'profile'):
+            return False
+        
+        # Check if user came from social login (username ends with _g, _m, _euvt, or has no password)
+        is_social_user = (
+            obj.username.endswith('_g') or 
+            obj.username.endswith('_m') or 
+            obj.username.endswith('_euvt') or 
+            not obj.has_usable_password()
+        )
+        
+        # User needs role selection if they're from social login and haven't selected a role yet
+        return is_social_user and not obj.profile.role_selected
 
     def get_faculty(self, obj):
         return obj.profile.faculty if hasattr(obj, 'profile') else None
@@ -163,6 +180,7 @@ class CreateUserSerializer(serializers.ModelSerializer):
         user.profile.university = university
         user.profile.phone = phone
         user.profile.position = position
+        user.profile.role_selected = True  # Normal registration users choose role in form
         user.profile.save()
         return user
 

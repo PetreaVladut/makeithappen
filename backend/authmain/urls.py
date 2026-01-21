@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import RegisterView, LoginView, MeView, LogoutView, GoogleLoginView, UvtLoginView, MicrosoftLoginView, UploadCVView, UserPublicProfileView, AllUsersView, ActivityLogsView
+from .views import RegisterView, LoginView, MeView, LogoutView, GoogleLoginView, UvtLoginView, MicrosoftLoginView, UploadCVView, UserPublicProfileView, AllUsersView, ActivityLogsView, SetRoleView, SendDeleteConfirmationCodeView, ConfirmDeleteUserView, ResetRoleSelectionView, GetUserDetailsView
 from rest_framework_simplejwt.views import TokenRefreshView
 
 urlpatterns = [
@@ -18,5 +18,10 @@ urlpatterns = [
     path('user-profile/<int:user_id>/', UserPublicProfileView.as_view(), name='user-profile'),
     path('users/', AllUsersView.as_view(), name='all-users'),
     path('users/<int:user_id>/', AllUsersView.as_view(), name='update-user'),
+    path('users/<int:user_id>/send-delete-code/', SendDeleteConfirmationCodeView.as_view(), name='send-delete-code'),
+    path('users/<int:user_id>/confirm-delete/', ConfirmDeleteUserView.as_view(), name='confirm-delete'),
+    path('users/<int:user_id>/reset-role-selection/', ResetRoleSelectionView.as_view(), name='reset-role-selection'),
+    path('users/<int:user_id>/details/', GetUserDetailsView.as_view(), name='user-details'),
     path('activity-logs/', ActivityLogsView.as_view(), name='activity-logs'),
+    path('set-role/', SetRoleView.as_view(), name='set-role'),
 ]

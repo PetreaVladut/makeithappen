@@ -16,6 +16,7 @@ class UserProfile(models.Model):
     phone = models.CharField(max_length=30, blank=True, null=True)  # Full phone number with prefix (e.g., +40123456789)
     position = models.CharField(max_length=100, blank=True, null=True)  # Position/Function
     last_post_time = models.DateTimeField(null=True, blank=True) # salveaza ultimul moment cand a fost facuta o postare pentru verificarea cooldown-ului
+    role_selected = models.BooleanField(default=False)  # Tracks if user has selected their role (for social login users)
 
     def __str__(self):
         return f"{self.user.username} ({self.role})"

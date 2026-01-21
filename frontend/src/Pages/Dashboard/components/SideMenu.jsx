@@ -104,11 +104,31 @@ export default function SideMenu() {
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("md"));
 
-    useEffect(() => {
+    const fetchUserData = () => {
         authFetch("/auth/me/", { method: "GET" })
             .then((res) => res.json())
             .then((data) => setUserData(data))
             .catch((err) => console.error("User fetch error:", err));
+    };
+
+    useEffect(() => {
+        fetchUserData();
+        
+        // Listen for role update events
+        const handleRoleUpdate = (event) => {
+            if (event.detail) {
+                setUserData(event.detail);
+            } else {
+                // If no data in event, refresh from server
+                fetchUserData();
+            }
+        };
+        
+        window.addEventListener('userRoleUpdated', handleRoleUpdate);
+        
+        return () => {
+            window.removeEventListener('userRoleUpdated', handleRoleUpdate);
+        };
     }, []);
 
     const handleLogout = () => {

@@ -25,6 +25,7 @@ import CreateTeam from "./components/Team/CreateTeam.jsx";
 import JoinTeam from "./components/Team/JoinTeam.jsx";
 import TeamPage from "./components/Team/TeamPage.jsx";
 import TeamAbout from "./components/Team/TeamAbout.jsx";
+import RoleSelectionDialog from "./components/RoleSelectionDialog.jsx";
 
 
 import {
@@ -178,13 +179,29 @@ function DashboardContent(props) {
     }, [location.pathname]);
 
     const [userData, setUserData] = useState(null);
+    const [showRoleSelection, setShowRoleSelection] = useState(false);
 
     useEffect(() => {
         authFetch("/auth/me/", { method: "GET" })
             .then((res) => res.json())
-            .then((data) => setUserData(data))
+            .then((data) => {
+                setUserData(data);
+                // Show pop-up whenever user needs role selection
+                if (data.needs_role_selection) {
+                    setShowRoleSelection(true);
+                } else {
+                    setShowRoleSelection(false);
+                }
+            })
             .catch((err) => console.error("User fetch error:", err));
     }, []);
+
+    const handleRoleSelected = (updatedUserData) => {
+        setUserData(updatedUserData);
+        setShowRoleSelection(false);
+        // Dispatch custom event to notify SideMenu about role change
+        window.dispatchEvent(new CustomEvent('userRoleUpdated', { detail: updatedUserData }));
+    };
 
     const role = userData?.role || "";
 
@@ -546,6 +563,14 @@ function DashboardContent(props) {
                     </DialogContent>
                 </Dialog>
             )}
+
+            {/* Role Selection Dialog for Social Login Users */}
+            <RoleSelectionDialog
+                open={showRoleSelection}
+                userData={userData}
+                onRoleSelected={handleRoleSelected}
+                onClose={() => {}} // Prevent closing
+            />
         </AppTheme>
     );
 }

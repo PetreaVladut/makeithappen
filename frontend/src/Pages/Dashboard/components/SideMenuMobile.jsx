@@ -46,7 +46,7 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
   const location = useLocation();
   const { openDialog } = useCreateDialog();
 
-  useEffect(() => {
+  const fetchUserData = () => {
     authFetch("/auth/me/", { method: "GET" })
       .then((res) => (res.ok ? res.json() : Promise.reject(res)))
       .then((data) => setUserData(data))
@@ -54,6 +54,26 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
         console.error("User fetch error:", err);
         setUserData(null);
       });
+  };
+
+  useEffect(() => {
+    fetchUserData();
+    
+    // Listen for role update events
+    const handleRoleUpdate = (event) => {
+      if (event.detail) {
+        setUserData(event.detail);
+      } else {
+        // If no data in event, refresh from server
+        fetchUserData();
+      }
+    };
+    
+    window.addEventListener('userRoleUpdated', handleRoleUpdate);
+    
+    return () => {
+      window.removeEventListener('userRoleUpdated', handleRoleUpdate);
+    };
   }, []);
 
   const role = userData?.role || "";

@@ -82,6 +82,22 @@ class MicrosoftLoginView(APIView):
             email = decoded.get("email") or decoded.get("preferred_username")
             first_name = decoded.get("given_name", "")
             last_name = decoded.get("family_name", "")
+            
+            # If given_name and family_name are not available, try to extract from 'name' field
+            if not first_name and not last_name:
+                full_name = decoded.get("name", "")
+                if full_name:
+                    name_parts = full_name.strip().split(" ", 1)
+                    if len(name_parts) >= 1:
+                        first_name = name_parts[0]
+                    if len(name_parts) >= 2:
+                        last_name = name_parts[1]
+            
+            # If still no name, try alternative fields
+            if not first_name:
+                first_name = decoded.get("first_name", "") or decoded.get("firstName", "")
+            if not last_name:
+                last_name = decoded.get("last_name", "") or decoded.get("lastName", "") or decoded.get("surname", "")
 
             if not email:
                 return Response({"detail": "Email not found in token."}, status=400)
@@ -89,11 +105,19 @@ class MicrosoftLoginView(APIView):
             user, created = User.objects.get_or_create(
                 email=email,
                 defaults={
-                    "username": email.split("@")[0],
+                    "username": email.split("@")[0] + "_m",
                     "first_name": first_name,
                     "last_name": last_name,
                 },
             )
+            
+            # Update name fields if user already exists but name fields are empty
+            if not created and (not user.first_name or not user.last_name):
+                if first_name and not user.first_name:
+                    user.first_name = first_name
+                if last_name and not user.last_name:
+                    user.last_name = last_name
+                user.save()
 
             refresh = RefreshToken.for_user(user)
 
@@ -462,6 +486,59 @@ class MeView(APIView):
         serializer = UserSerializer(request.user)
         return Response(serializer.data)
 
+class SetRoleView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """
+        Set user role for social login users
+        """
+        role = request.data.get('role')
+        
+        if role not in ['student', 'initiator']:
+            return Response(
+                {"detail": "Invalid role. Must be 'student' or 'initiator'."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        profile = request.user.profile
+        
+        # Only allow if user needs role selection (social login user who hasn't selected yet)
+        is_social_user = (
+            request.user.username.endswith('_g') or 
+            request.user.username.endswith('_m') or 
+            request.user.username.endswith('_euvt') or 
+            not request.user.has_usable_password()
+        )
+        
+        if not is_social_user or profile.role_selected:
+            return Response(
+                {"detail": "Role selection is not available for this account."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Set the role and mark as selected
+        profile.role = role
+        profile.role_selected = True
+        profile.save()
+        
+        # Log activity
+        from authmain.models import ActivityLog
+        ActivityLog.objects.create(
+            user=request.user,
+            action='profile_update',
+            description=f"{request.user.username} selected role: {role}",
+            ip_address=request.META.get('REMOTE_ADDR'),
+            user_agent=request.META.get('HTTP_USER_AGENT', ''),
+            method='POST',
+            path=request.path,
+            status_code=200,
+            request_data={'role': role},
+        )
+        
+        serializer = UserSerializer(request.user)
+        return Response(serializer.data)
+
 class UserPublicProfileView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -515,6 +592,7 @@ class AllUsersView(APIView):
                 'faculty': profile.faculty if profile else None,
                 'university': profile.university if profile else None,
                 'phone': profile.phone if profile else None,
+                'position': profile.position if profile else None,
                 'has_cv': bool(profile.cv) if profile else False,
                 'cv_url': profile.cv.url if profile and profile.cv else None,
             })
@@ -528,19 +606,361 @@ class AllUsersView(APIView):
         
         profile = user.profile
         
-        # Update role if provided
-        new_role = request.data.get('role')
-        if new_role and new_role in ['student', 'admin', 'initiator']:
-            profile.role = new_role
-            profile.save()
+        # Update user fields
+        if 'first_name' in request.data:
+            user.first_name = request.data.get('first_name')
+        if 'last_name' in request.data:
+            user.last_name = request.data.get('last_name')
+        if 'email' in request.data:
+            new_email = request.data.get('email')
+            # Check if email is already used by another user
+            if User.objects.filter(email=new_email).exclude(id=user.id).exists():
+                return Response({"detail": "Email is already in use."}, status=status.HTTP_400_BAD_REQUEST)
+            user.email = new_email
+        user.save()
         
-        # Update is_active if provided
-        is_active = request.data.get('is_active')
-        if is_active is not None:
-            user.is_active = is_active
+        # Update profile fields
+        if 'role' in request.data:
+            new_role = request.data.get('role')
+            if new_role in ['student', 'admin', 'initiator']:
+                profile.role = new_role
+        
+        if 'faculty' in request.data:
+            profile.faculty = request.data.get('faculty')
+        if 'university' in request.data:
+            profile.university = request.data.get('university')
+        if 'phone' in request.data:
+            profile.phone = request.data.get('phone')
+        if 'position' in request.data:
+            profile.position = request.data.get('position')
+        
+        if 'is_active' in request.data:
+            user.is_active = request.data.get('is_active')
             user.save()
         
+        profile.save()
+        
+        # Log activity
+        from authmain.models import ActivityLog
+        ActivityLog.objects.create(
+            user=request.user,
+            action='profile_update',
+            description=f"Admin {request.user.username} updated user {user.username}",
+            ip_address=request.META.get('REMOTE_ADDR'),
+            user_agent=request.META.get('HTTP_USER_AGENT', ''),
+            method='PATCH',
+            path=request.path,
+            status_code=200,
+            request_data={'updated_user_id': user.id, 'updated_fields': list(request.data.keys())},
+        )
+        
         return Response({"detail": "User updated successfully."})
+
+class SendDeleteConfirmationCodeView(APIView):
+    permission_classes = [IsAdmin]
+    
+    def post(self, request, user_id):
+        """Send a 6-digit confirmation code to admin's email for user deletion"""
+        try:
+            user_to_delete = User.objects.get(id=user_id)
+        except User.DoesNotExist:
+            return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+        
+        # Generate 6-digit code
+        import random
+        code = ''.join([str(random.randint(0, 9)) for _ in range(6)])
+        
+        # Store code in cache (valid for 2 minutes = 120 seconds)
+        from django.core.cache import cache
+        cache_key = f'delete_user_code_{user_id}_{request.user.id}'
+        cache.set(cache_key, code, timeout=120)
+        
+        # Send email to admin
+        from django.core.mail import send_mail
+        from django.conf import settings
+        
+        admin_email = request.user.email
+        message = f"""
+Hello {request.user.username},
+
+You have requested to delete user: {user_to_delete.username} ({user_to_delete.email})
+
+Your confirmation code is: {code}
+
+This code is valid for 2 minutes.
+
+If you did not request this action, please ignore this email.
+
+Best regards,
+MakeItHappen Team
+"""
+        
+        try:
+            send_mail(
+                subject='User Deletion Confirmation Code',
+                message=message,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                recipient_list=[admin_email],
+                fail_silently=False,
+            )
+        except Exception as e:
+            print(f"Error sending email: {e}")
+            return Response(
+                {"detail": "Failed to send confirmation code. Please try again."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+        
+        return Response({
+            "detail": "Confirmation code sent to your email.",
+            "code_expires_in": 120  # seconds
+        })
+
+
+class ConfirmDeleteUserView(APIView):
+    permission_classes = [IsAdmin]
+    
+    def post(self, request, user_id):
+        """Confirm user deletion with verification code"""
+        try:
+            user_to_delete = User.objects.get(id=user_id)
+        except User.DoesNotExist:
+            return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+        
+        provided_code = request.data.get('code')
+        if not provided_code:
+            return Response({"detail": "Confirmation code is required."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Verify code from cache
+        from django.core.cache import cache
+        cache_key = f'delete_user_code_{user_id}_{request.user.id}'
+        stored_code = cache.get(cache_key)
+        
+        if not stored_code:
+            return Response(
+                {"detail": "Code has expired or was not found. Please request a new code."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if provided_code != stored_code:
+            return Response(
+                {"detail": "Invalid confirmation code."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Code is valid - delete user
+        deleted_username = user_to_delete.username
+        deleted_email = user_to_delete.email
+        
+        # Log activity before deletion
+        from authmain.models import ActivityLog
+        ActivityLog.objects.create(
+            user=request.user,
+            action='post_deleted',  # We'll use this as closest match or create new action
+            description=f"Admin {request.user.username} deleted user {deleted_username} ({deleted_email})",
+            ip_address=request.META.get('REMOTE_ADDR'),
+            user_agent=request.META.get('HTTP_USER_AGENT', ''),
+            method='POST',
+            path=request.path,
+            status_code=200,
+            request_data={'deleted_user_id': user_id, 'deleted_username': deleted_username},
+        )
+        
+        # Delete user (this will cascade delete profile due to CASCADE)
+        user_to_delete.delete()
+        
+        # Clear cache
+        cache.delete(cache_key)
+        
+        return Response({
+            "detail": f"User {deleted_username} has been deleted successfully."
+        })
+
+
+class GetUserDetailsView(APIView):
+    permission_classes = [IsAdmin]
+    
+    def get(self, request, user_id):
+        """Get detailed information about a user: teams and created posts"""
+        try:
+            user = User.objects.get(id=user_id)
+        except User.DoesNotExist:
+            return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+        
+        # Get user's teams
+        from posts.models import TeamMember, Team
+        team_memberships = TeamMember.objects.filter(user=user).select_related('team')
+        teams_data = []
+        for membership in team_memberships:
+            team = membership.team
+            # Get all team members
+            all_members = TeamMember.objects.filter(team=team).select_related('user')
+            members_info = []
+            for member in all_members:
+                members_info.append({
+                    'user_id': member.user.id,
+                    'username': member.user.username,
+                    'full_name': f"{member.user.first_name} {member.user.last_name}".strip(),
+                    'is_leader': member.is_leader,
+                    'is_founder': member.is_founder,
+                })
+            
+            teams_data.append({
+                'team_id': team.id,
+                'team_name': team.name,
+                'team_code': team.code,
+                'created_at': team.created_at.isoformat(),
+                'is_leader': membership.is_leader,
+                'is_founder': membership.is_founder,
+                'members_count': all_members.count(),
+                'members': members_info,
+            })
+        
+        # Get user's created posts/ideas
+        from posts.models import IdeaPost
+        from applications.models import IdeaApplication, TeamApplication
+        
+        user_posts = IdeaPost.objects.filter(user=user).order_by('-id')
+        posts_data = []
+        
+        for post in user_posts:
+            # Get application statistics
+            individual_apps = IdeaApplication.objects.filter(idea_post=post)
+            team_apps = TeamApplication.objects.filter(idea_post=post)
+            
+            # Count applications by status
+            individual_pending = individual_apps.filter(status='pending').count()
+            individual_accepted = individual_apps.filter(status='accepted').count()
+            individual_rejected = individual_apps.filter(status='rejected').count()
+            individual_withdrawn = individual_apps.filter(status='withdrawn').count()
+            
+            team_pending = team_apps.filter(status='pending').count()
+            team_accepted = team_apps.filter(status='accepted').count()
+            team_rejected = team_apps.filter(status='rejected').count()
+            team_withdrawn = team_apps.filter(status='withdrawn').count()
+            
+            # Determine post status
+            if post.isPending:
+                status = 'pending'
+            elif post.enable_disable:
+                status = 'accepted'
+            else:
+                status = 'rejected'
+            
+            # Get detailed application lists
+            individual_apps_list = []
+            for app in individual_apps.select_related('user'):
+                individual_apps_list.append({
+                    'application_id': app.id,
+                    'user_id': app.user.id,
+                    'username': app.user.username,
+                    'full_name': f"{app.user.first_name} {app.user.last_name}".strip(),
+                    'email': app.user.email,
+                    'status': app.status,
+                    'applied_at': app.applied_at.isoformat() if app.applied_at else None,
+                })
+            
+            team_apps_list = []
+            for app in team_apps.select_related('team', 'applied_by'):
+                # Get team members
+                team_members = TeamMember.objects.filter(team=app.team).select_related('user')
+                members_info = []
+                for member in team_members:
+                    members_info.append({
+                        'user_id': member.user.id,
+                        'username': member.user.username,
+                        'full_name': f"{member.user.first_name} {member.user.last_name}".strip(),
+                        'is_leader': member.is_leader,
+                        'is_founder': member.is_founder,
+                    })
+                
+                team_apps_list.append({
+                    'application_id': app.id,
+                    'team_id': app.team.id,
+                    'team_name': app.team.name,
+                    'team_code': app.team.code,
+                    'applied_by_id': app.applied_by.id,
+                    'applied_by_username': app.applied_by.username,
+                    'applied_by_name': f"{app.applied_by.first_name} {app.applied_by.last_name}".strip(),
+                    'status': app.status,
+                    'applied_at': app.applied_at.isoformat() if app.applied_at else None,
+                    'members': members_info,
+                    'members_count': len(members_info),
+                })
+            
+            posts_data.append({
+                'post_id': post.id,
+                'post_name': post.nume,
+                'status': status,
+                'is_pending': post.isPending,
+                'is_enabled': post.enable_disable,
+                'start_date': post.data_inceput.isoformat(),
+                'end_date': post.data_final.isoformat(),
+                'max_users': post.nr_max_de_utilizatori,
+                'current_users': post.nr_de_utilizatori,
+                'individual_applications': {
+                    'total': individual_apps.count(),
+                    'pending': individual_pending,
+                    'accepted': individual_accepted,
+                    'rejected': individual_rejected,
+                    'withdrawn': individual_withdrawn,
+                    'list': individual_apps_list,
+                },
+                'team_applications': {
+                    'total': team_apps.count(),
+                    'pending': team_pending,
+                    'accepted': team_accepted,
+                    'rejected': team_rejected,
+                    'withdrawn': team_withdrawn,
+                    'list': team_apps_list,
+                },
+            })
+        
+        return Response({
+            'user_id': user.id,
+            'username': user.username,
+            'email': user.email,
+            'full_name': f"{user.first_name} {user.last_name}".strip(),
+            'teams': teams_data,
+            'posts': posts_data,
+            'teams_count': len(teams_data),
+            'posts_count': len(posts_data),
+        })
+
+
+class ResetRoleSelectionView(APIView):
+    permission_classes = [IsAdmin]
+    
+    def post(self, request, user_id):
+        """Reset needs_role_selection flag for a user (admin function)"""
+        try:
+            user = User.objects.get(id=user_id)
+        except User.DoesNotExist:
+            return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+        
+        # Reset role_selected flag
+        profile = user.profile
+        profile.role_selected = False
+        profile.role = 'student'  # Reset to default role
+        profile.save()
+        
+        # Log activity
+        from authmain.models import ActivityLog
+        ActivityLog.objects.create(
+            user=request.user,
+            action='profile_update',
+            description=f"Admin {request.user.username} reset role selection for user {user.username}",
+            ip_address=request.META.get('REMOTE_ADDR'),
+            user_agent=request.META.get('HTTP_USER_AGENT', ''),
+            method='POST',
+            path=request.path,
+            status_code=200,
+            request_data={'reset_user_id': user_id, 'action': 'reset_role_selection'},
+        )
+        
+        return Response({
+            "detail": f"Role selection has been reset for user {user.username}. They will be prompted to select a role again."
+        })
+
 
 class ActivityLogsView(APIView):
     permission_classes = [IsAdmin]
