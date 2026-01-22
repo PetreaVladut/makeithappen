@@ -21,7 +21,7 @@ import DashboardIcon from '@mui/icons-material/Dashboard';
 import PersonIcon from '@mui/icons-material/Person';
 import { Link as RouterLink } from 'react-router-dom';
 import { motion, useAnimation } from 'framer-motion';
-import ColorModeIconDropdown from '../../../Customization/shared-theme/ColorModeIconDropdown.jsx';
+// import ColorModeIconDropdown from '../../../Customization/shared-theme/ColorModeIconDropdown.jsx';
 import Sitemark from './SitemarkIcon.jsx';
 import SwipeableDrawer from '@mui/material/SwipeableDrawer';
 import { useTheme } from '@mui/material/styles';
@@ -167,7 +167,7 @@ export default function AppAppBar() {
             setIsLoadingAuth(true);
             const accessToken = localStorage.getItem('accessToken');
             const refreshToken = localStorage.getItem('refreshToken');
-            
+
             if (!accessToken || !refreshToken) {
                 setIsAuthenticated(false);
                 setUserData(null);
@@ -451,7 +451,7 @@ export default function AppAppBar() {
                                                 Sign out
                                             </MenuItem>
                                         </Menu>
-                                        <ColorModeIconDropdown />
+                                        {/* <ColorModeIconDropdown /> */}
                                     </>
                                 ) : !isLoadingAuth ? (
                                     <>
@@ -469,14 +469,14 @@ export default function AppAppBar() {
                                         >
                                             Sign up
                                         </MotionButton>
-                                        <ColorModeIconDropdown />
+                                        {/* <ColorModeIconDropdown /> */}
                                     </>
                                 ) : null}
                             </Box>
 
                             {/* Mobile Drawer Toggle */}
                             <Box sx={{ display: { xs: 'flex', md: 'none' }, gap: 1 }}>
-                                <ColorModeIconDropdown size="medium" />
+                                {/* <ColorModeIconDropdown size="medium" /> */}
                                 <IconButton aria-label="Menu button" onClick={toggleDrawer(true)}>
                                     <MenuIcon />
                                 </IconButton>
