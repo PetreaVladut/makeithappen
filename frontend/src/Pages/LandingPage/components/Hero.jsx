@@ -4,29 +4,22 @@ import {
 } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import { motion } from 'framer-motion';
-import ci1 from '../../../Assets/LandingPage/lp_main_image_1.png';
-import ci2 from '../../../Assets/LandingPage/lp_main_image_2.png';
-import { AnimatePresence } from 'framer-motion';
+import uvtImage from '../../../Assets/uvt-sus.jpg';
 import {Typewriter} from "react-simple-typewriter";
-import Particles from '@tsparticles/react';
-import { loadFull } from 'tsparticles';
+// Particles removed for performance - was consuming too much RAM
+// import Particles from '@tsparticles/react';
+// import { loadFull } from 'tsparticles';
 const MotionBox = motion(Box);
-import { useSwipeable } from 'react-swipeable';
+// import { useSwipeable } from 'react-swipeable'; // Removed - no longer needed
 import { useNavigate } from 'react-router-dom';
 import LogoCollection from "./LogoCollection.jsx";
 import Features from "./Features.jsx";
 import Divider from "@mui/material/Divider";
 import Testimonials from "./Testimonials.jsx";
-import Highlights from "./Highlights.jsx";
-import Pricing from "./Pricing.jsx";
 import FAQ from "./FAQ.jsx";
 import Footer from "./Footer.jsx";
 import {useEffect, useState} from "react";
 
-const images = [
-    { src: ci1 },
-    { src: ci2 }
-];
 
 const StyledBoxWrapper = styled(Box)(({ theme }) => ({
     position: 'relative',
@@ -95,22 +88,23 @@ const ImageLayer = styled(MotionBox)(({ theme }) => ({
 }));
 
 export default function Hero() {
-    const handlers = useSwipeable({
-        onSwipedLeft: () => setActiveIndex((prev) => (prev + 1) % images.length),
-        onSwipedRight: () => setActiveIndex((prev) => (prev - 1 + images.length) % images.length),
-        preventDefaultTouchmoveEvent: true,
-        trackMouse: true, // optional, enables mouse swipe on desktop
-    });
     const [scrollYPercent, setScrollYPercent] = useState(50);
     useEffect(() => {
+        let ticking = false;
         const handleScroll = () => {
-            const scrollTop = window.scrollY;
-            const maxScroll = document.body.scrollHeight - window.innerHeight;
-            const percent = 50 + (scrollTop / maxScroll) * 30; // adjust 30 for intensity
-            setScrollYPercent(percent);
+            if (!ticking) {
+                window.requestAnimationFrame(() => {
+                    const scrollTop = window.scrollY;
+                    const maxScroll = document.body.scrollHeight - window.innerHeight;
+                    const percent = 50 + (scrollTop / maxScroll) * 30;
+                    setScrollYPercent(percent);
+                    ticking = false;
+                });
+                ticking = true;
+            }
         };
 
-        window.addEventListener('scroll', handleScroll);
+        window.addEventListener('scroll', handleScroll, { passive: true });
         return () => window.removeEventListener('scroll', handleScroll);
     }, []);
 
@@ -119,36 +113,10 @@ export default function Hero() {
     const navigate = useNavigate();
 
     const [email, setEmail] = React.useState('');
-    const [activeIndex, setActiveIndex] = React.useState(0);
-    const [hovering, setHovering] = React.useState(false);
-    const [gradientPos, setGradientPos] = React.useState({ x: 50, y: -20 });
-
-    const current = images[activeIndex];
-
-    const handleMouseMove = (e) => {
-        const bounds = e.currentTarget.getBoundingClientRect();
-        const x = ((e.clientX - bounds.left) / bounds.width) * 100;
-        const y = ((e.clientY - bounds.top) / bounds.height) * 100 - 30;
-        setGradientPos({ x, y });
-
-        // Apply parallax offsets
-        const offsetX = ((e.clientX - bounds.left) / bounds.width - 0.5) * 10;
-        const offsetY = ((e.clientY - bounds.top) / bounds.height - 0.5) * 10;
-        document.documentElement.style.setProperty('--hero-offset-x', `${offsetX}px`);
-        document.documentElement.style.setProperty('--hero-offset-y', `${offsetY}px`);
-    };
-
-    React.useEffect(() => {
-        const interval = setInterval(() => {
-            setActiveIndex((prev) => (prev + 1) % images.length);
-        }, 5000);
-        return () => clearInterval(interval);
-    }, []);
 
     return (
         <motion.div
             id="hero"
-            onMouseMove={handleMouseMove}
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8 }}
@@ -162,7 +130,7 @@ export default function Hero() {
                     backgroundSize: 'cover',
                     transition: 'background-position 0.4s ease, background-image 0.4s ease',
                     backgroundImage: `radial-gradient(
-  ellipse 210% 75% at ${gradientPos.x}% ${scrollYPercent}%,
+  ellipse 210% 75% at 50% ${scrollYPercent}%,
   hsla(210, 100%, 60%, 0.35),
   transparent
 )`
@@ -176,7 +144,7 @@ export default function Hero() {
                     },
                     ...theme.applyStyles('dark', {
                         backgroundImage: `radial-gradient(
-  ellipse 210% 75% at ${gradientPos.x}% ${scrollYPercent}%,
+  ellipse 210% 75% at 50% ${scrollYPercent}%,
   hsla(210, 100%, 30%, 0.45),
   transparent
 )`
@@ -273,110 +241,32 @@ export default function Hero() {
                     </Typography>
                 </Stack>
 
-                <StyledBoxWrapper
-                    {...handlers} // 👈 Enables swipe left/right
-                    onMouseEnter={() => setHovering(true)}
-                    onMouseLeave={() => setHovering(false)}
-                >
+                <StyledBoxWrapper>
 
-                    <AnimatePresence mode="sync">
-                        {images.map((img, index) =>
-                            index === activeIndex ? (
-                                <ImageLayer
-                                    key={img.src}
-                                    initial={{
-                                        opacity: 0,
-                                        scale: 1.02,
-                                        filter: 'blur(8px)',
-                                    }}
-                                    animate={{
-                                        opacity: 1,
-                                        scale: hovering ? 1.04 : 1.025,
-                                        filter: 'blur(0px) brightness(1.03)',
-                                    }}
-                                    exit={{
-                                        opacity: 0,
-                                        scale: 1.02,
-                                        filter: 'blur(8px)',
-                                    }}
-                                    transition={{
-                                        opacity: { duration: 1.2, ease: 'easeInOut' },
-                                        scale: { duration: 8, ease: 'easeOut' },
-                                        filter: { duration: 1.2 },
-                                    }}
-                                    style={{
-                                        backgroundImage: `url(${img.src})`,
-                                        transform: `translate(var(--hero-offset-x, 0), var(--hero-offset-y, 0))`,
-                                        willChange: 'opacity, transform, filter',
-                                        position: 'absolute',
-                                        top: 0,
-                                        left: 0,
-                                        width: '100%',
-                                        height: '100%',
-                                        zIndex: 0,
-                                    }}
-                                />
-                            ) : null
-                        )}
-                    </AnimatePresence>
-
-                    <Box sx={{ position: 'absolute', bottom: 12, width: '100%', display: 'flex', justifyContent: 'center', gap: 1, zIndex: 5 }}>
-                        {images.map((_, i) => (
-                            <Box
-                                key={i}
-                                onClick={() => setActiveIndex(i)}
-                                sx={{
-                                    width: 10,
-                                    height: 10,
-                                    borderRadius: '50%',
-                                    backgroundColor: i === activeIndex ? 'primary.main' : 'grey.500',
-                                    cursor: 'pointer',
-                                    transition: 'all 0.3s ease',
-                                    '&:hover': {
-                                        backgroundColor: 'primary.dark',
-                                    },
-                                }}
-                            />
-                        ))}
-                    </Box>
-
+                    {/* Background Image */}
                     <Box
                         sx={{
                             position: 'absolute',
-                            width: 150,
-                            height: 150,
-                            borderRadius: '50%',
-                            background: 'radial-gradient(circle, rgba(0,172,255,0.3) 0%, transparent 70%)',
-                            pointerEvents: 'none',
-                            mixBlendMode: 'screen',
-                            transform: `translate(${gradientPos.x}px, ${gradientPos.y}px)`,
-                            transition: 'transform 0.05s ease',
-                            zIndex: 1,
-                        }}
-                    />
-
-                    <Particles
-                        id="tsparticles"
-                        init={loadFull}
-                        options={{
-                            fullScreen: false,
-                            fpsLimit: 60,
-                            particles: {
-                                number: { value: 30 },
-                                color: { value: "#00aaff" },
-                                shape: { type: "circle" },
-                                opacity: { value: 0.3 },
-                                size: { value: { min: 1, max: 4 } },
-                                move: { enable: true, speed: 1 },
-                            },
-                        }}
-                        style={{
-                            position: 'absolute',
-                            zIndex: 0,
                             top: 0,
                             left: 0,
                             width: '100%',
                             height: '100%',
+                            backgroundImage: `url(${uvtImage})`,
+                            backgroundSize: 'cover',
+                            backgroundPosition: 'center',
+                            zIndex: 0,
+                        }}
+                    />
+                    {/* Dark Blue Gradient Overlay */}
+                    <Box
+                        sx={{
+                            position: 'absolute',
+                            top: 0,
+                            left: 0,
+                            width: '100%',
+                            height: '100%',
+                            background: 'linear-gradient(135deg, rgba(2, 20, 40, 0.65) 0%, rgba(6, 45, 80, 0.55) 50%, rgba(10, 60, 100, 0.5) 100%)',
+                            zIndex: 1,
                         }}
                     />
 
@@ -411,10 +301,6 @@ export default function Hero() {
             <Features />
             <Divider />
             <Testimonials />
-            <Divider />
-            <Highlights />
-            <Divider />
-            <Pricing />
             <Divider />
             <FAQ />
             <Divider />

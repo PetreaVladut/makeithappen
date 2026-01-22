@@ -15,16 +15,20 @@ import SitemarkIcon from './SitemarkIcon.jsx';
 import axios from 'axios';
 import InstagramIcon from '@mui/icons-material/Instagram';
 import Sitemark from "./SitemarkIcon.jsx";
+import logoImg from '../../../Assets/logo.png';
 // import {FacebookIcon} from "lucide-react";
 
 function Copyright() {
+    const currentYear = new Date().getFullYear();
     return (
-        <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>
-            {'Copyright © '}
-            Community Ideas Platform 2025
-            <br />
-            Powered by students & local changemakers from Timișoara
-        </Typography>
+        <Box sx={{ mt: 1 }}>
+            <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 500 }}>
+                © {currentYear} <Box component="span" sx={{ fontWeight: 700, color: 'primary.main' }}>MakeItHappen</Box> — Universitatea de Vest din Timișoara
+            </Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary', mt: 0.5, display: 'block', opacity: 0.8 }}>
+                Powered by students & local changemakers
+            </Typography>
+        </Box>
     );
 }
 
@@ -96,58 +100,36 @@ export default function Footer() {
                         flexDirection: 'column',
                         gap: 4,
                         minWidth: { xs: '100%', sm: '60%' },
+                        justifyContent: 'center',
+                        alignItems: 'center',
                     }}
                 >
-                    <Box sx={{ width: { xs: '100%', sm: '60%' } }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                    <Box sx={{ width: { xs: '100%', sm: '60%' }, display: 'flex', alignItems: 'center', justifyContent: 'center', py: 4 }}>
+                        <Box
+                            onClick={handleLogoClick}
+                            sx={{
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                            }}
+                        >
                             <Box
-                                onClick={handleLogoClick}
+                                component="img"
+                                src={logoImg}
+                                alt="Make it happen logo"
                                 sx={{
-                                    cursor: 'pointer',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'flex-start',
+                                    height: { xs: 80, sm: 120 },
+                                    width: 'auto',
+                                    objectFit: 'contain',
+                                    filter: 'brightness(0) invert(1)',
+                                    transition: 'transform 0.3s ease, filter 0.3s ease',
+                                    '&:hover': {
+                                        transform: 'scale(1.05)',
+                                    },
                                 }}
-                            >
-                                <Sitemark />
-                            </Box>
-                        </Box>
-                        <Typography variant="body2" gutterBottom sx={{ fontWeight: 600, mt: 2 }}>
-                            Stay connected
-                        </Typography>
-                        <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
-                            Get the latest updates on student projects and local challenges - straight to your inbox.
-                        </Typography>
-                        <InputLabel htmlFor="email-newsletter">Email</InputLabel>
-                        <Stack direction="row" spacing={1} useFlexGap>
-                            <TextField
-                                id="email-newsletter"
-                                hiddenLabel
-                                size="small"
-                                variant="outlined"
-                                fullWidth
-                                placeholder="Your email address"
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                error={!!error}
-                                helperText={error}
-                                sx={{ width: '250px' }}
                             />
-                            <Button
-                                variant="contained"
-                                color="primary"
-                                size="small"
-                                sx={{ flexShrink: 0 }}
-                                onClick={handleSubscribe}
-                            >
-                                Subscribe
-                            </Button>
-                        </Stack>
-                        {message && (
-                            <Typography variant="caption" sx={{ mt: 1, display: 'block', color: 'success.main' }}>
-                                {message}
-                            </Typography>
-                        )}
+                        </Box>
                     </Box>
                 </Box>
 
@@ -161,14 +143,8 @@ export default function Footer() {
                     <Link color="text.secondary" variant="body2" href="#features">
                         How the Platform Works
                     </Link>
-                    <Link color="text.secondary" variant="body2" href="#highlights">
-                        Highlights
-                    </Link>
                     <Link color="text.secondary" variant="body2" href="#testimonials">
                         Innovation in Action
-                    </Link>
-                    <Link color="text.secondary" variant="body2" href="#pricing">
-                        Get involved
                     </Link>
                     <Link color="text.secondary" variant="body2" href="#faq">
                         FAQs
