@@ -271,7 +271,8 @@ const StepTwo = ({ data, setData, errors }) => {
                         // Animație gradient: Albastru (#064b76) -> Verde (#3daa4a) -> Albastru (#064b76)
                         backgroundImage: "linear-gradient(90deg, #064b76 0%, #3daa4a 50%, #064b76 100%) !important",
                         backgroundSize: "200% auto !important",
-                        color: "#fff",
+                        color: "#fff !important",
+                        "& .MuiSvgIcon-root": { color: "#fff !important" },
                         fontWeight: 600,
                         borderRadius: "20px",
                         px: 4,

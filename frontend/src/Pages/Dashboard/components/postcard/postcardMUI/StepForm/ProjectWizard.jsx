@@ -237,7 +237,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
 // Back button: albastru → verde
 const getBackButtonStyle = () => ({
     background: "linear-gradient(90deg, #064b76 0%, #3daa4a 100%)",
-    color: "#fff",
+    color: "rgba(255, 255, 255, 0.7)",
     fontWeight: 600,
     borderRadius: "20px",
     px: 4,
@@ -247,10 +247,13 @@ const getBackButtonStyle = () => ({
     outline: "none !important",
     borderColor: "transparent !important",
     transition: "all 0.3s ease",
+    "& .MuiSvgIcon-root": { color: "rgba(255, 255, 255, 0.7)", transition: "color 0.3s ease" },
     "&:hover": {
         background: "linear-gradient(90deg, #0a5a8a 0%, #4bc05a 100%)",
         boxShadow: "0 6px 16px rgba(6, 75, 118, 0.4)",
         border: "none !important",
+        color: "#fff",
+        "& .MuiSvgIcon-root": { color: "#fff" },
     },
     "&:focus": {
         outline: "none !important",
@@ -271,7 +274,7 @@ const getBackButtonStyle = () => ({
 // Next button: verde → albastru
 const getNextButtonStyle = () => ({
     background: "linear-gradient(90deg, #3daa4a 0%, #064b76 100%)",
-    color: "#fff",
+    color: "rgba(255, 255, 255, 0.7)",
     fontWeight: 600,
     borderRadius: "20px",
     px: 4,
@@ -281,10 +284,13 @@ const getNextButtonStyle = () => ({
     outline: "none !important",
     borderColor: "transparent !important",
     transition: "all 0.3s ease",
+    "& .MuiSvgIcon-root": { color: "rgba(255, 255, 255, 0.7)", transition: "color 0.3s ease" },
     "&:hover": {
         background: "linear-gradient(90deg, #4bc05a 0%, #0a5a8a 100%)",
         boxShadow: "0 6px 16px rgba(61, 170, 74, 0.4)",
         border: "none !important",
+        color: "#fff",
+        "& .MuiSvgIcon-root": { color: "#fff" },
     },
     "&:focus": {
         outline: "none !important",
