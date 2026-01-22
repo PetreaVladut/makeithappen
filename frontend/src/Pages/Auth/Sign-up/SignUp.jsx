@@ -6,7 +6,7 @@ import {
 import { styled } from '@mui/material/styles';
 import ReCAPTCHA from 'react-google-recaptcha';
 import AppTheme from '../../../Customization/shared-theme/AppTheme';
-import ColorModeSelect from '../../../Customization/shared-theme/ColorModeSelect';
+
 import { useMsal } from '@azure/msal-react';
 import { loginRequest } from '../authConfig';
 import logo from '../../../Assets/logo.png';
@@ -131,12 +131,12 @@ export default function SignUp() {
     }
 
     if (!form.role) newErrors.role = 'Select a role.';
-    
+
     // New required fields
     if (!form.university?.trim()) newErrors.university = 'Required';
     if (!form.phone?.trim()) newErrors.phone = 'Required';
     if (!form.position?.trim()) newErrors.position = 'Required';
-    
+
     setErrors(newErrors);
 
     const allFilled = ['first_name', 'last_name', 'email', 'username', 'password', 'role', 'university', 'phone', 'position']
@@ -152,7 +152,7 @@ export default function SignUp() {
     >
       <AppTheme>
         <CssBaseline enableColorScheme />
-        <ColorModeSelect sx={{ position: 'fixed', top: 16, right: 16, zIndex: 9999 }} />
+
         <AnimatedBackground direction="column" alignItems="center">
           <Card
             variant="outlined"

@@ -477,14 +477,14 @@ function DashboardContent(props) {
                             px: 3,
                             py: 1.5,
                             borderRadius: 999,
-                            background: 'linear-gradient(135deg, #C7DA2C 0%, #33A749 50%, #1e4e27 100%)',
-                            boxShadow: '0 8px 32px rgba(51, 167, 73, 0.4)',
+                            background: 'linear-gradient(135deg, #2196f3 0%, #1976d2 50%, #0d47a1 100%)',
+                            boxShadow: '0 4px 16px rgba(0, 172, 255, 0.2)',
                             fontWeight: 700,
                             textTransform: "none",
                             color: 'white',
                             '&:hover': {
-                                background: 'linear-gradient(135deg, #d4e534 0%, #3cb854 50%, #256331 100%)',
-                                boxShadow: '0 12px 40px rgba(51, 167, 73, 0.5)',
+                                background: 'linear-gradient(135deg, #42a5f5 0%, #1e88e5 50%, #1565c0 100%)',
+                                boxShadow: '0 6px 20px rgba(0, 172, 255, 0.3)',
                             },
                         }}
                     >
@@ -569,7 +569,7 @@ function DashboardContent(props) {
                 open={showRoleSelection}
                 userData={userData}
                 onRoleSelected={handleRoleSelected}
-                onClose={() => {}} // Prevent closing
+                onClose={() => { }} // Prevent closing
             />
         </AppTheme>
     );

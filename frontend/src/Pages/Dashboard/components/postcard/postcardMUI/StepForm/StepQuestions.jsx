@@ -60,24 +60,23 @@ const StepQuestions = ({ data, setData }) => {
         setData({ ...data, team_application_questions: newQuestions });
     };
 
-    const textFieldStyle = {
-        bgcolor: "rgba(255, 255, 255, 0.1)",
-        borderRadius: 1,
+    const inputStyles = {
         "& .MuiOutlinedInput-root": {
-            color: "#fff",
+            backgroundColor: "#1e2a3a",
+            borderRadius: 2,
+            "& fieldset": {
+                borderColor: "rgba(255,255,255,0.2)",
+            },
+            "&:hover fieldset": {
+                borderColor: "rgba(255,255,255,0.4)",
+            },
+            "&.Mui-focused fieldset": {
+                borderColor: "#3daa4a",
+            },
         },
-        "& .MuiOutlinedInput-input": {
-            color: "#fff",
+        "& .MuiInputBase-input": {
+            color: "white",
         },
-        "& .MuiOutlinedInput-notchedOutline": {
-            borderColor: "rgba(255, 255, 255, 0.3)",
-        },
-        "&:hover .MuiOutlinedInput-notchedOutline": {
-            borderColor: "rgba(255, 255, 255, 0.5)",
-        },
-        "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
-            borderColor: "#fff",
-        }
     };
 
     const buttonStyle = {
@@ -131,7 +130,7 @@ const StepQuestions = ({ data, setData }) => {
                                 onChange={(e) => handleIndividualQuestionChange(index, e.target.value)}
                                 variant="outlined"
                                 size="small"
-                                sx={textFieldStyle}
+                                sx={inputStyles}
                             />
                             <IconButton
                                 color="error"
@@ -177,7 +176,7 @@ const StepQuestions = ({ data, setData }) => {
                                 onChange={(e) => handleTeamQuestionChange(index, e.target.value)}
                                 variant="outlined"
                                 size="small"
-                                sx={textFieldStyle}
+                                sx={inputStyles}
                             />
                             <IconButton
                                 color="error"

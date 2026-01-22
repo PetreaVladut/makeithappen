@@ -13,6 +13,7 @@ import {
     Paper,
     Checkbox,
     FormControlLabel,
+    OutlinedInput,
 } from "@mui/material";
 import { Add, Delete, RocketLaunch as RocketLaunchIcon, Place } from "@mui/icons-material";
 import { getCategoryIcon } from "../utils/categoryIcons.jsx";
@@ -23,6 +24,68 @@ import dayjs from "dayjs";
 const StepOne = ({ data, setData, errors }) => {
     const theme = useTheme();
     const isDark = theme.palette.mode === "dark";
+
+    // Stiluri comune pentru input-uri
+    const inputStyles = {
+        "& .MuiOutlinedInput-root": {
+            backgroundColor: "#1e2a3a",
+            borderRadius: 2,
+            "& .MuiOutlinedInput-notchedOutline": {
+                borderColor: "rgba(255,255,255,0.2) !important",
+                borderWidth: "1px !important",
+            },
+            "&:hover .MuiOutlinedInput-notchedOutline": {
+                borderColor: "rgba(255,255,255,0.4) !important",
+            },
+            "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
+                borderColor: "#3daa4a !important",
+            },
+        },
+        "& .MuiInput-underline:before": {
+            borderBottom: "none !important",
+        },
+        "& .MuiInput-underline:after": {
+            borderBottom: "none !important",
+        },
+        "& .MuiInputLabel-root": {
+            color: "rgba(255,255,255,0.7)",
+        },
+        "& .MuiInputLabel-root.Mui-focused": {
+            color: "#3daa4a",
+        },
+        "& .MuiFormHelperText-root": {
+            color: "rgba(255,255,255,0.6)",
+        },
+        "& .MuiSvgIcon-root": {
+            color: "rgba(255,255,255,0.7)",
+        },
+    };
+
+    const menuProps = {
+        PaperProps: {
+            sx: {
+                bgcolor: "#1e2a3a !important",
+                color: "white",
+                border: "1px solid rgba(255,255,255,0.2)",
+                borderRadius: 2,
+                marginTop: 1,
+                "& .MuiMenuItem-root": {
+                    "&:hover": {
+                        bgcolor: "rgba(255,255,255,0.1)",
+                    },
+                    "&.Mui-selected": {
+                        bgcolor: "rgba(61, 170, 74, 0.3)",
+                        "&:hover": {
+                            bgcolor: "rgba(61, 170, 74, 0.4)",
+                        }
+                    }
+                },
+                "& .MuiList-root": {
+                    padding: 0
+                }
+            }
+        }
+    };
 
     const milestones = data.milestones || [];
 
@@ -80,11 +143,11 @@ const StepOne = ({ data, setData, errors }) => {
                     }
                     error={!!errors.projectName}
                     helperText={errors.projectName || "Max 45 characters"}
+                    sx={inputStyles}
                     inputProps={{
                         maxLength: 45,
                         style: {
                             textAlign: "center",
-                            color: isDark ? "white" : undefined,
                         },
                     }}
                 />
@@ -93,8 +156,12 @@ const StepOne = ({ data, setData, errors }) => {
                 <FormControl
                     fullWidth
                     margin="normal"
+                    variant="outlined"
                     error={!!errors.domain}
-                    sx={{ borderRadius: 1 }}
+                    sx={{
+                        ...inputStyles,
+                        borderRadius: 1,
+                    }}
                 >
                     <InputLabel
                         id="domain-label"
@@ -136,6 +203,8 @@ const StepOne = ({ data, setData, errors }) => {
                                 </span>
                             );
                         }}
+                        MenuProps={menuProps}
+                        input={<OutlinedInput label="Select a domain" />}
                     >
                         <MenuItem disabled value="">
                             <em>Select a domain</em>
@@ -185,10 +254,10 @@ const StepOne = ({ data, setData, errors }) => {
                                 fullWidth: true,
                                 error: !!errors.startDate,
                                 helperText: errors.startDate || "",
+                                sx: inputStyles,
                                 inputProps: {
                                     style: {
                                         textAlign: "center",
-                                        color: isDark ? "white" : undefined,
                                     },
                                 },
                             },
@@ -212,10 +281,10 @@ const StepOne = ({ data, setData, errors }) => {
                                 fullWidth: true,
                                 error: !!errors.endDate,
                                 helperText: errors.endDate || "",
+                                sx: inputStyles,
                                 inputProps: {
                                     style: {
                                         textAlign: "center",
-                                        color: isDark ? "white" : undefined,
                                     },
                                 },
                             },
@@ -248,9 +317,13 @@ const StepOne = ({ data, setData, errors }) => {
                                     placeholder="Milestone title"
                                     value={milestone.title}
                                     onChange={(e) => updateMilestone(index, 'title', e.target.value)}
-                                    sx={{ flex: 1, minWidth: 150 }}
+                                    sx={{
+                                        flex: 1,
+                                        minWidth: 150,
+                                        ...inputStyles
+                                    }}
                                     inputProps={{
-                                        style: { color: isDark ? "white" : undefined }
+                                        style: { color: "white" }
                                     }}
                                 />
                                 <DatePicker
@@ -264,7 +337,10 @@ const StepOne = ({ data, setData, errors }) => {
                                     maxDate={data.endDate ? dayjs(data.endDate) : undefined}
                                     slotProps={{
                                         textField: {
-                                            sx: { minWidth: 150 },
+                                            sx: {
+                                                minWidth: 150,
+                                                ...inputStyles
+                                            },
                                             error: milestone.date && !isMilestoneValid(milestone.date),
                                             helperText: milestone.date && !isMilestoneValid(milestone.date)
                                                 ? "Must be between start and end date"

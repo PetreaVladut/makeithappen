@@ -14,25 +14,25 @@ import {
   useMediaQuery,
   useTheme,
 } from "@mui/material";
-import { 
-    ThumbUpAlt, 
-    Favorite,
-    Laptop,
-    BusinessCenter,
-    Settings,
-    Palette as PaletteIcon,
-    Biotech,
-    LocalHospital,
-    School as SchoolIcon,
-    Gavel,
-    Folder,
-    Celebration,
-    RocketLaunch,
-    Description,
-    Chat,
-    Edit,
-    Cancel,
-    CalendarToday
+import {
+  ThumbUpAlt,
+  Favorite,
+  Laptop,
+  BusinessCenter,
+  Settings,
+  Palette as PaletteIcon,
+  Biotech,
+  LocalHospital,
+  School as SchoolIcon,
+  Gavel,
+  Folder,
+  Celebration,
+  RocketLaunch,
+  Description,
+  Chat,
+  Edit,
+  Cancel,
+  CalendarToday
 } from "@mui/icons-material";
 import CloseIcon from "@mui/icons-material/Close";
 import { motion, AnimatePresence } from "framer-motion";

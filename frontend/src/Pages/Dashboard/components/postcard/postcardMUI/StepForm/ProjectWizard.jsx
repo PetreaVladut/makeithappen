@@ -193,7 +193,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         <Typography color="#fff" mb={3}>
                             Our team will verify your submission and approve it shortly.
                         </Typography>
-                        <Button variant="contained" sx={getButtonStyle} onClick={handleCloseWizard}>
+                        <Button variant="contained" sx={getNextButtonStyle()} onClick={handleCloseWizard}>
                             Close
                         </Button>
                     </Box>
@@ -205,7 +205,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                             <Button
                                 variant="contained"
                                 onClick={handleBack}
-                                sx={getButtonStyle(theme)}
+                                sx={getBackButtonStyle()}
                             >
                                 Back
                             </Button>
@@ -213,7 +213,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         <Button
                             variant="contained"
                             onClick={handleNext}
-                            sx={getButtonStyle(theme)}
+                            sx={getNextButtonStyle()}
                         >
                             {currentStep === steps.length - 2 ? "Finish" : "Next"}
                         </Button>
@@ -234,25 +234,71 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
     );
 };
 
-const getButtonStyle = (theme) => ({
-    backgroundColor: theme.palette.mode === 'dark' ? '#f5f5f5' : '#000',  // fundal negru pe light mode
-    color: theme.palette.mode === 'dark' ? '#000' : '#fff',               // text alb pe light mode
+// Back button: albastru → verde
+const getBackButtonStyle = () => ({
+    background: "linear-gradient(90deg, #064b76 0%, #3daa4a 100%)",
+    color: "#fff",
     fontWeight: 600,
-    borderRadius: 4,
+    borderRadius: "20px",
     px: 4,
     py: 1.5,
-    boxShadow: theme.palette.mode === 'dark'
-        ? "0 4px 10px rgba(0,0,0,0.15)"
-        : "0 4px 6px rgba(0,0,0,0.1)",
-    border: theme.palette.mode === 'light' ? "1px solid #ccc" : "none",
+    boxShadow: "0 4px 12px rgba(6, 75, 118, 0.3)",
+    border: "none !important",
+    outline: "none !important",
+    borderColor: "transparent !important",
     transition: "all 0.3s ease",
     "&:hover": {
-        background: "linear-gradient(to right, #C7DA2C, #33A749)",
-        color: "#fff",
-        boxShadow: "0 6px 12px rgba(0,0,0,0.2)",
+        background: "linear-gradient(90deg, #0a5a8a 0%, #4bc05a 100%)",
+        boxShadow: "0 6px 16px rgba(6, 75, 118, 0.4)",
+        border: "none !important",
+    },
+    "&:focus": {
+        outline: "none !important",
+        border: "none !important",
+    },
+    "&:focus-visible": {
+        outline: "none !important",
+        border: "none !important",
     },
     "&:active": {
         transform: "scale(0.98)",
+    },
+    "&.MuiButton-contained": {
+        border: "none !important",
+    }
+});
+
+// Next button: verde → albastru
+const getNextButtonStyle = () => ({
+    background: "linear-gradient(90deg, #3daa4a 0%, #064b76 100%)",
+    color: "#fff",
+    fontWeight: 600,
+    borderRadius: "20px",
+    px: 4,
+    py: 1.5,
+    boxShadow: "0 4px 12px rgba(61, 170, 74, 0.3)",
+    border: "none !important",
+    outline: "none !important",
+    borderColor: "transparent !important",
+    transition: "all 0.3s ease",
+    "&:hover": {
+        background: "linear-gradient(90deg, #4bc05a 0%, #0a5a8a 100%)",
+        boxShadow: "0 6px 16px rgba(61, 170, 74, 0.4)",
+        border: "none !important",
+    },
+    "&:focus": {
+        outline: "none !important",
+        border: "none !important",
+    },
+    "&:focus-visible": {
+        outline: "none !important",
+        border: "none !important",
+    },
+    "&:active": {
+        transform: "scale(0.98)",
+    },
+    "&.MuiButton-contained": {
+        border: "none !important",
     }
 });
 

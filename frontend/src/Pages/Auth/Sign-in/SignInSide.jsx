@@ -1,6 +1,6 @@
 import * as React from "react";
 import CssBaseline from "@mui/material/CssBaseline";
-import ColorModeSelect from "../../../Customization/shared-theme/ColorModeSelect.jsx";
+
 import AppTheme from "../../../Customization/shared-theme/AppTheme.jsx";
 import SignInCard from "./components/SignInCard.jsx";
 import Content from "./components/Content.jsx";
@@ -17,9 +17,7 @@ export default function SignInSide(props) {
         >
             <AppTheme {...props}>
                 <CssBaseline enableColorScheme />
-                <ColorModeSelect
-                    sx={{ position: "fixed", top: "1rem", right: "1rem", zIndex: 9999 }}
-                />
+
                 <AnimatedBackground>
                     <Stack
                         direction={{ xs: "column-reverse", md: "row" }}

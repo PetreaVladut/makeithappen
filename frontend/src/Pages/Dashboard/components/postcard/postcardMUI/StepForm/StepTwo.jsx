@@ -1,4 +1,4 @@
-import React, {useRef, useState} from "react";
+import React, { useRef, useState } from "react";
 import {
     Box,
     Typography,
@@ -154,18 +154,38 @@ const StepTwo = ({ data, setData, errors }) => {
                         borderBottom: "none",
                         px: 2,
                         py: 1,
-                        borderTopLeftRadius: 12,
-                        borderTopRightRadius: 12,
+                    },
+                    ".ql-toolbar .ql-stroke": {
+                        stroke: isDark ? "#fff" : "#444",
+                    },
+                    ".ql-toolbar .ql-fill": {
+                        fill: isDark ? "#fff" : "#444",
+                    },
+                    ".ql-toolbar .ql-picker": {
+                        color: isDark ? "#fff" : "#444",
+                    },
+                    ".ql-toolbar .ql-picker-label": {
+                        color: isDark ? "#fff" : "#444",
+                    },
+                    ".ql-toolbar .ql-picker-label::before": {
+                        color: isDark ? "#fff" : "#444",
+                    },
+                    ".ql-toolbar .ql-picker-options": {
+                        background: isDark ? "#1e2a3a" : "#fff",
+                    },
+                    ".ql-toolbar button:hover .ql-stroke, .ql-toolbar button:focus .ql-stroke": {
+                        stroke: isDark ? "#3daa4a" : "#1976d2",
+                    },
+                    ".ql-toolbar button:hover .ql-fill, .ql-toolbar button:focus .ql-fill": {
+                        fill: isDark ? "#3daa4a" : "#1976d2",
                     },
                     ".ql-container": {
-                        background: isDark ? "#111" : "#fff",
+                        background: isDark ? "#1e2a3a" : "#fff",
                         border: `1px solid ${isDark ? "#2e3a4c" : "#ccd6dd"}`,
                         borderTop: "none",
-                        borderBottomLeftRadius: 12,
-                        borderBottomRightRadius: 12,
                     },
                     ".ql-editor": {
-                        background: isDark ? "#111" : "#fff",
+                        background: isDark ? "#1e2a3a" : "#fff",
                         color: isDark ? "#fff" : "#000",
                         fontSize: "1rem",
                         lineHeight: 1.7,
@@ -176,6 +196,10 @@ const StepTwo = ({ data, setData, errors }) => {
                         minHeight: 200,
                         maxHeight: 220,
                         overflowY: "auto",
+                    },
+                    ".ql-editor.ql-blank::before": {
+                        color: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.4)",
+                        fontStyle: "italic",
                     }
                 }}
             >
@@ -204,17 +228,24 @@ const StepTwo = ({ data, setData, errors }) => {
                 >
                     {wordCount} / {MAX_WORDS} words | {charCount} / {MAX_CHARACTERS} characters
                 </Typography>
-                <Button variant="outlined" color="primary" onClick={handleClear} sx={
-                    {
-                        backgroundColor: theme.palette.mode === 'dark' ? '#f5f5f5' : '#000',  // fundal negru pe light mode
-                        color: theme.palette.mode === 'dark' ? '#000' : '#fff',               // text alb pe light mode
+                <Button
+                    variant="outlined"
+                    onClick={handleClear}
+                    sx={{
+                        borderColor: 'rgba(255,255,255,0.3)',
+                        color: 'white',
+                        backgroundColor: 'transparent',
+                        fontWeight: 500,
+                        px: 2,
+                        py: 0.75,
+                        borderRadius: 2,
+                        textTransform: 'none',
                         '&:hover': {
-                            backgroundColor: theme.palette.mode === 'dark' ? '#e0e0e0' : '#111',  // mai închis pe hover în light
-                            color: '#fff',
-                            borderColor: theme.palette.mode === 'dark' ? '#999' : '#fff',
+                            borderColor: 'rgba(255,255,255,0.6)',
+                            backgroundColor: 'rgba(255,255,255,0.08)',
                         },
-                    }
-                }>
+                    }}
+                >
                     Clear Description
                 </Button>
             </Stack>
@@ -237,24 +268,37 @@ const StepTwo = ({ data, setData, errors }) => {
                     variant="contained"
                     startIcon={<AttachFileIcon />}
                     sx={{
-                        backgroundColor: theme.palette.mode === 'dark' ? '#f5f5f5' : '#000',  // fundal negru pe light mode
-                        color: theme.palette.mode === 'dark' ? '#000' : '#fff',               // text alb pe light mode
+                        // Animație gradient: Albastru (#064b76) -> Verde (#3daa4a) -> Albastru (#064b76)
+                        backgroundImage: "linear-gradient(90deg, #064b76 0%, #3daa4a 50%, #064b76 100%) !important",
+                        backgroundSize: "200% auto !important",
+                        color: "#fff",
                         fontWeight: 600,
-                        borderRadius: 4,
+                        borderRadius: "20px",
                         px: 4,
                         py: 1.5,
-                        boxShadow: theme.palette.mode === 'dark'
-                            ? "0 4px 10px rgba(0,0,0,0.15)"
-                            : "0 4px 6px rgba(0,0,0,0.1)",
-                        border: theme.palette.mode === 'light' ? "1px solid #ccc" : "none",
-                        transition: "all 0.3s ease",
+                        boxShadow: "0 4px 12px rgba(6, 75, 118, 0.3) !important",
+                        border: "none !important",
+                        outline: "none !important",
+                        borderColor: "transparent !important",
+                        transition: "background-position 0.5s ease, box-shadow 0.3s ease, transform 0.1s ease",
                         "&:hover": {
-                            background: "linear-gradient(to right, #C7DA2C, #33A749)",
-                            color: "#fff",
-                            boxShadow: "0 6px 12px rgba(0,0,0,0.2)",
+                            backgroundPosition: "right center !important", // Inversează gradientul (Verde -> Albastru)
+                            boxShadow: "0 6px 16px rgba(61, 170, 74, 0.4) !important",
+                            border: "none !important",
+                        },
+                        "&:focus": {
+                            outline: "none !important",
+                            border: "none !important",
+                        },
+                        "&:focus-visible": {
+                            outline: "none !important",
+                            border: "none !important",
                         },
                         "&:active": {
                             transform: "scale(0.98)",
+                        },
+                        "&.MuiButton-contained": {
+                            border: "none !important",
                         }
                     }}
                 >

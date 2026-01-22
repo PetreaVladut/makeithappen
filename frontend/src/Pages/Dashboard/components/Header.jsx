@@ -15,7 +15,7 @@ import { alpha } from "@mui/material/styles";
 import NotificationsRoundedIcon from "@mui/icons-material/NotificationsRounded";
 import NavbarBreadcrumbs from "./NavbarBreadcrumbs.jsx";
 import CustomDatePicker from "./CustomDatePicker.jsx";
-import ColorModeIconDropdown from "../../../Customization/shared-theme/ColorModeIconDropdown.jsx";
+
 import Search from "./Search.jsx";
 import { useNotifications } from "./NotificationContext.jsx";
 
@@ -172,7 +172,7 @@ export default function Header({ title }) {
           )}
         </Menu>
 
-        <ColorModeIconDropdown />
+
       </Stack>
     </Stack>
   );

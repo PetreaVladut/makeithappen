@@ -18,7 +18,7 @@ import DashboardRoundedIcon from '@mui/icons-material/DashboardRounded';
 import NotificationsRoundedIcon from '@mui/icons-material/NotificationsRounded';
 import SideMenuMobile from './SideMenuMobile.jsx';
 import MenuButton from './MenuButton.jsx';
-import ColorModeIconDropdown from '../../../Customization/shared-theme/ColorModeIconDropdown.jsx';
+
 import { useNotifications } from './NotificationContext.jsx';
 
 const Toolbar = styled(MuiToolbar)({
@@ -212,7 +212,7 @@ export default function AppNavbar() {
             )}
           </Menu>
 
-          <ColorModeIconDropdown />
+
           <MenuButton aria-label="menu" onClick={toggleDrawer(true)}>
             <MenuRoundedIcon />
           </MenuButton>

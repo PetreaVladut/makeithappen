@@ -59,10 +59,25 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview }) => {
             <Stack direction="row" justifyContent="center" mt={4}>
                 <Button
                     variant="contained"
-                    color="success"
                     size="large"
                     onClick={onPreview}
-                    sx={{ px: 4, py: 1.5, fontWeight: 600 }}
+                    sx={{
+                        px: 4,
+                        py: 1.5,
+                        fontWeight: 600,
+                        color: "white !important",
+                        border: "none !important",
+                        borderBottom: "none !important", // Specificație extra
+                        outline: "none !important",
+                        backgroundImage: "linear-gradient(90deg, #064b76 0%, #3daa4a 50%, #064b76 100%) !important",
+                        backgroundSize: "200% auto !important",
+                        boxShadow: "0 4px 12px rgba(6, 75, 118, 0.4) !important", // Forțare shadow
+                        transition: "background-position 0.5s ease, box-shadow 0.3s ease",
+                        "&:hover": {
+                            backgroundPosition: "right center !important",
+                            boxShadow: "0 6px 16px rgba(61, 170, 74, 0.4) !important", // Forțare shadow la hover
+                        }
+                    }}
                 >
                     Preview Project
                 </Button>
@@ -137,10 +152,10 @@ const StyledInput = styled('input')(
   font-family: inherit;
   font-weight: 400;
   line-height: 1.375;
-  color: ${theme.palette.mode === 'dark' ? grey[300] : grey[900]};
-  background: ${theme.palette.mode === 'dark' ? grey[900] : '#fff'};
-  border: 1px solid ${theme.palette.mode === 'dark' ? grey[700] : grey[200]};
-  box-shadow: 0 2px 4px ${theme.palette.mode === 'dark' ? 'rgba(0,0,0, 0.5)' : 'rgba(0,0,0, 0.05)'};
+  color: white;
+  background: #1e2a3a;
+  border: 1px solid rgba(255,255,255,0.2);
+  box-shadow: 0 2px 4px rgba(0,0,0, 0.5);
   border-radius: 8px;
   margin: 0 8px;
   padding: 10px 12px;
@@ -150,12 +165,11 @@ const StyledInput = styled('input')(
   text-align: center;
 
   &:hover {
-    border-color: ${blue[400]};
+    border-color: rgba(255,255,255,0.4);
   }
 
   &:focus {
-    border-color: ${blue[400]};
-    box-shadow: 0 0 0 3px ${theme.palette.mode === 'dark' ? blue[700] : blue[200]};
+    border-color: #3daa4a;
   }
 
   &:focus-visible {
@@ -172,9 +186,9 @@ const StyledButton = styled('button')(
   line-height: 1.5;
   border: 1px solid;
   border-radius: 999px;
-  border-color: ${theme.palette.mode === 'dark' ? grey[800] : grey[200]};
-  background: ${theme.palette.mode === 'dark' ? grey[900] : grey[50]};
-  color: ${theme.palette.mode === 'dark' ? grey[200] : grey[900]};
+  border-color: rgba(255,255,255,0.2);
+  background: #1e2a3a;
+  color: white;
   width: 32px;
   height: 32px;
   display: flex;
@@ -187,9 +201,9 @@ const StyledButton = styled('button')(
 
   &:hover {
     cursor: pointer;
-    background: ${theme.palette.mode === 'dark' ? blue[700] : blue[500]};
-    border-color: ${theme.palette.mode === 'dark' ? blue[500] : blue[400]};
-    color: ${grey[50]};
+    background: #064b76;
+    border-color: #3daa4a;
+    color: #fff;
   }
 
   &:focus-visible {

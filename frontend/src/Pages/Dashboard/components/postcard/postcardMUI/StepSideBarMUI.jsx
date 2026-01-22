@@ -35,10 +35,11 @@ const CustomStepIconRoot = styled(motion.div)(({ theme, ownerState }) => ({
         width: 18,
         height: 18,
         borderRadius: "50%",
-        backgroundColor: "#024A76",
+        backgroundColor: "#064b76",
         boxShadow: ownerState.active
-            ? `0 0 8px 2px #33A74966`
+            ? `0 0 8px 2px rgba(61, 170, 74, 0.6)`
             : "none",
+        border: "2px solid rgba(255,255,255,0.3)",
     },
     "&::after": {
         content: '""',
@@ -73,8 +74,8 @@ function CustomStepIcon(props) {
                         width: 20,
                         height: 20,
                         borderRadius: "50%",
-                        border: "1px solid black",
-                        backgroundColor: "#1e4e27",
+                        border: "2px solid rgba(255,255,255,0.5)",
+                        backgroundColor: "#064b76",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
@@ -106,7 +107,7 @@ const StepSidebarMUI = ({ currentStep, onStepChange, onNext, onBack }) => {
             <Box
                 sx={{
                     width: isSmall ? 90 : 270,
-                    background: "linear-gradient(to bottom,#C7DA2C,#33A749)",
+                    background: "linear-gradient(180deg, #064b76 0%, #3daa4a 100%)",
                     borderRight: `1px solid ${theme.palette.divider}`,
                     height: "100vh",
                     display: "flex",
@@ -127,9 +128,10 @@ const StepSidebarMUI = ({ currentStep, onStepChange, onNext, onBack }) => {
                         mb={2}
                         textAlign="center"
                         sx={{
-                            color: theme.palette.text.primary,
+                            color: "white",
                             fontWeight: 700,
                             letterSpacing: "0.5px",
+                            textShadow: "0 1px 2px rgba(0,0,0,0.3)",
                         }}
                     >
                         Step Progress
@@ -146,10 +148,7 @@ const StepSidebarMUI = ({ currentStep, onStepChange, onNext, onBack }) => {
                                 height: 8,
                                 borderRadius: 5,
                                 overflow: "hidden",
-                                backgroundColor:
-                                    theme.palette.mode === "dark"
-                                        ? theme.palette.grey[800]
-                                        : theme.palette.grey[300],
+                                backgroundColor: "rgba(255,255,255,0.2)",
                             }}
                         >
                             <motion.div
@@ -158,7 +157,8 @@ const StepSidebarMUI = ({ currentStep, onStepChange, onNext, onBack }) => {
                                 transition={{ duration: 0.6 }}
                                 style={{
                                     height: "100%",
-                                    backgroundColor: "#1e4e27",
+                                    backgroundColor: "rgba(255,255,255,0.9)",
+                                    borderRadius: "5px",
                                 }}
                             />
                         </Box>
@@ -168,7 +168,7 @@ const StepSidebarMUI = ({ currentStep, onStepChange, onNext, onBack }) => {
                                 mt: 0.5,
                                 display: "block",
                                 textAlign: "right",
-                                color: theme.palette.text.secondary, // ✅ auto adjusts
+                                color: "rgba(255,255,255,0.85)",
                             }}
                         >
                             {Math.round(progress)}% complete
@@ -186,23 +186,17 @@ const StepSidebarMUI = ({ currentStep, onStepChange, onNext, onBack }) => {
                         width: isSmall ? "auto" : "100%",
                         "& .MuiStepLabel-label": {
                             display: isSmall ? "none" : "block",
-                            color: theme.palette.text.secondary,
+                            color: "rgba(255,255,255,0.8)",
                             fontSize: "0.95rem",
                             transition: "color 0.3s ease",
-                            "& .MuiStepLabel-label": {
-                                display: isSmall ? "none" : "block",
-                                color: "#333",
-                                fontSize: "0.95rem",
-                                pointerEvents: "auto",
-                                fontWeight: 400,
-                            },
+                            textShadow: "0 1px 2px rgba(0,0,0,0.2)",
                         },
                         "& .MuiStepLabel-label.Mui-active": {
-                            color: theme.palette.text.primary + " !important",
+                            color: "white !important",
                             fontWeight: 600,
                         },
                         "& .MuiStepLabel-label.Mui-completed": {
-                            color: "#444",
+                            color: "rgba(255,255,255,0.9)",
                         }
                     }}
                 >
