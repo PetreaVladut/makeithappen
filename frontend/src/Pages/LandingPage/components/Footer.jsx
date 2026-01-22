@@ -161,9 +161,6 @@ export default function Footer() {
                     <Link color="text.secondary" variant="body2" href="https://www.uvt.ro/en/cercetare/cercetare-si-inovare/inovare-si-transfer-tehnologic-old/cum-apelez-la-serviciile-ctt-uvt/">
                         Contact
                     </Link>
-                    <Link color="text.secondary" variant="body2" href="https://www.uvt.ro/en/cercetare/cercetare-si-inovare/inovare-si-transfer-tehnologic-old/cum-apelez-la-serviciile-ctt-uvt/">
-                        Partnerships
-                    </Link>
                 </Box>
 
                 <Box sx={{ display: { xs: 'none', sm: 'flex' }, flexDirection: 'column', gap: 1 }}>
