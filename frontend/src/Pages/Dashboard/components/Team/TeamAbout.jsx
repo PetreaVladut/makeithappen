@@ -5,12 +5,13 @@ import {
     Chip, Button, Stack, Tooltip, Paper, Divider, Dialog,
     DialogTitle, DialogContent, DialogActions, IconButton
 } from "@mui/material";
+import { alpha, useTheme } from "@mui/material/styles";
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import QrCodeIcon from '@mui/icons-material/QrCode';
 import TransferWithinAStationIcon from '@mui/icons-material/TransferWithinAStation';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import GroupIcon from '@mui/icons-material/Group';
+import PersonAddIcon from '@mui/icons-material/PersonAdd';
 import { authFetch } from '../../../Auth/Utilities/authFetch';
 
 export default function TeamAbout({
@@ -19,7 +20,7 @@ export default function TeamAbout({
                                       userId,
                                       onLeave,
                                       onCopyCode,
-                                      onShowQr,
+                                      onAddMembers,
                                       leaving,
                                   }) {
 
@@ -29,7 +30,7 @@ export default function TeamAbout({
     const [kickingMemberId, setKickingMemberId] = useState(null);
     const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
     const [memberToKick, setMemberToKick] = useState(null);
-
+    const theme = useTheme();
 
     if (!teamData || !userId) return null;
 
@@ -121,7 +122,27 @@ export default function TeamAbout({
                     pointerEvents: kickingMemberId === member.user_id ? 'none' : 'auto',
                 }}
             >
-                <Card elevation={3} sx={{ transition: "0.3s", position: 'relative' }}>
+                <Card
+                    elevation={0}
+                    sx={(theme) => ({
+                        transition: "0.3s",
+                        position: 'relative',
+                        borderRadius: '20px',
+                        overflow: 'hidden',
+                        background: theme.palette.mode === 'dark'
+                            ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.9) 0%, rgba(30, 41, 59, 0.8) 100%)'
+                            : 'linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(248, 250, 252, 1) 100%)',
+                        backdropFilter: 'blur(12px)',
+                        border: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
+                        boxShadow: theme.palette.mode === 'dark'
+                            ? '0 4px 20px rgba(0,0,0,0.4)'
+                            : '0 10px 30px rgba(0,0,0,0.08)',
+                        '&:hover': {
+                            boxShadow: theme.palette.mode === 'dark' ? '0 8px 28px rgba(0,0,0,0.5)' : '0 20px 40px rgba(0,0,0,0.12)',
+                            borderColor: alpha(theme.palette.primary.main, 0.4),
+                        },
+                    })}
+                >
                     <CardContent>
                         <Stack direction="row" spacing={2} alignItems="center" mb={2}>
                             <Avatar src={member.profile_image || undefined}>
@@ -178,36 +199,67 @@ export default function TeamAbout({
 
     return (
         <Box>
-            <Paper elevation={2} sx={{ p: 3, mb: 4, borderLeft: 4, borderColor: "primary.main" }}>
+            <Paper
+                elevation={0}
+                sx={(theme) => ({
+                    p: 3,
+                    mb: 4,
+                    borderRadius: '20px',
+                    overflow: 'hidden',
+                    background: theme.palette.mode === 'dark'
+                        ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.9) 0%, rgba(30, 41, 59, 0.8) 100%)'
+                        : 'linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(248, 250, 252, 1) 100%)',
+                    backdropFilter: 'blur(12px)',
+                    border: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
+                    borderLeft: `4px solid ${theme.palette.primary.main}`,
+                    boxShadow: theme.palette.mode === 'dark'
+                        ? '0 4px 20px rgba(0,0,0,0.4)'
+                        : '0 10px 30px rgba(0,0,0,0.08)',
+                })}
+            >
                 <Box display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={2}>
-                    <Box>
-                        <Typography variant="h5" fontWeight="bold">
-                            Your Team: {teamData.team}
+                    <Box flex={1} minWidth={0}>
+                        <Typography variant="h5" sx={{ fontWeight: 400 }}>
+                            <Box component="span" sx={{ fontWeight: 700 }}>Your Team: </Box>
+                            {teamData.team}
                         </Typography>
-                        <Typography variant="body2" color="text.secondary">
-                            Code: <Chip label={teamData.code} size="small" color="primary" sx={{ fontWeight: 500 }} />
-                        </Typography>
+                        <Stack direction="row" alignItems="center" spacing={1} sx={{ mt: 1 }}>
+                            <Typography variant="body2" color="text.secondary">
+                                Use this code to invite members:
+                            </Typography>
+                            <Typography
+                                component="span"
+                                variant="body2"
+                                sx={{
+                                    fontFamily: 'monospace',
+                                    fontWeight: 600,
+                                    letterSpacing: 1,
+                                    color: 'text.primary',
+                                }}
+                            >
+                                {teamData.code}
+                            </Typography>
+                            <Tooltip title="Copy code">
+                                <IconButton
+                                    size="small"
+                                    onClick={() => onCopyCode(teamData.code)}
+                                    sx={{ p: 0.5 }}
+                                >
+                                    <ContentCopyIcon sx={{ fontSize: 18 }} />
+                                </IconButton>
+                            </Tooltip>
+                        </Stack>
                     </Box>
                     <Stack direction="row" spacing={1} flexWrap="wrap">
-                        <Tooltip title="Copy team code">
-                            <Button 
-                                variant="outlined" 
-                                startIcon={<ContentCopyIcon />} 
-                                onClick={() => onCopyCode(teamData.code)}
+                        <Tooltip title="Invite members via code, link or QR">
+                            <Button
+                                variant="outlined"
+                                startIcon={<PersonAddIcon />}
+                                onClick={onAddMembers}
+                                color="primary"
                                 size="medium"
                             >
-                                Copy Code
-                            </Button>
-                        </Tooltip>
-                        <Tooltip title="Show QR Code to share">
-                            <Button 
-                                variant="outlined" 
-                                startIcon={<QrCodeIcon />} 
-                                onClick={onShowQr}
-                                color="secondary"
-                                size="medium"
-                            >
-                                Show QR
+                                Add members
                             </Button>
                         </Tooltip>
                         {isFounder && (
@@ -253,9 +305,20 @@ export default function TeamAbout({
                 onClose={() => setSelectedMember(null)}
                 maxWidth="sm"
                 fullWidth
+                PaperProps={{
+                    sx: {
+                        borderRadius: '20px',
+                        overflow: 'hidden',
+                        background: theme.palette.mode === 'dark'
+                            ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.98) 0%, rgba(30, 41, 59, 0.95) 100%)'
+                            : 'linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(248, 250, 252, 1) 100%)',
+                        border: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
+                        boxShadow: theme.palette.mode === 'dark' ? '0 4px 20px rgba(0,0,0,0.4)' : '0 10px 30px rgba(0,0,0,0.08)',
+                    },
+                }}
             >
                 <DialogTitle>Member Details</DialogTitle>
-                <DialogContent dividers>
+                <DialogContent dividers sx={{ borderColor: alpha(theme.palette.divider, 0.15) }}>
                     {selectedMember && (
                         <>
                             <Typography variant="subtitle1" gutterBottom>
@@ -282,9 +345,20 @@ export default function TeamAbout({
                 onClose={() => setShowAllModal(false)}
                 maxWidth="md"
                 fullWidth
+                PaperProps={{
+                    sx: {
+                        borderRadius: '20px',
+                        overflow: 'hidden',
+                        background: theme.palette.mode === 'dark'
+                            ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.98) 0%, rgba(30, 41, 59, 0.95) 100%)'
+                            : 'linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(248, 250, 252, 1) 100%)',
+                        border: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
+                        boxShadow: theme.palette.mode === 'dark' ? '0 4px 20px rgba(0,0,0,0.4)' : '0 10px 30px rgba(0,0,0,0.08)',
+                    },
+                }}
             >
                 <DialogTitle>Full Team Details</DialogTitle>
-                <DialogContent dividers>
+                <DialogContent dividers sx={{ borderColor: alpha(theme.palette.divider, 0.15) }}>
                     {teamData.members.map((m) => (
                         <Box key={m.user_id} mb={2}>
                             <Typography fontWeight="bold">{m.numePrenume || m.username}</Typography>
@@ -301,9 +375,23 @@ export default function TeamAbout({
                     <Button onClick={() => setShowAllModal(false)}>Close</Button>
                 </DialogActions>
             </Dialog>
-            <Dialog open={confirmDialogOpen} onClose={() => setConfirmDialogOpen(false)}>
+            <Dialog
+                open={confirmDialogOpen}
+                onClose={() => setConfirmDialogOpen(false)}
+                PaperProps={{
+                    sx: {
+                        borderRadius: '20px',
+                        overflow: 'hidden',
+                        background: theme.palette.mode === 'dark'
+                            ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.98) 0%, rgba(30, 41, 59, 0.95) 100%)'
+                            : 'linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(248, 250, 252, 1) 100%)',
+                        border: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
+                        boxShadow: theme.palette.mode === 'dark' ? '0 4px 20px rgba(0,0,0,0.4)' : '0 10px 30px rgba(0,0,0,0.08)',
+                    },
+                }}
+            >
                 <DialogTitle>Remove Team Member</DialogTitle>
-                <DialogContent>
+                <DialogContent sx={{ borderColor: alpha(theme.palette.divider, 0.15) }}>
                     <Typography>
                         Are you sure you want to remove this team member? They will lose access to your team.
                     </Typography>

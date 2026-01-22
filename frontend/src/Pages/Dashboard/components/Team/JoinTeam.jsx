@@ -1,10 +1,12 @@
 import React, { useState } from "react";
 import { Alert, Button, Box, TextField } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import { useNavigate } from "react-router-dom";
 
 const TEAM_CODE_LENGTH = 6;
 
 export default function JoinTeam({ disabled = false }) {
+    const theme = useTheme();
     const [code, setCode] = useState("");
     const [feedback, setFeedback] = useState(null);
     const navigate = useNavigate();
@@ -29,6 +31,8 @@ export default function JoinTeam({ disabled = false }) {
             />
 
             <Button
+                variant="contained"
+                color="primary"
                 onClick={() => {
                     if (isCodeValid) {
                         navigate(`/team/join/${code.trim()}`);
@@ -38,17 +42,12 @@ export default function JoinTeam({ disabled = false }) {
                 }}
                 disabled={disabled || !isCodeValid}
                 sx={{
-                    backgroundColor: (theme) => theme.palette.mode === 'dark' ? '#fff' : '#000',
-                    color: (theme) => theme.palette.mode === 'dark' ? '#000' : '#fff',
-                    '&:hover': {
-                        backgroundColor: (theme) => theme.palette.mode === 'dark' ? '#e0e0e0' : '#222',
-                    },
-                    '&.Mui-disabled': {
-                        backgroundColor: (theme) => theme.palette.mode === 'dark' ? '#ccc' : '#aaa',
-                        color: (theme) => theme.palette.mode === 'dark' ? '#666' : '#eee',
-                    },
                     textTransform: 'none',
                     fontWeight: 600,
+                    '&.Mui-disabled': {
+                        color: `${theme.palette.mode === 'dark' ? '#9e9e9e' : '#616161'} !important`,
+                        backgroundColor: `${theme.palette.mode === 'dark' ? '#424242' : '#e0e0e0'} !important`,
+                    },
                 }}
             >
                 Join Team

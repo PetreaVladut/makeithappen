@@ -1,8 +1,10 @@
 import React, { useState } from "react";
 import { Box, Button, TextField, Alert } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import { authFetch } from "../../../Auth/Utilities/authFetch";
 
 export default function CreateTeam({ onCreated, disabled = false }) {
+    const theme = useTheme();
     const [teamName, setTeamName] = useState("");
     const [feedback, setFeedback] = useState(null);
 
@@ -33,20 +35,17 @@ export default function CreateTeam({ onCreated, disabled = false }) {
                 disabled={disabled}
             />
             <Button
+                variant="contained"
+                color="primary"
                 onClick={handleCreate}
                 disabled={disabled || !teamName.trim()}
                 sx={{
-                    backgroundColor: (theme) => theme.palette.mode === 'dark' ? '#fff' : '#000',
-                    color: (theme) => theme.palette.mode === 'dark' ? '#000' : '#fff',
-                    '&:hover': {
-                        backgroundColor: (theme) => theme.palette.mode === 'dark' ? '#e0e0e0' : '#222',
-                    },
-                    '&.Mui-disabled': {
-                        backgroundColor: (theme) => theme.palette.mode === 'dark' ? '#ccc' : '#aaa',
-                        color: (theme) => theme.palette.mode === 'dark' ? '#666' : '#eee',
-                    },
                     textTransform: 'none',
                     fontWeight: 600,
+                    '&.Mui-disabled': {
+                        color: `${theme.palette.mode === 'dark' ? '#9e9e9e' : '#616161'} !important`,
+                        backgroundColor: `${theme.palette.mode === 'dark' ? '#424242' : '#e0e0e0'} !important`,
+                    },
                 }}
             >
                 Create

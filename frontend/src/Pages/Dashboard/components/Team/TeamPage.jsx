@@ -6,9 +6,8 @@ import {
 import GroupAddIcon from '@mui/icons-material/GroupAdd';
 import MeetingRoomIcon from '@mui/icons-material/MeetingRoom';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
-import QrCodeIcon from '@mui/icons-material/QrCode';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
-import { useTheme } from "@mui/material/styles";
+import { useTheme, alpha } from "@mui/material/styles";
 import { authFetch } from "../../../Auth/Utilities/authFetch";
 import TeamAbout from "./TeamAbout";
 import CreateTeam from "./CreateTeam";
@@ -29,10 +28,12 @@ export default function TeamPage() {
     const [error, setError] = useState("");
     const [tabIndex, setTabIndex] = useState(0);
     const [copySuccess, setCopySuccess] = useState(false);
-    const [qrOpen, setQrOpen] = useState(false);
-    const [fullscreen, setFullscreen] = useState(false);
+    const [addMembersOpen, setAddMembersOpen] = useState(false);
+    const [qrFullscreenOpen, setQrFullscreenOpen] = useState(false);
     const qrRef = useRef(null);
+    const qrFullscreenRef = useRef(null);
     const qrInstance = useRef(null);
+    const qrFullscreenInstance = useRef(null);
     const [alreadyAutoJoined, setAlreadyAutoJoined] = useState(false);
     const [joining, setJoining] = useState(false);
     const [successMessage, setSuccessMessage] = useState("");
@@ -104,8 +105,8 @@ export default function TeamPage() {
     };
 
 
-    const handleOpenQr = () => {
-        setQrOpen(true);
+    const handleOpenAddMembers = () => {
+        setAddMembersOpen(true);
     };
 
     const [fadeOutTeam, setFadeOutTeam] = useState(false);
@@ -137,17 +138,21 @@ export default function TeamPage() {
 
 
     useEffect(() => {
-        if (qrOpen && teamData) {
+        if (addMembersOpen && teamData) {
             setTimeout(() => generateQr(), 100);
         }
-    }, [qrOpen, fullscreen, teamData]);
+    }, [addMembersOpen, teamData]);
+
+    useEffect(() => {
+        if (qrFullscreenOpen && teamData) {
+            setTimeout(() => generateQrFullscreen(), 100);
+        }
+    }, [qrFullscreenOpen, teamData]);
 
     const generateQr = () => {
         if (!qrRef.current || !teamData?.code) return;
 
-        const screenWidth = window.innerWidth;
-        const screenHeight = window.innerHeight;
-        const size = fullscreen ? Math.floor(Math.min(screenWidth, screenHeight) * 0.7) : 280;
+        const size = 240;
 
         const options = {
             width: size,
@@ -160,7 +165,7 @@ export default function TeamPage() {
                 errorCorrectionLevel: "Q"
             },
             imageOptions: {
-                imageSize: fullscreen ? 0.5 : 0.35,
+                imageSize: 0.35,
                 margin: 0,
                 hideBackgroundDots: true,
                 crossOrigin: "anonymous"
@@ -190,14 +195,34 @@ export default function TeamPage() {
 
         qrRef.current.innerHTML = "";
         qrInstance.current.append(qrRef.current);
+    };
 
-        if (joining) return (
-            <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '70vh' }}>
-                <CircularProgress size={48} thickness={5} />
-                <Typography sx={{ ml: 2 }}>Joining team...</Typography>
-            </Box>
-        );
+    const generateQrFullscreen = () => {
+        if (!qrFullscreenRef.current || !teamData?.code) return;
+        const size = Math.min(window.innerWidth, window.innerHeight) * 0.7;
 
+        const options = {
+            width: size,
+            height: size,
+            type: "svg",
+            data: joinUrl,
+            image: logo,
+            margin: 10,
+            qrOptions: { errorCorrectionLevel: "Q" },
+            imageOptions: { imageSize: 0.35, margin: 0, hideBackgroundDots: true, crossOrigin: "anonymous" },
+            dotsOptions: { color: "#000", type: "rounded" },
+            backgroundOptions: { color: "#fff" },
+            cornersSquareOptions: { type: "extra-rounded", color: "#000" },
+            cornersDotOptions: { type: "dot", color: "#000" },
+        };
+
+        if (!qrFullscreenInstance.current) {
+            qrFullscreenInstance.current = new QRCodeStyling(options);
+        } else {
+            qrFullscreenInstance.current.update(options);
+        }
+        qrFullscreenRef.current.innerHTML = "";
+        qrFullscreenInstance.current.append(qrFullscreenRef.current);
     };
 
     if (joining) return (
@@ -273,6 +298,28 @@ export default function TeamPage() {
         );
     }
 
+    const createJoinCardSx = {
+        p: 3,
+        width: '100%',
+        height: 300,
+        minHeight: 300,
+        maxHeight: 300,
+        flexShrink: 0,
+        boxSizing: 'border-box',
+        borderRadius: '20px',
+        overflow: 'auto',
+        display: 'flex',
+        flexDirection: 'column',
+        background: theme.palette.mode === 'dark'
+            ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.9) 0%, rgba(30, 41, 59, 0.8) 100%)'
+            : 'linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(248, 250, 252, 1) 100%)',
+        backdropFilter: 'blur(12px)',
+        border: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
+        boxShadow: theme.palette.mode === 'dark'
+            ? '0 4px 20px rgba(0,0,0,0.4)'
+            : '0 10px 30px rgba(0,0,0,0.08)',
+    };
+
     return (
         <Fade in={!fadeOutTeam} timeout={400}>
             <Box sx={{ px: { xs: 2, md: 5 }, py: 4 }}>
@@ -295,7 +342,7 @@ export default function TeamPage() {
                                 onLeave={handleLeaveTeam}
                                 leaving={leaving}
                                 onCopyCode={handleCopy}
-                                onShowQr={handleOpenQr}
+                                onAddMembers={handleOpenAddMembers}
                             />
                         </Box>
                     </Fade>
@@ -313,15 +360,17 @@ export default function TeamPage() {
                             <Tab icon={<MeetingRoomIcon />} iconPosition="start" label="Join Team" />
                         </Tabs>
 
-                        <Grid container spacing={4}>
-                            <Grid item xs={12}>
-                                {tabIndex === 0 ? (
-                                    <Fade in timeout={400}>
-                                        <Paper elevation={3} sx={{ p: 3 }}>
-                                            <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+                        <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+                            <Paper elevation={0} sx={{ ...createJoinCardSx, maxWidth: 600, width: '100%' }}>
+                                    {tabIndex === 0 ? (
+                                        <>
+                                            <Stack direction="row" alignItems="center" spacing={1} mb={0.5}>
                                                 <GroupAddIcon color="primary" />
                                                 <Typography variant="subtitle1" fontWeight={600}>Create Team</Typography>
                                             </Stack>
+                                            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                                                Create a new team, then share the invitation code or link with members so they can join.
+                                            </Typography>
                                             <CreateTeam
                                                 onCreated={() => {
                                                     fetchData();
@@ -329,21 +378,21 @@ export default function TeamPage() {
                                                 }}
                                                 disabled={!!teamData}
                                             />
-                                        </Paper>
-                                    </Fade>
-                                ) : (
-                                    <Fade in timeout={400}>
-                                        <Paper elevation={3} sx={{ p: 3 }}>
-                                            <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Stack direction="row" alignItems="center" spacing={1} mb={0.5}>
                                                 <MeetingRoomIcon color="primary" />
                                                 <Typography variant="subtitle1" fontWeight={600}>Join Team</Typography>
                                             </Stack>
-                                            <JoinTeam onJoined={fetchData} disabled={!!teamData} inviteCodeFromUrl={inviteCodeFromUrl}  />
-                                        </Paper>
-                                    </Fade>
-                                )}
-                            </Grid>
-                        </Grid>
+                                            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                                                Enter the 6-character code you received from your team to join.
+                                            </Typography>
+                                            <JoinTeam onJoined={fetchData} disabled={!!teamData} inviteCodeFromUrl={inviteCodeFromUrl} />
+                                        </>
+                                    )}
+                            </Paper>
+                        </Box>
                     </>
                 )}
 
@@ -351,95 +400,138 @@ export default function TeamPage() {
                     open={copySuccess}
                     autoHideDuration={3000}
                     onClose={() => setCopySuccess(false)}
-                    message="Team invite link copied!"
+                    message="Copied to clipboard!"
                     anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
                 />
 
-                <Dialog open={qrOpen} onClose={() => setQrOpen(false)} fullScreen={fullscreen}>
-                    <DialogTitle sx={{ fontWeight: 600, textAlign: 'center' }}>Scan to Join Team</DialogTitle>
+                <Dialog
+                    open={addMembersOpen}
+                    onClose={() => setAddMembersOpen(false)}
+                    maxWidth="sm"
+                    fullWidth
+                    PaperProps={{
+                        sx: {
+                            borderRadius: '20px',
+                            overflow: 'hidden',
+                            background: theme.palette.mode === 'dark'
+                                ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.98) 0%, rgba(30, 41, 59, 0.95) 100%)'
+                                : 'linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(248, 250, 252, 1) 100%)',
+                            border: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
+                            boxShadow: theme.palette.mode === 'dark'
+                                ? '0 4px 20px rgba(0,0,0,0.4)'
+                                : '0 10px 30px rgba(0,0,0,0.08)',
+                        },
+                    }}
+                >
+                    <DialogTitle sx={{ fontWeight: 600 }}>Add members</DialogTitle>
+                    <DialogContent dividers sx={{ borderColor: alpha(theme.palette.divider, 0.15) }}>
+                        <Stack spacing={3}>
+                            <Typography variant="body2" color="text.secondary">
+                                Share the link or QR code with people you want to add. They can join your team from the <strong>Join Team</strong> tab or by opening the link below.
+                            </Typography>
+
+                            <Box>
+                                <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }} gutterBottom display="block">
+                                    Invitation link
+                                </Typography>
+                                <Box
+                                    sx={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: 1,
+                                        px: 2,
+                                        py: 1.5,
+                                        borderRadius: '12px',
+                                        background: theme.palette.mode === 'dark'
+                                            ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.6) 0%, rgba(30, 41, 59, 0.5) 100%)'
+                                            : 'linear-gradient(135deg, rgba(248, 250, 252, 1) 0%, rgba(241, 245, 249, 1) 100%)',
+                                        border: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
+                                    }}
+                                >
+                                    <Typography variant="body2" sx={{ userSelect: 'text', flex: 1, wordBreak: 'break-all' }}>
+                                        {joinUrl}
+                                    </Typography>
+                                    <Tooltip title="Copy link">
+                                        <IconButton onClick={() => handleCopy(joinUrl)} size="small" color="primary">
+                                            <ContentCopyIcon fontSize="small" />
+                                        </IconButton>
+                                    </Tooltip>
+                                </Box>
+                            </Box>
+
+                            <Box>
+                                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 1 }}>
+                                    <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                                        QR code
+                                    </Typography>
+                                    <Button
+                                        variant="outlined"
+                                        startIcon={<FullscreenIcon />}
+                                        onClick={() => setQrFullscreenOpen(true)}
+                                        size="small"
+                                    >
+                                        Show QR fullscreen for easier scanning
+                                    </Button>
+                                </Box>
+                                <Box
+                                    ref={qrRef}
+                                    sx={{
+                                        width: 240,
+                                        height: 240,
+                                        mx: 'auto',
+                                        borderRadius: '12px',
+                                        background: theme.palette.mode === 'dark'
+                                            ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.6) 0%, rgba(30, 41, 59, 0.5) 100%)'
+                                            : 'linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(248, 250, 252, 1) 100%)',
+                                        border: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
+                                        display: 'flex',
+                                        justifyContent: 'center',
+                                        alignItems: 'center',
+                                    }}
+                                />
+                            </Box>
+                        </Stack>
+                    </DialogContent>
+                    <DialogActions sx={{ px: 3, py: 2 }}>
+                        <Button variant="contained" onClick={() => setAddMembersOpen(false)}>Close</Button>
+                    </DialogActions>
+                </Dialog>
+
+                <Dialog
+                    open={qrFullscreenOpen}
+                    onClose={() => setQrFullscreenOpen(false)}
+                    fullScreen
+                    PaperProps={{
+                        sx: {
+                            background: theme.palette.mode === 'dark'
+                                ? 'linear-gradient(180deg, #0f172a 0%, #1e293b 100%)'
+                                : 'linear-gradient(180deg, #f8f9fa 0%, #e9ecef 100%)',
+                        },
+                    }}
+                >
+                    <DialogTitle sx={{ fontWeight: 600, textAlign: 'center' }}>Scan to join team</DialogTitle>
                     <DialogContent
                         sx={{
-                            display: "flex",
-                            flexDirection: "column",
-                            justifyContent: "center",
-                            alignItems: "center",
-                            height: fullscreen ? "100vh" : "auto",
-                            py: fullscreen ? 0 : 3,
-                            px: fullscreen ? 0 : 2,
-                            gap: 2,
-                            bgcolor: theme.palette.background.default,
+                            display: 'flex',
+                            flexDirection: 'column',
+                            justifyContent: 'center',
+                            alignItems: 'center',
                         }}
                     >
                         <Box
-                            ref={qrRef}
+                            ref={qrFullscreenRef}
                             sx={{
-                                width: fullscreen ? '90vmin' : '400px',
-                                height: fullscreen ? '75vmin' : '320px',
-                                maxWidth: '100%',
-                                borderRadius: 4,
-                                backgroundColor: theme.palette.background.paper,
-                                boxShadow: fullscreen ? 8 : 3,
                                 display: 'flex',
                                 justifyContent: 'center',
                                 alignItems: 'center',
-                                transition: 'all 0.3s ease-in-out',
                             }}
                         />
-
-                        <Box
-                            sx={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 1,
-                                px: 2,
-                                py: 1,
-                                borderRadius: 2,
-                                maxWidth: '90%',
-                                width: '100%',
-                                bgcolor:
-                                    theme.palette.mode === 'dark'
-                                        ? 'rgba(255, 255, 255, 0.05)'
-                                        : 'rgba(0, 0, 0, 0.05)',
-                                border: '1px solid',
-                                borderColor: theme.palette.divider,
-                            }}
-                        >
-                            <Typography
-                                variant="body2"
-                                sx={{
-                                    userSelect: 'text',
-                                    flexGrow: 1,
-                                    color: theme.palette.text.primary,
-                                    wordBreak: 'break-all',
-                                }}
-                            >
-                                {joinUrl}
-                            </Typography>
-                            <Tooltip title="Copy full invite link">
-                                <IconButton onClick={() => handleCopy(joinUrl)} size="small" color="primary">
-                                    <ContentCopyIcon fontSize="small" />
-                                </IconButton>
-                            </Tooltip>
-                        </Box>
                     </DialogContent>
-
-
-
-                    <DialogActions sx={{ justifyContent: "center", pb: 2 }}>
-                        <Button variant="outlined" onClick={() => setQrOpen(false)}>Close</Button>
-                        <Button
-                            variant="contained"
-                            startIcon={<FullscreenIcon />}
-                            onClick={() => {
-                                setFullscreen(prev => !prev);
-                                setQrOpen(false);
-                                setTimeout(() => setQrOpen(true), 100);
-                            }}
-                        >
-                            {fullscreen ? "Exit Fullscreen" : "Fullscreen"}
-                        </Button>
+                    <DialogActions sx={{ justifyContent: 'center', pb: 3 }}>
+                        <Button variant="contained" onClick={() => setQrFullscreenOpen(false)}>Close</Button>
                     </DialogActions>
                 </Dialog>
+
                 <Snackbar
                     open={!!successMessage}
                     autoHideDuration={3000}
