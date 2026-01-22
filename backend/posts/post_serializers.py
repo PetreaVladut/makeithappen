@@ -13,7 +13,7 @@ from posts.models import IdeaPost, Industry, Team, TeamMember
 class PostSerializer(serializers.ModelSerializer):
     industrie = serializers.PrimaryKeyRelatedField(
         queryset=Industry.objects.all(),
-        error_messages={'does_not_exist': 'Industria selectată nu există.'}
+        error_messages={'does_not_exist': 'The selected industry does not exist.'}
     )
     username = serializers.SerializerMethodField()
     numePrenume = serializers.SerializerMethodField()
@@ -49,7 +49,7 @@ class PostSerializer(serializers.ModelSerializer):
     def validate_data_inceput(self, value):
         today = now().date()
         if value < today:
-            raise serializers.ValidationError("Data de început nu poate fi în trecut.")
+            raise serializers.ValidationError("Start date cannot be in the past.")
         return value
 
     def validate(self, data):
@@ -125,7 +125,7 @@ class TeamMemberSerializer(serializers.ModelSerializer):
 class PublicPostSerializer(serializers.ModelSerializer):
     industrie = serializers.PrimaryKeyRelatedField(
         queryset=Industry.objects.all(),
-        error_messages={'does_not_exist': 'Industria selectată nu există.'}
+        error_messages={'does_not_exist': 'The selected industry does not exist.'}
     )
 
     username = serializers.SerializerMethodField()

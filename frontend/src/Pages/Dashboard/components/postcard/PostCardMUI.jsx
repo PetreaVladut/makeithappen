@@ -267,7 +267,7 @@ const PostCardMUI = ({ onSubmit }) => {
                     onClose();
                   }}
                 >
-                  Închide
+                  Close
                 </Button>
               </Box>
             ) : (

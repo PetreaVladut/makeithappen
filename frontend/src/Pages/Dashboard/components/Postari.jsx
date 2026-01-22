@@ -395,7 +395,7 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
 
         } catch (err) {
             console.error("Eroare la aplicare:", err);
-            const errorMsg = err.response?.data?.error || "A apărut o eroare la aplicare.";
+            const errorMsg = err.response?.data?.error || "An error occurred while applying.";
 
             // Check if it's a profile incomplete error
             if (err.response?.data?.error === "Profile incomplete" && err.response?.data?.missing_fields) {

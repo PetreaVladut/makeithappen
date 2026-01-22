@@ -83,7 +83,7 @@ const getCategoryIcon = (category) => {
     return icons[category] || <RocketLaunch sx={{ ...iconStyle, color: '#2196f3' }} />;
 };
 
-const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startDate, endDate, applicationStatus, partnerInstitution, createdAt }) => {
+const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startDate, endDate, applicationStatus, partnerInstitution, createdAt, hideActiveStatus = false }) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const end = endDate ? new Date(endDate) : null;
@@ -195,23 +195,25 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                     gap: 0.5,
                     zIndex: 2
                 }}>
-                    <Box sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 0.8,
-                        bgcolor: 'rgba(15, 23, 42, 0.8)',
-                        borderRadius: '20px',
-                        px: 1.5,
-                        py: 0.5,
-                        border: '1px solid rgba(255,255,255,0.15)',
-                        backdropFilter: 'blur(4px)',
-                        boxShadow: '0 2px 8px rgba(0,0,0,0.2)'
-                    }}>
-                        <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: isActive ? '#4caf50' : '#f44336' }} />
-                        <Typography sx={{ color: '#fff', fontSize: '0.6rem', fontWeight: 850, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                            {isActive ? 'Active' : 'Inactive'}
-                        </Typography>
-                    </Box>
+                    {!hideActiveStatus && (
+                        <Box sx={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 0.8,
+                            bgcolor: 'rgba(15, 23, 42, 0.8)',
+                            borderRadius: '20px',
+                            px: 1.5,
+                            py: 0.5,
+                            border: '1px solid rgba(255,255,255,0.15)',
+                            backdropFilter: 'blur(4px)',
+                            boxShadow: '0 2px 8px rgba(0,0,0,0.2)'
+                        }}>
+                            <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: isActive ? '#4caf50' : '#f44336' }} />
+                            <Typography sx={{ color: '#fff', fontSize: '0.6rem', fontWeight: 850, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                                {isActive ? 'Active' : 'Inactive'}
+                            </Typography>
+                        </Box>
+                    )}
                     {statusBadge && (
                         <Box sx={{
                             display: 'flex',
@@ -613,7 +615,7 @@ function DashboardContent(props) {
                                         <Typography variant="h6" color="text.secondary">
                                             {searchTerm
                                                 ? "No projects match your search."
-                                                : "Nu există proiecte disponibile pentru această secțiune."}
+                                                : "No projects available for this section."}
                                         </Typography>
                                     ) : (
                                         filteredPosts.map((p) => {
@@ -645,6 +647,7 @@ function DashboardContent(props) {
                                                     partnerInstitution={p.initiator_institution || p.partner_institution}
                                                     post={p}
                                                     onSelect={handleCardSelect}
+                                                    hideActiveStatus={isMyIdeas}
                                                 />
                                             );
                                         })
