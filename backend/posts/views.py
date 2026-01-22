@@ -26,7 +26,7 @@ def send_notification(user, message, subject="New notification - MakeItHappen"):
             fail_silently=False,
         )
     except Exception as e:
-        print(f"Eroare la trimiterea emailului: {e}")
+        print(f"Error sending email: {e}")
 
 def generate_team_code(length=6):
     return ''.join(random.choices(string.ascii_letters + string.digits, k=length))
@@ -301,7 +301,7 @@ def accept_post(request, post_id):
     updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=True, isPending=False)
     if updated == 0:
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
-    mesaj = f"Ideea ta a fost acceptată de către staff. O poți vedea în dashboard!"
+    mesaj = f"Congratulations! Your project '{post.nume}' has been approved by our team. It is now visible on the dashboard and open for applications."
     send_notification(post.user, mesaj)
     return Response({"message": "Project accepted successfully."}, status=status.HTTP_200_OK)
 
@@ -315,6 +315,6 @@ def reject_post(request, post_id):
     updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=False, isPending=False)
     if updated == 0:
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
-    mesaj = f"Ideea ta a fost respinsă de către staff. Revizuiește datele și încearcă din nou!"
+    mesaj = f"We regret to inform you that your project '{post.nume}' was not approved at this time. Please review your submission and consider resubmitting with the necessary revisions."
     send_notification(post.user, mesaj)
     return Response({"message": "Project rejected successfully."}, status=status.HTTP_200_OK)

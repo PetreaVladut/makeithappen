@@ -98,6 +98,14 @@ def apply_to_idea(request, idea_id):
     application = IdeaApplication.objects.create(user=request.user, idea_post=idea, answers=answers)
     serializer = IdeaApplicationSerializer(application)
     send_notification(application.user, f"You have successfully applied to the project: '{idea.nume}'")
+    # Notify the project initiator about the new application
+    applicant_name = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username
+    send_notification(
+        idea.user, 
+        f"New application received! {applicant_name} ({request.user.username}) has applied to your project: '{idea.nume}'. Review their application in your dashboard.",
+        subject=f"New Application - {idea.nume}"
+    )
+    
     return Response(serializer.data, status=201)
 
 @api_view(['GET'])
@@ -261,9 +269,12 @@ def apply_team_to_idea(request, idea_id):
         )
     
     # Notify idea owner
+    team_leader = TeamMember.objects.filter(team=team, is_leader=True).first()
+    leader_name = f"{team_leader.user.first_name} {team_leader.user.last_name}".strip() if team_leader else team.name
     send_notification(
         idea.user,
-        f"Team '{team.name}' has applied to your project: '{idea.nume}'"
+        f"New team application received! Team '{team.name}' (led by {leader_name}) has applied to your project: '{idea.nume}'. Review their application in your dashboard.",
+        subject=f"New Team Application - {idea.nume}"
     )
     
     serializer = TeamApplicationSerializer(application)
