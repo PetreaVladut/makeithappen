@@ -59,7 +59,7 @@ const xThemeComponents = {
 
 import SideMenuMobile from "./components/SideMenuMobile.jsx";
 import { CreateDialogProvider, useCreateDialog } from "./CreateDialogContext.jsx";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { authFetch } from "../Auth/Utilities/authFetch.jsx";
 
 // helper pentru preview
@@ -83,7 +83,7 @@ const getCategoryIcon = (category) => {
     return icons[category] || <RocketLaunch sx={{ ...iconStyle, color: '#2196f3' }} />;
 };
 
-const PostPreviewCard = ({ title, onClick, statusBadge, startDate, endDate, applicationStatus, partnerInstitution, createdAt }) => {
+const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startDate, endDate, applicationStatus, partnerInstitution, createdAt }) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const end = endDate ? new Date(endDate) : null;
@@ -143,7 +143,7 @@ const PostPreviewCard = ({ title, onClick, statusBadge, startDate, endDate, appl
             whileHover={{ y: -5, transition: { duration: 0.2 } }}
             sx={(theme) => ({
                 width: 300,
-                height: 240,
+                height: 272,
                 display: "flex",
                 flexDirection: "column",
                 borderRadius: '20px',
@@ -166,7 +166,7 @@ const PostPreviewCard = ({ title, onClick, statusBadge, startDate, endDate, appl
             })}
         >
             <CardActionArea
-                onClick={onClick}
+                onClick={post && onSelect ? () => onSelect(post) : undefined}
                 sx={{
                     height: "100%",
                     p: 3,
@@ -237,7 +237,7 @@ const PostPreviewCard = ({ title, onClick, statusBadge, startDate, endDate, appl
                         fontWeight: 800,
                         color: 'text.primary',
                         display: '-webkit-box',
-                        WebkitLineClamp: 2,
+                        WebkitLineClamp: 3,
                         WebkitBoxOrient: 'vertical',
                         overflow: 'hidden',
                         fontSize: '1.25rem',
@@ -254,7 +254,7 @@ const PostPreviewCard = ({ title, onClick, statusBadge, startDate, endDate, appl
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <CalendarToday sx={{ fontSize: 13, color: 'primary.main' }} />
                         <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
-                            {formatDate(startDate)}
+                            Posted at: {formatDate(startDate)}
                         </Typography>
                     </Box>
 
@@ -278,26 +278,40 @@ const PostPreviewCard = ({ title, onClick, statusBadge, startDate, endDate, appl
                     )}
                 </Stack>
 
-                <Box sx={(theme) => ({
-                    mt: 'auto',
-                    width: '100%',
-                    display: statusStyle.display,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    py: 1,
-                    borderRadius: '30px', // Pill shape
-                    bgcolor: statusStyle.bgcolor,
-                    border: statusStyle.border, // Use full border instead of just top
-                    mb: 0.5
-                })}>
-                    <Typography variant="caption" sx={{ fontWeight: 900, color: statusStyle.color, textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: 1 }}>
-                        {applicationStatus}
+                <Box sx={{ mt: 'auto', width: '100%', display: statusStyle.display, flexDirection: 'column', alignItems: 'center', gap: 0.25, mb: 0.5 }}>
+                    <Typography
+                        variant="caption"
+                        sx={{
+                            fontSize: '0.6rem',
+                            fontWeight: 600,
+                            color: 'text.secondary',
+                            opacity: 0.85,
+                            letterSpacing: 0.3
+                        }}
+                    >
+                        Your status for this project:
                     </Typography>
+                    <Box sx={{
+                        width: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        py: 1,
+                        borderRadius: '30px',
+                        bgcolor: statusStyle.bgcolor,
+                        border: statusStyle.border
+                    }}>
+                        <Typography variant="caption" sx={{ fontWeight: 900, color: statusStyle.color, textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: 1 }}>
+                            {applicationStatus}
+                        </Typography>
+                    </Box>
                 </Box>
             </CardActionArea>
         </Card>
     );
-};
+});
+
+PostPreviewCard.displayName = 'PostPreviewCard';
 
 function DashboardContent(props) {
     const {
@@ -487,30 +501,24 @@ function DashboardContent(props) {
         }
     };
 
-    const filterPosts = (list) =>
-        !searchTerm
-            ? list
-            : list.filter(
-                (p) =>
-                    p.title.toLowerCase().includes(searchTerm) ||
-                    p.domain.toLowerCase().includes(searchTerm)
-            );
-
-    const getPostsToShow = () => {
+    const filteredPosts = useMemo(() => {
         let list;
         if (location.pathname === "/applied-projects") list = [...posts.applied, ...posts.accepted, ...posts.rejected].sort((a, b) => a.id - b.id);
         else if (location.pathname === "/accepted-projects") list = posts.accepted;
         else if (location.pathname === "/rejected-projects") list = posts.rejected;
         else if (location.pathname === "/my-ideas") list = posts.myIdeas;
         else list = posts.home;
-        return filterPosts(list);
-    };
 
-    const getFilteredPosts = () => {
-        let list = getPostsToShow();
-
+        if (searchTerm) {
+            const term = searchTerm.toLowerCase();
+            list = list.filter(
+                (p) =>
+                    (p.title || '').toLowerCase().includes(term) ||
+                    (p.domain || '').toLowerCase().includes(term)
+            );
+        }
         if (location.pathname === "/my-ideas" && statusFilter !== "all") {
-            list = list.filter(p => {
+            list = list.filter((p) => {
                 switch (statusFilter) {
                     case "accepted":
                         return p.enable_disable && !p.isPending;
@@ -523,8 +531,23 @@ function DashboardContent(props) {
                 }
             });
         }
-        return list;
-    };
+        return [...list].sort((a, b) => {
+            const da = a.created_at ? new Date(a.created_at).getTime() : 0;
+            const db = b.created_at ? new Date(b.created_at).getTime() : 0;
+            return db - da;
+        });
+    }, [posts, location.pathname, searchTerm, statusFilter]);
+
+    const handleCardSelect = useCallback(
+        (post) => {
+            if (location.pathname === "/new-projects") {
+                setAdminSelectedPost(post);
+            } else {
+                setSelectedPost(post);
+            }
+        },
+        [location.pathname]
+    );
 
     return (
         <AppTheme {...props} themeComponents={xThemeComponents}>
@@ -586,14 +609,14 @@ function DashboardContent(props) {
                                 </Box>
                             ) : (
                                 <Box display="flex" flexWrap="wrap" gap={2} justifyContent="space-around">
-                                    {getFilteredPosts().length === 0 ? (
+                                    {filteredPosts.length === 0 ? (
                                         <Typography variant="h6" color="text.secondary">
                                             {searchTerm
                                                 ? "No projects match your search."
                                                 : "Nu există proiecte disponibile pentru această secțiune."}
                                         </Typography>
                                     ) : (
-                                        getFilteredPosts().map((p) => {
+                                        filteredPosts.map((p) => {
                                             const isMyIdeas = location.pathname === "/my-ideas";
                                             const isAppliedSection = location.pathname === "/applied-projects" ||
                                                 location.pathname === "/accepted-projects" ||
@@ -620,13 +643,8 @@ function DashboardContent(props) {
                                                     createdAt={p.created_at}
                                                     applicationStatus={p.status}
                                                     partnerInstitution={p.initiator_institution || p.partner_institution}
-                                                    onClick={() => {
-                                                        if (location.pathname === "/new-projects") {
-                                                            setAdminSelectedPost(p);
-                                                        } else {
-                                                            setSelectedPost(p);
-                                                        }
-                                                    }}
+                                                    post={p}
+                                                    onSelect={handleCardSelect}
                                                 />
                                             );
                                         })

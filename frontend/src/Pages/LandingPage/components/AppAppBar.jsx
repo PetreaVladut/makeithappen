@@ -29,6 +29,7 @@ import { useNavigate } from 'react-router-dom';
 import { authFetch } from '../../Auth/Utilities/authFetch.jsx';
 import { API_BASE } from '../../Auth/Utilities/contants.js';
 import keycloak from '../../Auth/Utilities/keycloak.js';
+import { getFirstPartOfFirstName, getShortDisplayName } from '../../../utils/nameUtils.js';
 
 const navItems = [
     { label: 'How It Works', href: '#features' },
@@ -210,13 +211,13 @@ export default function AppAppBar() {
         checkAuth();
     }, []);
 
-    // Generate user initials
+    // Generate user initials (use first part of first name)
     const getUserInitials = () => {
         if (!userData) return '';
-        const firstName = userData.first_name || '';
+        const first = getFirstPartOfFirstName(userData.first_name);
         const lastName = userData.last_name || '';
-        if (firstName && lastName) {
-            return `${firstName[0]}${lastName[0]}`.toUpperCase();
+        if (first && lastName) {
+            return `${first[0]}${lastName[0]}`.toUpperCase();
         }
         if (userData.username) {
             return userData.username.substring(0, 2).toUpperCase();
@@ -224,10 +225,10 @@ export default function AppAppBar() {
         return 'U';
     };
 
-    // Get user full name
+    // Get user full name (first part of first name + last initial, e.g. "Alexandru N.")
     const getUserName = () => {
         if (!userData) return '';
-        const fullName = `${userData.first_name || ''} ${userData.last_name || ''}`.trim();
+        const fullName = getShortDisplayName(userData.first_name, userData.last_name);
         return fullName || userData.username || 'User';
     };
 

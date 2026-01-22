@@ -30,6 +30,7 @@ import { authFetch } from "../../Auth/Utilities/authFetch.jsx";
 import SelectContent from "./SelectContent.jsx";
 import keycloak from "../../Auth/Utilities/keycloak.js";
 import { getMenuItemsForRole } from "./menuConfig.jsx";
+import { getShortDisplayName } from "../../../utils/nameUtils.js";
 
 const drawerWidth = 260;
 
@@ -149,7 +150,7 @@ export default function SideMenu() {
     const role = userData?.role || "";
     const menuItems = getMenuItemsForRole(role);
     const fullName = userData
-        ? `${userData.first_name || ""} ${userData.last_name || ""}`.trim()
+        ? getShortDisplayName(userData.first_name, userData.last_name)
         : "";
 
     const renderMenuItems = (items) => (
@@ -336,7 +337,6 @@ export default function SideMenu() {
             </Box>
 
             {/* User Profile Footer */}
-            {/* User Profile Footer */}
             <Stack
                 direction="row"
                 alignItems="center"
@@ -344,6 +344,7 @@ export default function SideMenu() {
                     p: 1.5,
                     m: 1,
                     borderRadius: 2,
+                    minWidth: 0,
                     justifyContent: open ? 'space-between' : 'center',
                 }}
             >
@@ -358,6 +359,8 @@ export default function SideMenu() {
                         borderRadius: 2,
                         p: 1,
                         flexGrow: 1,
+                        minWidth: 0,
+                        overflow: 'hidden',
                         transition: 'background-color 0.2s ease',
                         '&:hover': {
                             backgroundColor: 'rgba(51, 167, 73, 0.08)',
@@ -367,7 +370,7 @@ export default function SideMenu() {
                     <Box
                         component={motion.div}
                         whileHover={{ scale: 1.1 }}
-                        sx={{ position: 'relative' }}
+                        sx={{ position: 'relative', flexShrink: 0 }}
                     >
                         <Avatar
                             alt={fullName || userData?.username}
@@ -402,12 +405,18 @@ export default function SideMenu() {
                                 initial={{ opacity: 0, x: -10 }}
                                 animate={{ opacity: 1, x: 0 }}
                                 exit={{ opacity: 0, x: -10 }}
-                                sx={{ overflow: "hidden" }}
+                                sx={{ minWidth: 0, overflow: 'hidden', flex: 1 }}
                             >
                                 <Typography
                                     variant="body2"
                                     fontWeight={600}
-                                    sx={{ color: 'white', lineHeight: 1.2, whiteSpace: "nowrap" }}
+                                    sx={{
+                                        color: 'white',
+                                        lineHeight: 1.2,
+                                        whiteSpace: 'nowrap',
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis',
+                                    }}
                                 >
                                     {fullName || userData?.username}
                                 </Typography>
@@ -438,6 +447,7 @@ export default function SideMenu() {
                         }}
                         size="small"
                         sx={{
+                            flexShrink: 0,
                             color: 'rgba(255, 255, 255, 0.5)',
                             ml: 0.5,
                             mr: 2,

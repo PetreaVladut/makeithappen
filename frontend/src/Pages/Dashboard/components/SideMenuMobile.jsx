@@ -24,6 +24,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { authFetch } from "../../Auth/Utilities/authFetch.jsx";
 import { getMenuItemsForRole } from "./menuConfig.jsx";
+import { getShortDisplayName } from "../../../utils/nameUtils.js";
 import OptionsMenu from "./OptionsMenu.jsx";
 import { useCreateDialog } from "../CreateDialogContext.jsx";
 
@@ -79,7 +80,7 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
   const role = userData?.role || "";
   const menuItems = getMenuItemsForRole(role);
   const fullName = userData
-    ? `${userData.first_name || ""} ${userData.last_name || ""}`.trim()
+    ? getShortDisplayName(userData.first_name, userData.last_name)
     : "Guest";
 
   return (

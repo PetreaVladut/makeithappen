@@ -25,6 +25,7 @@ import PersonIcon from "@mui/icons-material/Person";
 import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
 import StarIcon from "@mui/icons-material/Star";
 import axios from "axios";
+import { getFirstPartOfFirstName, getShortDisplayName } from "../../../utils/nameUtils.js";
 
 const glassStyle = {
     background: 'linear-gradient(135deg, rgba(10, 15, 30, 0.95) 0%, rgba(15, 23, 42, 0.95) 100%)',
@@ -108,11 +109,11 @@ const UserProfileDialog = ({ open, onClose, userId }) => {
                                     bgcolor: theme.palette.primary.main,
                                 }}
                             >
-                                {profile.first_name?.[0]}{profile.last_name?.[0]}
+                                {getFirstPartOfFirstName(profile.first_name)?.[0]}{profile.last_name?.[0]}
                             </Avatar>
                             <Box>
                                 <Typography variant="h5" fontWeight="bold" color="white">
-                                    {profile.first_name} {profile.last_name}
+                                    {getShortDisplayName(profile.first_name, profile.last_name)}
                                 </Typography>
                                 <Typography variant="body2" color="gray">
                                     @{profile.username}
