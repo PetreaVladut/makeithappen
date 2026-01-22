@@ -372,7 +372,7 @@ const StepOne = ({ data, setData, errors }) => {
                             })
                         }
                         format="DD/MM/YYYY"
-                        minDate={dayjs()}
+                        minDate={data.startDate ? dayjs(data.startDate) : dayjs()}
                         slotProps={{
                             textField: {
                                 fullWidth: true,

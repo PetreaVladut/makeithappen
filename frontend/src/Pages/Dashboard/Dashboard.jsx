@@ -324,7 +324,7 @@ function DashboardContent(props) {
     const [selectedPost, setSelectedPost] = React.useState(null);
     const [activeTab, setActiveTab] = React.useState("about");
     const location = useLocation();
-    const { searchTerm, statusFilter } = useSearch();
+    const { searchTerm, searchType, statusFilter } = useSearch();
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
     const [mobileDrawerOpen, setMobileDrawerOpen] = React.useState(false);
@@ -511,11 +511,11 @@ function DashboardContent(props) {
 
         if (searchTerm) {
             const term = searchTerm.toLowerCase();
-            list = list.filter(
-                (p) =>
-                    (p.title || '').toLowerCase().includes(term) ||
-                    (p.domain || '').toLowerCase().includes(term)
-            );
+            if (searchType === 'title') {
+                list = list.filter((p) => (p.title || '').toLowerCase().includes(term));
+            } else if (searchType === 'category') {
+                list = list.filter((p) => (p.domain || '').toLowerCase().includes(term));
+            }
         }
         if (location.pathname === "/my-ideas" && statusFilter !== "all") {
             list = list.filter((p) => {
@@ -536,7 +536,7 @@ function DashboardContent(props) {
             const db = b.created_at ? new Date(b.created_at).getTime() : 0;
             return db - da;
         });
-    }, [posts, location.pathname, searchTerm, statusFilter]);
+    }, [posts, location.pathname, searchTerm, searchType, statusFilter]);
 
     const handleCardSelect = useCallback(
         (post) => {
