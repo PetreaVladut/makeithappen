@@ -221,7 +221,7 @@ const StepOne = ({ data, setData, errors }) => {
     return (
         <LocalizationProvider dateAdapter={AdapterDayjs}>
             <Box sx={{ width: "100%", maxWidth: 600, mx: "auto" }}>
-                <Box sx={{ mt: 14, mb: 4, textAlign: "center" }}>
+                <Box sx={{ mt: 4, mb: 3, textAlign: "center" }}>
                     <Typography variant="h4" sx={{ color: "white", fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
                         Share Your Project Idea
                         <RocketLaunchIcon sx={{ color: '#ff5722' }} />
