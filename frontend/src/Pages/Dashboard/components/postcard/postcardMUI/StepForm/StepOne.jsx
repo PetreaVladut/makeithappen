@@ -59,6 +59,102 @@ const StepOne = ({ data, setData, errors }) => {
         "& .MuiSvgIcon-root": {
             color: "rgba(255,255,255,0.7)",
         },
+        "& .MuiIconButton-root": {
+            color: "rgba(255,255,255,0.7)",
+            backgroundColor: "#1e2a3a",
+            "&:hover": {
+                backgroundColor: "#2a3a4a",
+            },
+        },
+        "& .MuiInputAdornment-root": {
+            "& .MuiIconButton-root": {
+                backgroundColor: "#1e2a3a",
+                borderRadius: "8px",
+                "&:hover": {
+                    backgroundColor: "#2a3a4a",
+                },
+            },
+        },
+    };
+
+    // Stiluri pentru popup-ul calendarului (DatePicker)
+    const datePickerSlotProps = {
+        popper: {
+            sx: {
+                "& .MuiPaper-root": {
+                    backgroundColor: "#1e2a3a",
+                    color: "#fff",
+                    border: "1px solid rgba(255,255,255,0.2)",
+                    borderRadius: 2,
+                },
+                "& .MuiPickersDay-root": {
+                    color: "#fff",
+                    "&:hover": {
+                        backgroundColor: "rgba(255,255,255,0.1)",
+                    },
+                    "&.Mui-selected": {
+                        backgroundColor: "#3daa4a !important",
+                        color: "#fff",
+                        "&:hover": {
+                            backgroundColor: "#4bc05a !important",
+                        },
+                    },
+                    "&.MuiPickersDay-today": {
+                        borderColor: "#3daa4a",
+                    },
+                },
+                "& .MuiDayCalendar-weekDayLabel": {
+                    color: "rgba(255,255,255,0.7)",
+                },
+                "& .MuiPickersCalendarHeader-label": {
+                    color: "#fff",
+                },
+                "& .MuiPickersCalendarHeader-switchViewButton": {
+                    color: "#fff",
+                    backgroundColor: "#1e2a3a",
+                    "&:hover": {
+                        backgroundColor: "#2a3a4a",
+                    },
+                },
+                "& .MuiPickersArrowSwitcher-button": {
+                    color: "#fff",
+                    backgroundColor: "#1e2a3a",
+                    "&:hover": {
+                        backgroundColor: "#2a3a4a",
+                    },
+                },
+                "& .MuiPickersYear-yearButton": {
+                    color: "#fff",
+                    "&:hover": {
+                        backgroundColor: "rgba(255,255,255,0.1)",
+                    },
+                    "&.Mui-selected": {
+                        backgroundColor: "#3daa4a !important",
+                        color: "#fff",
+                    },
+                },
+                "& .MuiPickersMonth-monthButton": {
+                    color: "#fff",
+                    "&:hover": {
+                        backgroundColor: "rgba(255,255,255,0.1)",
+                    },
+                    "&.Mui-selected": {
+                        backgroundColor: "#3daa4a !important",
+                        color: "#fff",
+                    },
+                },
+                "& .MuiPickersDay-root.Mui-disabled": {
+                    color: "rgba(255,255,255,0.3)",
+                },
+                "& .MuiIconButton-root": {
+                    color: "rgba(255,255,255,0.7)",
+                    backgroundColor: "#1e2a3a",
+                    "&:hover": {
+                        backgroundColor: "#2a3a4a",
+                    },
+                },
+            },
+        },
     };
 
     const menuProps = {
@@ -261,6 +357,7 @@ const StepOne = ({ data, setData, errors }) => {
                                     },
                                 },
                             },
+                            ...datePickerSlotProps,
                         }}
                     />
 
@@ -288,6 +385,7 @@ const StepOne = ({ data, setData, errors }) => {
                                     },
                                 },
                             },
+                            ...datePickerSlotProps,
                         }}
                     />
                 </Box>
@@ -345,7 +443,8 @@ const StepOne = ({ data, setData, errors }) => {
                                             helperText: milestone.date && !isMilestoneValid(milestone.date)
                                                 ? "Must be between start and end date"
                                                 : "",
-                                        }
+                                        },
+                                        ...datePickerSlotProps,
                                     }}
                                 />
                                 <IconButton

@@ -81,12 +81,7 @@ const PreviewAboutTab = ({ data, previewDocuments = [] }) => {
                 ].map((text, idx) => (
                     <Paper
                         key={idx}
-                        sx={{
-                            p: 1.5,
-                            background: 'rgba(255,255,255,0.1)',
-                            color: '#fff',
-                            borderRadius: '8px',
-                        }}
+                        sx={{ p: 1.5, ...glassStyle }}
                     >
                         {text}
                     </Paper>
@@ -282,11 +277,11 @@ const PreviewAboutTab = ({ data, previewDocuments = [] }) => {
                                             minWidth: 120,
                                         }}
                                     >
-                                        <Typography fontSize={isMobile ? "0.8rem" : "0.9rem"} fontWeight="bold" color="#ff9800">
+                                        <Typography fontSize={isMobile ? "0.8rem" : "0.85rem"} fontWeight="bold" color="#ff9800">
                                             {milestone.title}
                                         </Typography>
                                         <Typography
-                                            fontSize={isMobile ? "0.7rem" : "0.8rem"}
+                                            fontSize={isMobile ? "0.7rem" : "0.75rem"}
                                             color="rgba(255,255,255,0.7)"
                                         >
                                             {milestone.date}
@@ -321,7 +316,7 @@ const PreviewAboutTab = ({ data, previewDocuments = [] }) => {
             <Box
                 sx={{
                     px: isMobile ? 2 : 4,
-                    py: 2,
+                    py: isMobile ? 2 : 3,
                     borderRadius: 2,
                     fontSize: isMobile ? "0.9rem" : "1rem",
                     color: "#fff",
@@ -329,7 +324,8 @@ const PreviewAboutTab = ({ data, previewDocuments = [] }) => {
                     mb: 3,
                     mx: "auto",
                     maxWidth: 650,
-                    background: 'rgba(255,255,255,0.05)',
+                    boxShadow: 1,
+                    ...glassStyle,
                     textAlign: 'left'
                 }}
             >

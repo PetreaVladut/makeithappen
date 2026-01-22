@@ -13,11 +13,11 @@ import {
     TextField,
     Tooltip
 } from "@mui/material";
-import { 
-    ThumbUpAlt, 
-    Favorite, 
-    Delete, 
-    CheckCircle, 
+import {
+    ThumbUpAlt,
+    Favorite,
+    Delete,
+    CheckCircle,
     LocationOn,
     LocalFlorist,
     Factory,
@@ -153,7 +153,7 @@ const renderFormattedHTML = (html) => (
     />
 );
 
-const Postari = ({ posts, activeTab }) => {
+const Postari = ({ posts, activeTab, onApplySuccess }) => {
     const navigate = useNavigate();
     const [individuals, setIndividuals] = useState(posts[0].individuals);
     const [teams, setTeams] = useState(posts[0].teams);
@@ -383,19 +383,20 @@ const Postari = ({ posts, activeTab }) => {
             setApplyDialogOpen(false);
             setApplyAnswers({});
             setPendingApplyType(null);
-            
+
             // Show success dialog
             const successMessage = type === "individual"
                 ? "Application submitted successfully!"
                 : `Your team "${userTeamStatus.team_name}" has successfully applied to this project!`;
             setApplicationSuccessDialog({ open: true, message: successMessage });
-            
+
             await checkApplicationStatus();
+            if (onApplySuccess) onApplySuccess();
 
         } catch (err) {
             console.error("Eroare la aplicare:", err);
             const errorMsg = err.response?.data?.error || "A apărut o eroare la aplicare.";
-            
+
             // Check if it's a profile incomplete error
             if (err.response?.data?.error === "Profile incomplete" && err.response?.data?.missing_fields) {
                 setProfileIncompleteDialog({
@@ -480,16 +481,24 @@ const Postari = ({ posts, activeTab }) => {
                 <Box sx={{ mt: 4 }}>
                     {/* Header Info (Merged from Information) */}
                     <Typography variant="h4" mb={1} fontWeight="bold">
-                        {post.title} {getCategoryIcon(post.domain)}
+                        {post.title}
                     </Typography>
-                    <Typography color="text.secondary" mb={3}>
+                    <Typography color="text.secondary" mb={post.initiator_institution ? 1 : 3}>
                         Posted by: {post.numePrenume} ({post.username})
                     </Typography>
+                    {post.initiator_institution && (
+                        <Typography color="primary.main" fontWeight="600" mb={3} sx={{ fontSize: '1rem', lineHeight: 1.2 }}>
+                            {post.initiator_institution}
+                        </Typography>
+                    )}
 
                     <Divider sx={{ my: 2, borderColor: "rgba(255,255,255,0.2)" }} />
 
                     <Box display="flex" flexWrap="wrap" gap={2} justifyContent="center" mb={3}>
-                        <Paper sx={{ p: 2, ...glassStyle }}>Category: {post.domain}</Paper>
+                        <Paper sx={{ p: 2, ...glassStyle, display: 'flex', alignItems: 'center', gap: 1 }}>
+                            {getCategoryIcon(post.domain)}
+                            Category: {post.domain}
+                        </Paper>
                         <Paper sx={{ p: 2, ...glassStyle }}>Individual Applicants: {individuals}</Paper>
                         <Paper sx={{ p: 2, ...glassStyle }}>Team Applicants: {teams}</Paper>
                         <Paper sx={{ p: 2, ...glassStyle }}>Team Size: {post.size}</Paper>
@@ -869,6 +878,7 @@ const Postari = ({ posts, activeTab }) => {
                                                     message: "Your application has been withdrawn successfully!"
                                                 });
                                                 checkApplicationStatus();
+                                                if (onApplySuccess) onApplySuccess();
                                             } catch (err) {
                                                 setWithdrawResultDialog({
                                                     open: true,
@@ -914,6 +924,7 @@ const Postari = ({ posts, activeTab }) => {
                                                         message: "Team application has been withdrawn successfully!"
                                                     });
                                                     checkApplicationStatus();
+                                                    if (onApplySuccess) onApplySuccess();
                                                 } catch (err) {
                                                     setWithdrawResultDialog({
                                                         open: true,
@@ -1567,10 +1578,10 @@ const Postari = ({ posts, activeTab }) => {
                     }
                 }}
             >
-                <DialogTitle sx={{ 
-                    color: withdrawResultDialog.success ? '#33A749' : '#f44336', 
-                    fontWeight: 'bold', 
-                    textAlign: 'center' 
+                <DialogTitle sx={{
+                    color: withdrawResultDialog.success ? '#33A749' : '#f44336',
+                    fontWeight: 'bold',
+                    textAlign: 'center'
                 }}>
                     {withdrawResultDialog.success ? (
                         <>
@@ -1593,11 +1604,11 @@ const Postari = ({ posts, activeTab }) => {
                     <Button
                         onClick={() => setWithdrawResultDialog({ open: false, success: false, message: "" })}
                         variant="contained"
-                        sx={{ 
-                            bgcolor: withdrawResultDialog.success ? '#33A749' : '#f44336', 
-                            '&:hover': { 
-                                bgcolor: withdrawResultDialog.success ? '#2d8f3f' : '#d32f2f' 
-                            } 
+                        sx={{
+                            bgcolor: withdrawResultDialog.success ? '#33A749' : '#f44336',
+                            '&:hover': {
+                                bgcolor: withdrawResultDialog.success ? '#2d8f3f' : '#d32f2f'
+                            }
                         }}
                     >
                         OK

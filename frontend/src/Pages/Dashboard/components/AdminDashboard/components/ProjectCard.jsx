@@ -39,18 +39,18 @@ function stripHtml(html) {
 }
 
 export default function ProjectCard({
-                                        project,
-                                        updateProjectStatus,
-                                        toggleProjectSelection,
-                                        selectedIds = [],
-                                        handleOpenDetails,
-                                        onRequestDelete,
-                                        getIndustryLabel,
-                                        index = 0,
-                                        pinnedProjects = [],
-                                        togglePinProject,
-                                        showOnlyPinned = false
-                                    }) {
+    project,
+    updateProjectStatus,
+    toggleProjectSelection,
+    selectedIds = [],
+    handleOpenDetails,
+    onRequestDelete,
+    getIndustryLabel,
+    index = 0,
+    pinnedProjects = [],
+    togglePinProject,
+    showOnlyPinned = false
+}) {
     const [expanded, setExpanded] = useState(false);
     const [popoverOpen, setPopoverOpen] = useState(false);
     const [anchorEl, setAnchorEl] = useState(null);
@@ -78,8 +78,8 @@ export default function ProjectCard({
                 if (individualsRes.ok && teamsRes.ok) {
                     const individuals = await individualsRes.json();
                     const teams = await teamsRes.json();
-                    
-                    const pendingCount = 
+
+                    const pendingCount =
                         individuals.filter(a => a.status === 'pending').length +
                         teams.filter(t => t.status === 'pending').length;
 
@@ -145,9 +145,9 @@ export default function ProjectCard({
 
                     {/* Applicants Badge */}
                     {(applicantsCount.individual > 0 || applicantsCount.team > 0) && (
-                        <Stack 
-                            direction="row" 
-                            spacing={0.5} 
+                        <Stack
+                            direction="row"
+                            spacing={0.5}
                             sx={{ position: 'absolute', top: 8, left: 8, zIndex: 10 }}
                         >
                             {applicantsCount.pending > 0 && (

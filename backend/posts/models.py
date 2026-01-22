@@ -23,6 +23,8 @@ class IdeaPost(models.Model):
     application_questions = JSONField(blank=True, null=True, default=list)  # For individual applicants
     team_application_questions = JSONField(blank=True, null=True, default=list)  # For team applicants
     milestones = JSONField(blank=True, null=True, default=list)  # List of {title: str, date: str} between start and end
+    partner_institution = models.CharField(max_length=255, blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
     def clean(self):

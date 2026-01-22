@@ -6,7 +6,23 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import AddIcon from "@mui/icons-material/Add";
-import { Dialog, DialogContent } from "@mui/material";
+import { Dialog, DialogContent, Chip, Card, CardActionArea, CardContent } from "@mui/material";
+import {
+    CalendarToday,
+    Business,
+    RocketLaunch,
+    Groups,
+    TaskAlt,
+    ErrorOutline,
+    InfoOutlined,
+    LocalFlorist,
+    Factory,
+    Palette,
+    DirectionsCar,
+    Public,
+    HelpOutline,
+    ArrowForwardIos
+} from "@mui/icons-material";
 import { useLocation } from "react-router-dom";
 import { useTheme, useMediaQuery } from "@mui/material";
 import { motion } from "framer-motion";
@@ -27,7 +43,6 @@ import TeamPage from "./components/Team/TeamPage.jsx";
 import TeamAbout from "./components/Team/TeamAbout.jsx";
 import RoleSelectionDialog from "./components/RoleSelectionDialog.jsx";
 
-
 import {
     chartsCustomizations,
     dataGridCustomizations,
@@ -42,7 +57,6 @@ const xThemeComponents = {
     ...treeViewCustomizations,
 };
 
-import { Card, CardActionArea, CardContent } from "@mui/material";
 import SideMenuMobile from "./components/SideMenuMobile.jsx";
 import { CreateDialogProvider, useCreateDialog } from "./CreateDialogContext.jsx";
 import { useEffect, useState } from "react";
@@ -53,93 +67,237 @@ const stripHtml = (html) => {
     const tmp = document.createElement("div");
     tmp.innerHTML = html;
     const text = tmp.textContent || tmp.innerText || "";
-    return text.length > 100 ? text.substring(0, 100) + "..." : text;
+    return text.length > 80 ? text.substring(0, 80) + "..." : text;
 };
 
-const PostPreviewCard = ({ title, description, category, onClick, statusBadge }) => {
-    const isTeamBadge = statusBadge && statusBadge.includes("Team:");
-    const badgeColor = isTeamBadge
-        ? "primary.main"
-        : statusBadge === "Published"
-            ? "success.main"
-            : statusBadge === "Pending"
-                ? "warning.main"
-                : "error.main";
+const getCategoryIcon = (category) => {
+    const iconStyle = { fontSize: 24 };
+    const icons = {
+        "Agriculture and Food Industry": <LocalFlorist sx={{ ...iconStyle, color: '#4caf50' }} />,
+        "Energy Efficiency and Sustainable Construction": <Factory sx={{ ...iconStyle, color: '#ff9800' }} />,
+        "Cultural and Creative Industries": <Palette sx={{ ...iconStyle, color: '#9c27b0' }} />,
+        "Manufacturing and Processing Industry": <Factory sx={{ ...iconStyle, color: '#2196f3' }} />,
+        "IT&C and Automotive": <DirectionsCar sx={{ ...iconStyle, color: '#f44336' }} />,
+        "Tourism, Health and Quality of Life": <Public sx={{ ...iconStyle, color: '#00bcd4' }} />,
+    };
+    return icons[category] || <RocketLaunch sx={{ ...iconStyle, color: '#2196f3' }} />;
+};
+
+const PostPreviewCard = ({ title, onClick, statusBadge, startDate, endDate, applicationStatus, partnerInstitution, createdAt }) => {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const end = endDate ? new Date(endDate) : null;
+    if (end) end.setHours(0, 0, 0, 0);
+    const isActive = end ? today <= end : true;
+
+    const getStatusStyle = () => {
+        if (!applicationStatus) return {
+            bgcolor: 'transparent',
+            color: 'transparent',
+            border: 'none',
+            display: 'none'
+        };
+        switch (applicationStatus.toLowerCase()) {
+            case 'accepted': return {
+                bgcolor: '#2e7d32', // Stronger green
+                color: '#ffffff',
+                border: 'none',
+                display: 'flex'
+            };
+            case 'pending': return {
+                bgcolor: '#455a64', // Stronger slate
+                color: '#ffffff',
+                border: 'none',
+                display: 'flex'
+            };
+            case 'rejected': return {
+                bgcolor: '#800020', // Solid burgundy
+                color: '#ffffff',
+                border: 'none',
+                display: 'flex'
+            };
+            default: return {
+                bgcolor: alpha('#9e9e9e', 0.8),
+                color: '#ffffff',
+                border: 'none',
+                display: 'flex'
+            };
+        }
+    };
+
+    const statusStyle = getStatusStyle();
+
+    const formatDate = (dateStr) => {
+        if (!dateStr) return 'N/A';
+        try {
+            const date = new Date(dateStr);
+            return date.toLocaleDateString('ro-RO');
+        } catch (e) {
+            return dateStr;
+        }
+    };
 
     return (
         <Card
+            component={motion.div}
+            whileHover={{ y: -5, transition: { duration: 0.2 } }}
             sx={(theme) => ({
-                width: 250,
-                height: 250,
+                width: 300,
+                height: 240,
                 display: "flex",
                 flexDirection: "column",
-                justifyContent: "space-around",
-                textAlign: "center",
-                bgcolor: theme.palette.mode === 'dark' ? 'grey.900' : 'grey.100',
-                color: "text.primary",
-                borderRadius: 3,
+                borderRadius: '20px',
                 position: "relative",
-                transition: "transform 0.2s, box-shadow 0.2s",
-                border: `1px solid ${theme.palette.divider}`,
+                overflow: 'hidden',
+                background: theme.palette.mode === 'dark'
+                    ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.9) 0%, rgba(30, 41, 59, 0.8) 100%)'
+                    : 'linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(248, 250, 252, 1) 100%)',
+                backdropFilter: 'blur(12px)',
+                border: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
+                boxShadow: theme.palette.mode === 'dark'
+                    ? '0 4px 20px rgba(0,0,0,0.4)'
+                    : '0 10px 30px rgba(0,0,0,0.08)',
+                transition: "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
                 "&:hover": {
-                    transform: "translateY(-4px)",
-                    boxShadow: theme.palette.mode === 'dark'
-                        ? "0 4px 20px rgba(0,0,0,0.6)"
-                        : "0 4px 20px rgba(0,0,0,0.15)",
+                    boxShadow: '0 20px 40px rgba(0,0,0,0.12)',
+                    borderColor: alpha('#4caf50', 0.4),
+                    backgroundColor: alpha('#4caf50', 0.04), // Pale green hover
                 },
             })}
         >
-            {statusBadge && (
-                <Box
-                    sx={{
-                        position: "absolute",
-                        top: 12,
-                        right: 12,
-                        bgcolor: badgeColor,
-                        color: "white",
-                        fontSize: 12,
-                        fontWeight: "bold",
+            <CardActionArea
+                onClick={onClick}
+                sx={{
+                    height: "100%",
+                    p: 3,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    textAlign: 'center',
+                    gap: 1.5,
+                    position: 'relative',
+                    "& .MuiCardActionArea-focusHighlight": {
+                        display: "none",
+                    },
+                    "&:focus-visible": {
+                        outline: "none",
+                    }
+                }}
+            >
+                {/* Status Chips - Positioned Top Right */}
+                <Box sx={{
+                    position: 'absolute',
+                    top: 12,
+                    right: 12,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-end',
+                    gap: 0.5,
+                    zIndex: 2
+                }}>
+                    <Box sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 0.8,
+                        bgcolor: 'rgba(15, 23, 42, 0.8)',
+                        borderRadius: '20px',
                         px: 1.5,
                         py: 0.5,
-                        borderRadius: 1,
-                        zIndex: 1,
-                        pointerEvents: "none",
-                        maxWidth: "calc(100% - 24px)",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
+                        border: '1px solid rgba(255,255,255,0.15)',
+                        backdropFilter: 'blur(4px)',
+                        boxShadow: '0 2px 8px rgba(0,0,0,0.2)'
+                    }}>
+                        <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: isActive ? '#4caf50' : '#f44336' }} />
+                        <Typography sx={{ color: '#fff', fontSize: '0.6rem', fontWeight: 850, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                            {isActive ? 'Active' : 'Inactive'}
+                        </Typography>
+                    </Box>
+                    {statusBadge && (
+                        <Box sx={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 0.8,
+                            bgcolor: 'rgba(15, 23, 42, 0.7)',
+                            borderRadius: '20px',
+                            px: 1.2,
+                            py: 0.4,
+                            border: '1px solid rgba(255,255,255,0.1)',
+                            backdropFilter: 'blur(4px)'
+                        }}>
+                            <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>
+                                {statusBadge}
+                            </Typography>
+                        </Box>
+                    )}
+                </Box>
+
+                <Typography
+                    variant="h5"
+                    sx={{
+                        fontWeight: 800,
+                        color: 'text.primary',
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                        fontSize: '1.25rem',
+                        lineHeight: 1.3,
+                        mt: 2,
+                        mb: 1,
+                        width: '100%'
                     }}
                 >
-                    {statusBadge}
+                    {title}
+                </Typography>
+
+                <Stack spacing={0.8} sx={{ width: '100%', alignItems: 'center' }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <CalendarToday sx={{ fontSize: 13, color: 'primary.main' }} />
+                        <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
+                            {formatDate(startDate)}
+                        </Typography>
+                    </Box>
+
+                    {partnerInstitution && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2 }}>
+                            <Business sx={{ fontSize: 13, color: 'primary.main' }} />
+                            <Typography
+                                variant="caption"
+                                sx={{
+                                    color: 'text.primary',
+                                    fontWeight: 700,
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                    maxWidth: '220px'
+                                }}
+                            >
+                                {partnerInstitution}
+                            </Typography>
+                        </Box>
+                    )}
+                </Stack>
+
+                <Box sx={(theme) => ({
+                    mt: 'auto',
+                    width: '100%',
+                    display: statusStyle.display,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    py: 1,
+                    borderRadius: '30px', // Pill shape
+                    bgcolor: statusStyle.bgcolor,
+                    border: statusStyle.border, // Use full border instead of just top
+                    mb: 0.5
+                })}>
+                    <Typography variant="caption" sx={{ fontWeight: 900, color: statusStyle.color, textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: 1 }}>
+                        {applicationStatus}
+                    </Typography>
                 </Box>
-            )}
-            <CardActionArea onClick={onClick} sx={{ height: "100%", p: 2 }}>
-                <CardContent>
-                    <Typography variant="h6" fontWeight="bold" gutterBottom>
-                        {title}
-                    </Typography>
-                    <Typography variant="subtitle2" color="primary.light" gutterBottom>
-                        {category}
-                    </Typography>
-                    <Typography
-                        variant="body2"
-                        color="text.secondary"
-                        sx={{
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            display: "-webkit-box",
-                            WebkitLineClamp: 3,
-                            WebkitBoxOrient: "vertical",
-                        }}
-                    >
-                        {stripHtml(description)}
-                    </Typography>
-                </CardContent>
             </CardActionArea>
         </Card>
     );
 };
-
 
 function DashboardContent(props) {
     const {
@@ -147,7 +305,7 @@ function DashboardContent(props) {
         createKey,
         openDialog,
         closeDialog,
-    } = useCreateDialog(); // ✅ Use context
+    } = useCreateDialog();
     const [adminSelectedPost, setAdminSelectedPost] = React.useState(null);
     const [selectedPost, setSelectedPost] = React.useState(null);
     const [activeTab, setActiveTab] = React.useState("about");
@@ -186,7 +344,6 @@ function DashboardContent(props) {
             .then((res) => res.json())
             .then((data) => {
                 setUserData(data);
-                // Show pop-up whenever user needs role selection
                 if (data.needs_role_selection) {
                     setShowRoleSelection(true);
                 } else {
@@ -199,56 +356,35 @@ function DashboardContent(props) {
     const handleRoleSelected = (updatedUserData) => {
         setUserData(updatedUserData);
         setShowRoleSelection(false);
-        // Dispatch custom event to notify SideMenu about role change
         window.dispatchEvent(new CustomEvent('userRoleUpdated', { detail: updatedUserData }));
     };
 
     const role = userData?.role || "";
 
-    React.useEffect(() => {
-        const fetchAll = async () => {
-            try {
-                const [postsRes, indsRes, myPostsRes, appsRes] = await Promise.all([
-                    fetch("/api/posts/public/"),
-                    fetch("/api/posts/industries/"),
-                    fetch("/api/posts/my-posts/", {
-                        headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
-                    }),
-                    fetch("/api/applications/posts/my-applications/", {
-                        headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
-                    }),
-                ]);
-                const [postsData, indsData, myPostsData, appsData] = await Promise.all([
-                    postsRes.json(),
-                    indsRes.json(),
-                    myPostsRes.json(),
-                    appsRes.json(),
-                ]);
+    const fetchAll = async () => {
+        try {
+            const [postsRes, indsRes, myPostsRes, appsRes] = await Promise.all([
+                fetch("/api/posts/public/"),
+                fetch("/api/posts/industries/"),
+                fetch("/api/posts/my-posts/", {
+                    headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
+                }),
+                fetch("/api/applications/posts/my-applications/", {
+                    headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
+                }),
+            ]);
+            const [postsData, indsData, myPostsData, appsData] = await Promise.all([
+                postsRes.json(),
+                indsRes.json(),
+                myPostsRes.json(),
+                appsRes.json(),
+            ]);
 
-                const indMap = {};
-                indsData.forEach((i) => (indMap[i.id] = i.label));
-                const postMap = {};
-                postsData.forEach((p) => {
-                    postMap[p.id] = {
-                        id: p.id,
-                        title: p.nume,
-                        description: p.descriere,
-                        domain: indMap[p.industrie] || "Necunoscut",
-                        individuals: p.nr_de_utilizatori,
-                        teams: 0,
-                        size: p.nr_max_de_utilizatori,
-                        start: p.data_inceput,
-                        end: p.data_final,
-                        username: p.username,
-                        numePrenume: p.numePrenume,
-                        documents: p.documents,
-                        application_questions: p.application_questions || [],
-                        team_application_questions: p.team_application_questions || [],
-                        milestones: p.milestones || [],
-                    };
-                });
-
-                const myIdeasParsed = myPostsData.map((p) => ({
+            const indMap = {};
+            indsData.forEach((i) => (indMap[i.id] = i.label));
+            const postMap = {};
+            postsData.forEach((p) => {
+                postMap[p.id] = {
                     id: p.id,
                     title: p.nume,
                     description: p.descriere,
@@ -260,43 +396,73 @@ function DashboardContent(props) {
                     end: p.data_final,
                     username: p.username,
                     numePrenume: p.numePrenume,
-                    enable_disable: p.enable_disable,
-                    isPending: p.isPending,
                     documents: p.documents,
                     application_questions: p.application_questions || [],
                     team_application_questions: p.team_application_questions || [],
                     milestones: p.milestones || [],
-                }));
+                    partner_institution: p.partner_institution || null,
+                    initiator_institution: p.initiator_institution || null,
+                    created_at: p.created_at || null,
+                };
+            });
 
-                const grouped = { applied: [], accepted: [], rejected: [] };
-                if (Array.isArray(appsData.applications)) {
-                    appsData.applications.forEach((a) => {
-                        const base = postMap[a.idea_id];
-                        if (!base) return;
-                        const entry = {
-                            ...base,
-                            status: a.status,
-                            applied_at: a.applied_at,
-                            application_type: a.application_type || "individual",
-                            team_name: a.team_name || null
-                        };
-                        if (a.status === "pending") grouped.applied.push(entry);
-                        else if (a.status === "accepted") grouped.accepted.push(entry);
-                        else if (a.status === "rejected") grouped.rejected.push(entry);
-                    });
-                }
+            const myIdeasParsed = myPostsData.map((p) => ({
+                id: p.id,
+                title: p.nume,
+                description: p.descriere,
+                domain: indMap[p.industrie] || "Necunoscut",
+                individuals: p.nr_de_utilizatori,
+                teams: 0,
+                size: p.nr_max_de_utilizatori,
+                start: p.data_inceput,
+                end: p.data_final,
+                username: p.username,
+                numePrenume: p.numePrenume,
+                enable_disable: p.enable_disable,
+                isPending: p.isPending,
+                documents: p.documents,
+                application_questions: p.application_questions || [],
+                team_application_questions: p.team_application_questions || [],
+                milestones: p.milestones || [],
+                partner_institution: p.partner_institution || null,
+                initiator_institution: p.initiator_institution || null,
+                created_at: p.created_at || null,
+            }));
 
-                setPosts({
-                    home: Object.values(postMap),
-                    applied: grouped.applied,
-                    accepted: grouped.accepted,
-                    rejected: grouped.rejected,
-                    myIdeas: myIdeasParsed,
+            const grouped = { applied: [], accepted: [], rejected: [] };
+            if (Array.isArray(appsData.applications)) {
+                appsData.applications.forEach((a) => {
+                    const base = postMap[a.idea_id];
+                    if (!base) return;
+
+                    postMap[a.idea_id].status = a.status;
+
+                    const entry = {
+                        ...base,
+                        status: a.status,
+                        applied_at: a.applied_at,
+                        application_type: a.application_type || "individual",
+                        team_name: a.team_name || null
+                    };
+                    if (a.status === "pending") grouped.applied.push(entry);
+                    else if (a.status === "accepted") grouped.accepted.push(entry);
+                    else if (a.status === "rejected") grouped.rejected.push(entry);
                 });
-            } catch (e) {
-                console.error(e);
             }
-        };
+
+            setPosts({
+                home: Object.values(postMap),
+                applied: grouped.applied,
+                accepted: grouped.accepted,
+                rejected: grouped.rejected,
+                myIdeas: myIdeasParsed,
+            });
+        } catch (e) {
+            console.error(e);
+        }
+    };
+
+    React.useEffect(() => {
         fetchAll();
     }, [location.pathname]);
 
@@ -378,10 +544,11 @@ function DashboardContent(props) {
                     component="main"
                     sx={(theme) => ({
                         flexGrow: 1,
-                        backgroundColor: theme.vars
-                            ? `rgba(${theme.vars.palette.background.defaultChannel} / 1)`
-                            : alpha(theme.palette.background.default, 1),
+                        background: theme.palette.mode === 'dark'
+                            ? 'linear-gradient(180deg, #0f172a 0%, #1e293b 100%)'
+                            : 'linear-gradient(180deg, #f8f9fa 0%, #e9ecef 100%)', // Grey gradient background
                         overflow: "auto",
+                        minHeight: '100vh'
                     })}
                 >
                     <Stack
@@ -447,9 +614,12 @@ function DashboardContent(props) {
                                                 <PostPreviewCard
                                                     key={`${p.id}-${p.application_type || 'default'}`}
                                                     title={p.title}
-                                                    description={p.description}
-                                                    category={p.domain}
                                                     statusBadge={statusBadge}
+                                                    startDate={p.start}
+                                                    endDate={p.end}
+                                                    createdAt={p.created_at}
+                                                    applicationStatus={p.status}
+                                                    partnerInstitution={p.initiator_institution || p.partner_institution}
                                                     onClick={() => {
                                                         if (location.pathname === "/new-projects") {
                                                             setAdminSelectedPost(p);
@@ -558,18 +728,17 @@ function DashboardContent(props) {
                                 textAlign: "center",
                             }}
                         >
-                            <Postari posts={[selectedPost]} activeTab={activeTab} colorButtons="primary" />
+                            <Postari posts={[selectedPost]} activeTab={activeTab} colorButtons="primary" onApplySuccess={fetchAll} />
                         </Box>
                     </DialogContent>
                 </Dialog>
             )}
 
-            {/* Role Selection Dialog for Social Login Users */}
             <RoleSelectionDialog
                 open={showRoleSelection}
                 userData={userData}
                 onRoleSelected={handleRoleSelected}
-                onClose={() => { }} // Prevent closing
+                onClose={() => { }}
             />
         </AppTheme>
     );

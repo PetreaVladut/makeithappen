@@ -18,6 +18,8 @@ class PostSerializer(serializers.ModelSerializer):
     username = serializers.SerializerMethodField()
     numePrenume = serializers.SerializerMethodField()
     documents = serializers.SerializerMethodField()
+    partner_institution = serializers.CharField(required=False, allow_null=True)
+    initiator_institution = serializers.SerializerMethodField()
 
     class Meta:
         model = IdeaPost
@@ -25,9 +27,9 @@ class PostSerializer(serializers.ModelSerializer):
             'id', 'user', 'nume', 'industrie', 'descriere',
             'data_inceput', 'data_final', 'nr_de_utilizatori',
             'nr_max_de_utilizatori', 'enable_disable',
-            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones'
+            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'created_at', 'initiator_institution'
         )
-        read_only_fields = ['user']
+        read_only_fields = ['user', 'created_at']
 
     def get_username(self, obj):
         return obj.user.username
@@ -37,6 +39,12 @@ class PostSerializer(serializers.ModelSerializer):
 
     def get_documents(self, obj):
         return obj.documents if obj.documents else []
+
+    def get_initiator_institution(self, obj):
+        try:
+            return obj.user.profile.university
+        except:
+            return None
 
     def validate_data_inceput(self, value):
         today = now().date()
@@ -123,13 +131,14 @@ class PublicPostSerializer(serializers.ModelSerializer):
     username = serializers.SerializerMethodField()
     numePrenume = serializers.SerializerMethodField()
     documents = serializers.SerializerMethodField()
+    initiator_institution = serializers.SerializerMethodField()
 
     class Meta:
         model = IdeaPost
         fields = ('id', 'user', 'nume', 'industrie', 'descriere',
                   'data_inceput', 'data_final', 'nr_de_utilizatori',
-                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones')
-        read_only_fields = ['user']
+                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'created_at', 'initiator_institution')
+        read_only_fields = ['user', 'created_at']
 
     def get_username(self, obj):
         return obj.user.username
@@ -139,3 +148,9 @@ class PublicPostSerializer(serializers.ModelSerializer):
 
     def get_documents(self, obj):
         return obj.documents if obj.documents else []
+
+    def get_initiator_institution(self, obj):
+        try:
+            return obj.user.profile.university
+        except:
+            return None

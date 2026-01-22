@@ -11,7 +11,20 @@ const PreviewDialog = ({ open, onClose, data }) => {
     const [activeTab, setActiveTab] = useState("about");
 
     return (
-        <Dialog open={open} onClose={onClose} fullWidth maxWidth="md">
+        <Dialog
+            open={open}
+            onClose={onClose}
+            fullWidth
+            maxWidth="md"
+            PaperProps={{
+                sx: {
+                    background: 'linear-gradient(135deg, rgba(10, 15, 30, 0.97) 0%, rgba(15, 23, 42, 0.97) 100%)',
+                    backdropFilter: 'blur(10px)',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    boxShadow: '0 8px 32px 0 rgba(10, 15, 30, 0.37)',
+                }
+            }}
+        >
             <TopBarButtons activeTab={activeTab} setActiveTab={setActiveTab} onClose={onClose} />
             <DialogContent
                 sx={{
@@ -27,6 +40,7 @@ const PreviewDialog = ({ open, onClose, data }) => {
                     textAlign: "center",
                     overflowX: "hidden",
                     overflowY: "auto",
+                    background: 'transparent',
                 }}>
                 {activeTab === "about" && (
                     <PreviewAboutTab
