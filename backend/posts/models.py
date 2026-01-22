@@ -25,6 +25,7 @@ class IdeaPost(models.Model):
     milestones = JSONField(blank=True, null=True, default=list)  # List of {title: str, date: str} between start and end
     partner_institution = models.CharField(max_length=255, blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    last_edited_at = models.DateTimeField(blank=True, null=True)  # Track last edit for rate limiting
 
 
     def clean(self):

@@ -11,7 +11,7 @@ from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from applications.models import Notification
+from applications.models import Notification, IdeaApplication, TeamApplication
 from .models import IdeaPost, Industry, TeamMember, Team
 from .post_serializers import PostSerializer, IndustrySerializer, TeamSerializer, PublicPostSerializer
 
@@ -109,13 +109,49 @@ def delete_post(request, post_id):
 def update_post(request, post_id):
     post = get_object_or_404(IdeaPost, id=post_id)
     profile = request.user.profile
-    if post.user != request.user and profile.role != "admin":
+    is_admin = profile.role == "admin"
+    
+    # Check permission
+    if post.user != request.user and not is_admin:
         return Response({"error": "You do not have permission to update this post."}, status=status.HTTP_403_FORBIDDEN)
+    
+    # Check edit rate limit for non-admins (1 edit per day)
+    if not is_admin and post.last_edited_at:
+        time_since_edit = timezone.now() - post.last_edited_at
+        if time_since_edit < timedelta(days=1):
+            hours_remaining = 24 - (time_since_edit.total_seconds() / 3600)
+            return Response({
+                "error": f"You can only edit your project once per day. Please wait {int(hours_remaining)} hours before editing again.",
+                "hours_remaining": hours_remaining
+            }, status=status.HTTP_429_TOO_MANY_REQUESTS)
+    
     serializer = PostSerializer(post, data=request.data, partial=True)
     if serializer.is_valid():
         serializer.save()
+        # Update last_edited_at for non-admins
+        if not is_admin:
+            post.last_edited_at = timezone.now()
+            post.save(update_fields=['last_edited_at'])
+        # Notify Owner
         mesaj = f"Your idea '{post.nume}' has been updated successfully!"
-        send_notification(post.user, mesaj)
+        send_notification(post.user, mesaj, subject="Project Update - MakeItHappen")
+
+        # Notify Accepted Individual Participants
+        accepted_apps = IdeaApplication.objects.filter(idea_post=post, status='accepted')
+        for app in accepted_apps:
+            if app.user != post.user:
+                participant_msg = f"The project '{post.nume}' you have joined has been updated."
+                send_notification(app.user, participant_msg, subject="Project Update - MakeItHappen")
+
+        # Notify Accepted Team Participants
+        accepted_teams = TeamApplication.objects.filter(idea_post=post, status='accepted')
+        for t_app in accepted_teams:
+            members = TeamMember.objects.filter(team=t_app.team)
+            for m in members:
+                if m.user != post.user:
+                    participant_msg = f"The project '{post.nume}' your team has joined has been updated."
+                    send_notification(m.user, participant_msg, subject="Project Update - MakeItHappen")
+
         return Response({'message': 'The post has been updated successfully!', 'post': serializer.data}, status=status.HTTP_200_OK)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 

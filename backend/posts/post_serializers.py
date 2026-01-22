@@ -47,6 +47,10 @@ class PostSerializer(serializers.ModelSerializer):
             return None
 
     def validate_data_inceput(self, value):
+        # Allow keeping the same start date on update even if it's in the past
+        if self.instance and self.instance.data_inceput == value:
+            return value
+
         today = now().date()
         if value < today:
             raise serializers.ValidationError("Start date cannot be in the past.")

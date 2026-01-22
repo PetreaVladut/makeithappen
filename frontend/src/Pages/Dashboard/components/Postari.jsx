@@ -11,7 +11,9 @@ import {
     DialogContent,
     DialogActions,
     TextField,
-    Tooltip
+    Tooltip,
+    Snackbar,
+    Alert
 } from "@mui/material";
 import {
     ThumbUpAlt,
@@ -41,11 +43,13 @@ import {
     CalendarToday,
     Place,
     EmojiEvents,
-    WorkspacePremium
+    WorkspacePremium,
+    Edit // Adding Edit icon
 } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import UserProfileDialog from "./UserProfileDialog";
+import EditProjectWizard from "./postcard/postcardMUI/StepForm/EditProjectWizard";
 
 const getCategoryIcon = (category) => {
     const icons = {
@@ -188,6 +192,8 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
 
     // Config for delete functionality
     const [currentUser, setCurrentUser] = useState(null);
+    const [editDialogOpen, setEditDialogOpen] = useState(false);
+    const [successSnackbar, setSuccessSnackbar] = useState(false);
 
     const post = posts[0];
     // individuals now includes both individual applicants and team members
@@ -752,9 +758,22 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                         </Typography>
                     )}
 
-                    {/* Delete Project Button for Owner */}
-                    {currentUser && post.username === currentUser.username && (
-                        <Box display="flex" justifyContent="center" mt={4}>
+                    {/* Edit and Delete Project Buttons for Owner or Admin */}
+                    {/* Debug info: {console.log("Current Check:", { currentUser: currentUser?.username, postUser: post.username, role: currentUser?.role })} */}
+                    {currentUser && (post.username === currentUser.username || currentUser.role === 'admin') && (
+                        <Box display="flex" justifyContent="center" gap={2} mt={4}>
+                            <Button
+                                variant="contained"
+                                color="primary"
+                                startIcon={<Edit />}
+                                onClick={() => setEditDialogOpen(true)}
+                                sx={{
+                                    bgcolor: 'primary.main',
+                                    '&:hover': { bgcolor: 'primary.dark' }
+                                }}
+                            >
+                                Edit Project
+                            </Button>
                             <Button
                                 variant="contained"
                                 color="error"
@@ -769,6 +788,53 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                             </Button>
                         </Box>
                     )}
+
+                    {/* Edit Project Dialog */}
+                    <Dialog
+                        open={editDialogOpen}
+                        onClose={() => setEditDialogOpen(false)}
+                        fullWidth
+                        maxWidth={false}
+                        PaperProps={{
+                            sx: {
+                                width: { xs: "100vw", sm: "1000px" },
+                                height: { xs: "100vh", sm: "650px" },
+                                borderRadius: { xs: 0, sm: 3 },
+                                background: 'linear-gradient(135deg, rgba(10, 15, 30, 0.97) 0%, rgba(15, 23, 42, 0.97) 100%)',
+                                backdropFilter: 'blur(10px)',
+                                border: '1px solid rgba(255, 255, 255, 0.08)',
+                                boxShadow: '0 8px 32px 0 rgba(10, 15, 30, 0.37)'
+                            }
+                        }}
+                    >
+                        <IconButton
+                            onClick={() => setEditDialogOpen(false)}
+                            sx={{
+                                position: 'absolute',
+                                top: { xs: 38, sm: 8 },
+                                right: 24,
+                                bgcolor: "#b91c1c",
+                                color: "white",
+                                padding: "4px",
+                                minWidth: "28px",
+                                width: "32px", height: "32px",
+                                zIndex: 1000,
+                                "&:hover": { bgcolor: "#991b1b" },
+                            }}
+                        >
+                            <Cancel sx={{ fontSize: 18 }} />
+                        </IconButton>
+
+                        <EditProjectWizard
+                            project={post}
+                            onClose={() => setEditDialogOpen(false)}
+                            onUpdateSuccess={() => {
+                                setEditDialogOpen(false);
+                                setSuccessSnackbar(true);
+                                setTimeout(() => window.location.reload(), 1500);
+                            }}
+                        />
+                    </Dialog>
                 </Box>
             )}
 
@@ -1622,6 +1688,17 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                 onClose={() => setProfileDialog({ open: false, userId: null })}
                 userId={profileDialog.userId}
             />
+
+            <Snackbar
+                open={successSnackbar}
+                autoHideDuration={6000}
+                onClose={() => setSuccessSnackbar(false)}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+            >
+                <Alert onClose={() => setSuccessSnackbar(false)} severity="success" sx={{ width: '100%' }}>
+                    Project updated successfully!
+                </Alert>
+            </Snackbar>
         </Box >
     );
 };

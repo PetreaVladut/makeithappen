@@ -280,15 +280,16 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                     )}
                 </Stack>
 
-                <Box sx={{ mt: 'auto', width: '100%', display: statusStyle.display, flexDirection: 'column', alignItems: 'center', gap: 0.25, mb: 0.5 }}>
+                <Box sx={{ mt: 'auto', width: '100%', display: statusStyle.display, flexDirection: 'column', alignItems: 'center', gap: 0, mb: 0 }}>
                     <Typography
                         variant="caption"
                         sx={{
-                            fontSize: '0.6rem',
+                            fontSize: '0.55rem', // Smaller label
                             fontWeight: 600,
                             color: 'text.secondary',
                             opacity: 0.85,
-                            letterSpacing: 0.3
+                            letterSpacing: 0.3,
+                            mb: 0.2 // Minimal margin
                         }}
                     >
                         Your status for this project:
@@ -298,12 +299,12 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        py: 1,
+                        py: 0.3, // VERY Compact padding
                         borderRadius: '30px',
                         bgcolor: statusStyle.bgcolor,
                         border: statusStyle.border
                     }}>
-                        <Typography variant="caption" sx={{ fontWeight: 900, color: statusStyle.color, textTransform: 'uppercase', fontSize: '0.75rem', letterSpacing: 1 }}>
+                        <Typography variant="caption" sx={{ fontWeight: 900, color: statusStyle.color, textTransform: 'uppercase', fontSize: '0.65rem', letterSpacing: 1 }}>
                             {applicationStatus}
                         </Typography>
                     </Box>

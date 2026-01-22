@@ -36,3 +36,22 @@ export const createPost = async (payload) => {
 
     return res.data;
 };
+
+// Update an existing post
+export const updatePost = async (postId, payload) => {
+    const token = localStorage.getItem("accessToken");
+
+    const isFormData = payload instanceof FormData;
+
+    // Use PUT request for updates
+    // Note: If using FormData with PUT in Django/DRF, sometimes it's tricky. 
+    // Usually standard multipart/form-data works fine with DRF if Parsers are set right.
+    const res = await axios.put(`/api/posts/update/${postId}/`, payload, {
+        headers: {
+            Authorization: `Bearer ${token}`,
+            ...(isFormData ? {} : { "Content-Type": "application/json" }), // Let axios handle FormData content-type (boundary)
+        },
+    });
+
+    return res.data;
+};
