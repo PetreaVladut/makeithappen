@@ -34,10 +34,7 @@ import { getFirstPartOfFirstName, getShortDisplayName } from '../../../utils/nam
 const navItems = [
     { label: 'How It Works', href: '#features' },
     { label: 'Innovation in Action', href: '#testimonials' },
-    { label: 'Highlights', href: '#highlights' },
-    { label: 'Get Involved', href: '#pricing' },
     { label: 'FAQs', href: '#faq' },
-    { label: 'Explore', href: '#email-newsletter' },
 ];
 
 const MotionButton = motion(Button);
@@ -115,39 +112,47 @@ export default function AppAppBar() {
 
     React.useEffect(() => {
         let lastScroll = window.scrollY;
+        let ticking = false;
 
         const onScroll = () => {
-            const current = window.scrollY;
-            if (current !== lastScroll) {
-                lastScroll = current;
-                showAppBar();
-                startInactivityTimer();
+            if (!ticking) {
+                window.requestAnimationFrame(() => {
+                    const current = window.scrollY;
+                    if (current !== lastScroll) {
+                        lastScroll = current;
+                        showAppBar();
+                        startInactivityTimer();
+                    }
+
+                    updateScrollProgress();
+
+                    // Prevent highlight when at top
+                    if (window.scrollY === 0) {
+                        setActiveSection('');
+                        ticking = false;
+                        return;
+                    }
+
+                    const sectionPositions = navItems
+                        .map(({ href }) => {
+                            const el = document.querySelector(href);
+                            if (!el) return null;
+                            const rect = el.getBoundingClientRect();
+                            return { href, top: Math.abs(rect.top) };
+                        })
+                        .filter(Boolean);
+
+                    if (sectionPositions.length > 0) {
+                        const closest = sectionPositions.reduce((prev, curr) => (prev.top < curr.top ? prev : curr));
+                        setActiveSection(closest.href);
+                    }
+                    ticking = false;
+                });
+                ticking = true;
             }
-
-            updateScrollProgress();
-
-            // 🔽 Prevent highlight when at top
-            if (window.scrollY === 0) {
-                setActiveSection('');
-                return;
-            }
-
-            const sectionPositions = navItems
-                .map(({ href }) => {
-                    const el = document.querySelector(href);
-                    if (!el) return null;
-                    const rect = el.getBoundingClientRect();
-                    return { href, top: Math.abs(rect.top) };
-                })
-                .filter(Boolean);
-
-            if (sectionPositions.length === 0) return;
-            const closest = sectionPositions.reduce((prev, curr) => (prev.top < curr.top ? prev : curr));
-            setActiveSection(closest.href);
         };
 
-
-        window.addEventListener('scroll', onScroll);
+        window.addEventListener('scroll', onScroll, { passive: true });
         startInactivityTimer();
         updateScrollProgress();
 
@@ -297,6 +302,11 @@ export default function AppAppBar() {
                                             display: 'flex',
                                             alignItems: 'center',
                                             justifyContent: 'flex-start',
+                                            '& img': {
+                                                filter: 'brightness(0) invert(1)',
+                                                height: { xs: 32, sm: 40 },
+                                                width: 'auto',
+                                            }
                                         }}
                                     >
                                         <Sitemark />
