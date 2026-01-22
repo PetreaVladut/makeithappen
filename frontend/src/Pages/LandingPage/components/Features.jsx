@@ -238,7 +238,7 @@ export default function Features() {
                                         sx={{
                                             flex: 1,
                                             maxWidth: { xs: '100%', md: '45%' },
-                                            maxWidth: { xs: '100%', md: '45%' },
+                                            // maxWidth: { xs: '100%', md: '45%' },
                                         }}
                                     >
                                         <StyledCard stepColor={step.color} sx={{ p: { xs: 2.5, sm: 3 } }}>
