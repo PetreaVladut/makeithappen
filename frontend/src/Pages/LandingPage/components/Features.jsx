@@ -346,12 +346,14 @@ export default function Features() {
                                     background: `linear-gradient(90deg, ${alpha(theme.palette.primary.main, 0.3)} 0%, ${alpha(theme.palette.secondary?.main || theme.palette.primary.light, 0.3)} 100%)`,
                                     transform: 'translateY(-2px)',
                                     boxShadow: `0 12px 40px ${alpha(theme.palette.primary.main, 0.4)}`,
+                                    color: '#fff',
+                                    '& .MuiSvgIcon-root': { color: '#fff' },
                                 },
                             }}
                             onClick={() => {
                                 const element = document.getElementById('features');
                                 if (element) {
-                                    window.location.href = '/sign-up';
+                                    window.location.href = '/signup';
                                 }
                             }}
                         >
