@@ -69,7 +69,7 @@ class ActivityLogMiddleware(MiddlewareMixin):
         request._activity_log_info = {
             'method': request.method,
             'path': request.path,
-            'ip_address': self.get_client_ip(request),
+            'ip_address': request.META.get("HTTP_X_FORWARDED_FOR", request.META.get("REMOTE_ADDR", "unknown")).split(",")[0].strip(),
             'user_agent': request.META.get('HTTP_USER_AGENT', ''),
             'original_body': None,  # Store original body for comparison
         }
