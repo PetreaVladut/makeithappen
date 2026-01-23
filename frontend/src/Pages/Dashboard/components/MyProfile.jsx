@@ -24,6 +24,7 @@ import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import EditIcon from "@mui/icons-material/Edit";
 import SaveIcon from "@mui/icons-material/Save";
 import CancelIcon from "@mui/icons-material/Cancel";
+import SchoolIcon from "@mui/icons-material/School";
 import axios from "axios";
 import { BASE_URL } from "../../Auth/Utilities/contants.js";
 
@@ -378,6 +379,10 @@ export default function ProfilePage() {
     university: "",
     phone: "",
     position: "",
+    study_type: "",
+    study_program: "",
+    specialization: "",
+    study_year: "",
   });
   const [cvFile, setCvFile] = React.useState(null);
   const [cvUrl, setCvUrl] = React.useState(null);
@@ -613,34 +618,51 @@ export default function ProfilePage() {
                 />
               </Stack>
 
-              <TextField
-                label="Username"
-                fullWidth
-                size="small"
-                value={profileData.username}
-                disabled
-              />
-
-              <TextField
-                label="Email"
-                fullWidth
-                size="small"
-                value={profileData.email}
-                disabled
-                InputProps={{ startAdornment: <EmailRoundedIcon sx={{ mr: 1 }} /> }}
-              />
-
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
                 <TextField
-                  label="Faculty"
+                  label="Username"
                   fullWidth
                   size="small"
-                  value={isEditing ? editedData.faculty : profileData.faculty}
-                  onChange={e =>
-                    setEditedData(prev => ({ ...prev, faculty: e.target.value }))
-                  }
-                  disabled={!isEditing}
+                  value={profileData.username}
+                  disabled
                 />
+                <TextField
+                  label="Email"
+                  fullWidth
+                  size="small"
+                  value={profileData.email}
+                  disabled
+                  InputProps={{ startAdornment: <EmailRoundedIcon sx={{ mr: 1 }} /> }}
+                />
+              </Stack>
+
+              {/* For non e-UVT users: Institution and Faculty on same row */}
+              {!(profileData.study_type || profileData.study_program || profileData.specialization || profileData.study_year) ? (
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                  <TextField
+                    label="Institution/Company"
+                    fullWidth
+                    size="small"
+                    value={
+                      isEditing ? editedData.university : profileData.university
+                    }
+                    onChange={e =>
+                      setEditedData(prev => ({ ...prev, university: e.target.value }))
+                    }
+                    disabled={!isEditing}
+                  />
+                  <TextField
+                    label="Faculty"
+                    fullWidth
+                    size="small"
+                    value={isEditing ? editedData.faculty : profileData.faculty}
+                    onChange={e =>
+                      setEditedData(prev => ({ ...prev, faculty: e.target.value }))
+                    }
+                    disabled={!isEditing}
+                  />
+                </Stack>
+              ) : (
                 <TextField
                   label="Institution/Company"
                   fullWidth
@@ -653,7 +675,7 @@ export default function ProfilePage() {
                   }
                   disabled={!isEditing}
                 />
-              </Stack>
+              )}
 
               <Box sx={{ mb: 2 }}>
                 <Typography variant="caption" sx={{ mb: 0.5, display: 'block' }}>
@@ -678,6 +700,133 @@ export default function ProfilePage() {
                 placeholder="e.g., Software Engineer, Student, Manager, etc."
                 sx={{ mb: 2 }}
               />
+
+              {/* Academic Information (e-UVT students only) */}
+              {(profileData.faculty || profileData.study_type || profileData.study_program || profileData.specialization || profileData.study_year) && (
+                <Box
+                  sx={{
+                    mb: 3,
+                    p: 2.5,
+                    borderRadius: 3,
+                    background: theme.palette.mode === 'dark' 
+                      ? 'linear-gradient(135deg, rgba(25, 118, 210, 0.15) 0%, rgba(156, 39, 176, 0.1) 100%)'
+                      : 'linear-gradient(135deg, rgba(25, 118, 210, 0.08) 0%, rgba(156, 39, 176, 0.05) 100%)',
+                    border: `1px solid ${theme.palette.mode === 'dark' ? 'rgba(25, 118, 210, 0.3)' : 'rgba(25, 118, 210, 0.2)'}`,
+                    backdropFilter: 'blur(10px)',
+                  }}
+                >
+                  <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+                    <Box
+                      sx={{
+                        width: 32,
+                        height: 32,
+                        borderRadius: '50%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background: 'linear-gradient(135deg, #1976d2 0%, #9c27b0 100%)',
+                      }}
+                    >
+                      <SchoolIcon sx={{ fontSize: '1.1rem', color: '#fff' }} />
+                    </Box>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                      Academic Information
+                    </Typography>
+                    <Box
+                      sx={{
+                        px: 1,
+                        py: 0.25,
+                        borderRadius: 1,
+                        bgcolor: theme.palette.mode === 'dark' ? 'rgba(0, 200, 83, 0.2)' : 'rgba(0, 200, 83, 0.1)',
+                        border: '1px solid rgba(0, 200, 83, 0.3)',
+                      }}
+                    >
+                      <Typography variant="caption" sx={{ color: '#00c853', fontWeight: 600, fontSize: '0.65rem' }}>
+                        e-UVT
+                      </Typography>
+                    </Box>
+                  </Stack>
+                  
+                  <Stack spacing={1.5}>
+                    {profileData.study_year && (
+                      <Stack direction="row" alignItems="center" spacing={1.5}>
+                        <Box
+                          sx={{
+                            minWidth: 44,
+                            height: 44,
+                            borderRadius: 2,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
+                            boxShadow: '0 4px 12px rgba(25, 118, 210, 0.3)',
+                          }}
+                        >
+                          <Typography sx={{ color: '#fff', fontWeight: 800, fontSize: '1.1rem' }}>
+                            {profileData.study_year}
+                          </Typography>
+                        </Box>
+                        <Box>
+                          <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem' }}>
+                            YEAR
+                          </Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary', lineHeight: 1.2 }}>
+                            {profileData.study_type || 'University Studies'}
+                          </Typography>
+                        </Box>
+                      </Stack>
+                    )}
+                    
+                    {profileData.faculty && (
+                      <Box sx={{ 
+                        p: 1.5, 
+                        borderRadius: 2, 
+                        bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.02)',
+                        border: `1px solid ${theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)'}`,
+                      }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                          Faculty
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                          {profileData.faculty}
+                        </Typography>
+                      </Box>
+                    )}
+                    
+                    {profileData.study_program && (
+                      <Box sx={{ 
+                        p: 1.5, 
+                        borderRadius: 2, 
+                        bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.02)',
+                        border: `1px solid ${theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)'}`,
+                      }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                          Program
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                          {profileData.study_program}
+                        </Typography>
+                      </Box>
+                    )}
+                    
+                    {profileData.specialization && (
+                      <Box sx={{ 
+                        p: 1.5, 
+                        borderRadius: 2, 
+                        bgcolor: theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.02)',
+                        border: `1px solid ${theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)'}`,
+                      }}>
+                        <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                          Specialization
+                        </Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+                          {profileData.specialization}
+                        </Typography>
+                      </Box>
+                    )}
+                  </Stack>
+                </Box>
+              )}
 
               <Stack
                 direction="row"

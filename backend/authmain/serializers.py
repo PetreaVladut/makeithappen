@@ -12,10 +12,14 @@ class UserSerializer(serializers.ModelSerializer):
     phone = serializers.SerializerMethodField()
     position = serializers.SerializerMethodField()
     needs_role_selection = serializers.SerializerMethodField()
+    study_type = serializers.SerializerMethodField()
+    study_program = serializers.SerializerMethodField()
+    specialization = serializers.SerializerMethodField()
+    study_year = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'faculty', 'university', 'cv_url', 'phone', 'position', 'needs_role_selection']
+        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'faculty', 'university', 'cv_url', 'phone', 'position', 'needs_role_selection', 'study_type', 'study_program', 'specialization', 'study_year']
 
     def get_role(self, obj):
         return obj.profile.role if hasattr(obj, 'profile') else None
@@ -52,6 +56,18 @@ class UserSerializer(serializers.ModelSerializer):
     
     def get_position(self, obj):
         return obj.profile.position if hasattr(obj, 'profile') else None
+    
+    def get_study_type(self, obj):
+        return obj.profile.study_type if hasattr(obj, 'profile') else None
+    
+    def get_study_program(self, obj):
+        return obj.profile.study_program if hasattr(obj, 'profile') else None
+    
+    def get_specialization(self, obj):
+        return obj.profile.specialization if hasattr(obj, 'profile') else None
+    
+    def get_study_year(self, obj):
+        return obj.profile.study_year if hasattr(obj, 'profile') else None
 
 
 # Pentru vizualizarea profilului public al unui utilizator
@@ -63,10 +79,14 @@ class PublicUserProfileSerializer(serializers.ModelSerializer):
     position = serializers.SerializerMethodField()
     teams = serializers.SerializerMethodField()
     accepted_applications = serializers.SerializerMethodField()
+    study_type = serializers.SerializerMethodField()
+    study_program = serializers.SerializerMethodField()
+    specialization = serializers.SerializerMethodField()
+    study_year = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'faculty', 'university', 'cv_url', 'phone', 'position', 'teams', 'accepted_applications']
+        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'faculty', 'university', 'cv_url', 'phone', 'position', 'teams', 'accepted_applications', 'study_type', 'study_program', 'specialization', 'study_year']
 
     def get_faculty(self, obj):
         return obj.profile.faculty if hasattr(obj, 'profile') else None
@@ -84,6 +104,18 @@ class PublicUserProfileSerializer(serializers.ModelSerializer):
     
     def get_position(self, obj):
         return obj.profile.position if hasattr(obj, 'profile') else None
+    
+    def get_study_type(self, obj):
+        return obj.profile.study_type if hasattr(obj, 'profile') else None
+    
+    def get_study_program(self, obj):
+        return obj.profile.study_program if hasattr(obj, 'profile') else None
+    
+    def get_specialization(self, obj):
+        return obj.profile.specialization if hasattr(obj, 'profile') else None
+    
+    def get_study_year(self, obj):
+        return obj.profile.study_year if hasattr(obj, 'profile') else None
     
     def get_teams(self, obj):
         from posts.models import TeamMember

@@ -22,6 +22,7 @@ import GroupsIcon from "@mui/icons-material/Groups";
 import WorkIcon from "@mui/icons-material/Work";
 import DescriptionIcon from "@mui/icons-material/Description";
 import PersonIcon from "@mui/icons-material/Person";
+import MenuBookIcon from "@mui/icons-material/MenuBook";
 import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
 import StarIcon from "@mui/icons-material/Star";
 import axios from "axios";
@@ -146,17 +147,20 @@ const UserProfileDialog = ({ open, onClose, userId }) => {
                         </Typography>
                         <Stack spacing={1.5} mb={3}>
                             <Box display="flex" alignItems="center" gap={1}>
-                                <SchoolIcon sx={{ color: '#90caf9' }} />
-                                <Typography>
-                                    <strong>Faculty:</strong> {profile.faculty || "Not specified"}
-                                </Typography>
-                            </Box>
-                            <Box display="flex" alignItems="center" gap={1}>
                                 <BusinessIcon sx={{ color: '#90caf9' }} />
                                 <Typography>
                                     <strong>University:</strong> {profile.university || "Not specified"}
                                 </Typography>
                             </Box>
+                            {/* Faculty - only show for non e-UVT users */}
+                            {!(profile.study_type || profile.study_program || profile.specialization || profile.study_year) && (
+                                <Box display="flex" alignItems="center" gap={1}>
+                                    <SchoolIcon sx={{ color: '#90caf9' }} />
+                                    <Typography>
+                                        <strong>Faculty:</strong> {profile.faculty || "Not specified"}
+                                    </Typography>
+                                </Box>
+                            )}
                             <Box display="flex" alignItems="center" gap={1}>
                                 <WorkIcon sx={{ color: '#90caf9' }} />
                                 <Typography>
@@ -164,6 +168,130 @@ const UserProfileDialog = ({ open, onClose, userId }) => {
                                 </Typography>
                             </Box>
                         </Stack>
+
+                        {/* Academic Info (e-UVT students) */}
+                        {(profile.faculty || profile.study_type || profile.study_program || profile.specialization || profile.study_year) && (
+                            <Box
+                                sx={{
+                                    mb: 3,
+                                    p: 2,
+                                    borderRadius: 3,
+                                    background: 'linear-gradient(135deg, rgba(25, 118, 210, 0.2) 0%, rgba(156, 39, 176, 0.15) 100%)',
+                                    border: '1px solid rgba(25, 118, 210, 0.3)',
+                                }}
+                            >
+                                <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+                                    <Box
+                                        sx={{
+                                            width: 28,
+                                            height: 28,
+                                            borderRadius: '50%',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            background: 'linear-gradient(135deg, #1976d2 0%, #9c27b0 100%)',
+                                        }}
+                                    >
+                                        <SchoolIcon sx={{ fontSize: '1rem', color: '#fff' }} />
+                                    </Box>
+                                    <Typography variant="subtitle1" sx={{ fontWeight: 700, color: '#fff' }}>
+                                        Academic Info
+                                    </Typography>
+                                    <Box
+                                        sx={{
+                                            px: 0.8,
+                                            py: 0.2,
+                                            borderRadius: 1,
+                                            bgcolor: 'rgba(0, 200, 83, 0.2)',
+                                            border: '1px solid rgba(0, 200, 83, 0.4)',
+                                        }}
+                                    >
+                                        <Typography variant="caption" sx={{ color: '#00c853', fontWeight: 600, fontSize: '0.6rem' }}>
+                                            e-UVT
+                                        </Typography>
+                                    </Box>
+                                </Stack>
+                                
+                                <Stack spacing={1.5}>
+                                    {profile.study_year && (
+                                        <Stack direction="row" alignItems="center" spacing={1.5}>
+                                            <Box
+                                                sx={{
+                                                    minWidth: 40,
+                                                    height: 40,
+                                                    borderRadius: 2,
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    background: 'linear-gradient(135deg, #1976d2 0%, #42a5f5 100%)',
+                                                    boxShadow: '0 4px 12px rgba(25, 118, 210, 0.4)',
+                                                }}
+                                            >
+                                                <Typography sx={{ color: '#fff', fontWeight: 800, fontSize: '1rem' }}>
+                                                    {profile.study_year}
+                                                </Typography>
+                                            </Box>
+                                            <Box>
+                                                <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.65rem' }}>
+                                                    YEAR
+                                                </Typography>
+                                                <Typography variant="body2" sx={{ fontWeight: 600, color: '#fff', lineHeight: 1.2, fontSize: '0.85rem' }}>
+                                                    {profile.study_type || 'University Studies'}
+                                                </Typography>
+                                            </Box>
+                                        </Stack>
+                                    )}
+                                    
+                                    {profile.faculty && (
+                                        <Box sx={{ 
+                                            p: 1.2, 
+                                            borderRadius: 2, 
+                                            bgcolor: 'rgba(255,255,255,0.05)',
+                                            border: '1px solid rgba(255,255,255,0.1)',
+                                        }}>
+                                            <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                                                Faculty
+                                            </Typography>
+                                            <Typography variant="body2" sx={{ fontWeight: 600, color: '#fff', fontSize: '0.85rem' }}>
+                                                {profile.faculty}
+                                            </Typography>
+                                        </Box>
+                                    )}
+                                    
+                                    {profile.study_program && (
+                                        <Box sx={{ 
+                                            p: 1.2, 
+                                            borderRadius: 2, 
+                                            bgcolor: 'rgba(255,255,255,0.05)',
+                                            border: '1px solid rgba(255,255,255,0.1)',
+                                        }}>
+                                            <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                                                Program
+                                            </Typography>
+                                            <Typography variant="body2" sx={{ fontWeight: 600, color: '#fff', fontSize: '0.85rem' }}>
+                                                {profile.study_program}
+                                            </Typography>
+                                        </Box>
+                                    )}
+                                    
+                                    {profile.specialization && (
+                                        <Box sx={{ 
+                                            p: 1.2, 
+                                            borderRadius: 2, 
+                                            bgcolor: 'rgba(255,255,255,0.05)',
+                                            border: '1px solid rgba(255,255,255,0.1)',
+                                        }}>
+                                            <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.5)', fontSize: '0.6rem', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                                                Specialization
+                                            </Typography>
+                                            <Typography variant="body2" sx={{ fontWeight: 600, color: '#fff', fontSize: '0.85rem' }}>
+                                                {profile.specialization}
+                                            </Typography>
+                                        </Box>
+                                    )}
+                                </Stack>
+                            </Box>
+                        )}
 
                         {/* CV */}
                         {profile.cv_url && (

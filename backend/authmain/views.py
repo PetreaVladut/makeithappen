@@ -253,7 +253,70 @@ class UvtLoginView(APIView):
             email = payload.get("email") or payload.get("eduPersonPrincipalName")
             first_name = payload.get("givenName", "")
             last_name = payload.get("sn", "")
+            
+            # Parse faculty and student info from uvtCurrentEnrollmentInfo array
+            # Format: 'Facultatea|Tip studii|Program|Specializare|ZI|An|?'
+            # Example: 'Facultatea de Informatică|Studii universitare de licenţă|Informatică|Informatică engleză|ZI|3|1'
+            enrollment_info = payload.get("uvtCurrentEnrollmentInfo", [])
             faculty = ""
+            study_type = ""
+            study_program = ""
+            specialization = ""
+            study_year = ""
+            
+            # Old faculty names to skip (these are outdated/merged faculties)
+            OLD_FACULTIES = [
+                "Facultatea de Matematică şi Informatică",
+                "Facultatea de Sociologie şi Psihologie",
+                "Departamentul pentru Pregătirea Personalului Didactic",
+                "Facultatea de Psihologie şi Științe ale Educației-Departamentul pentru Pregătirea Personalului Didac",
+            ]
+            
+            def is_old_faculty(name):
+                for old in OLD_FACULTIES:
+                    if old.lower() in name.lower():
+                        return True
+                return False
+            
+            selected_entry = None
+            if enrollment_info and isinstance(enrollment_info, list):
+                # Find the first entry that starts with "Facultatea" and is NOT an old faculty
+                for entry in enrollment_info:
+                    if isinstance(entry, str):
+                        faculty_name = entry.split("|")[0].strip()
+                        if faculty_name.startswith("Facultatea") and not is_old_faculty(faculty_name):
+                            selected_entry = entry
+                            faculty = faculty_name
+                            break
+                
+                # Fallback: any entry that's not old faculty
+                if not faculty:
+                    for entry in enrollment_info:
+                        if isinstance(entry, str):
+                            faculty_name = entry.split("|")[0].strip()
+                            if not is_old_faculty(faculty_name):
+                                selected_entry = entry
+                                faculty = faculty_name
+                                break
+            elif isinstance(enrollment_info, str):
+                faculty_name = enrollment_info.split("|")[0].strip() if enrollment_info else ""
+                if not is_old_faculty(faculty_name):
+                    selected_entry = enrollment_info
+                    faculty = faculty_name
+            
+            # Parse additional fields from the selected enrollment entry
+            # Format: Faculty|StudyType|Program|Specialization|ZI|Year|?
+            if selected_entry:
+                parts = selected_entry.split("|")
+                if len(parts) >= 2:
+                    study_type = parts[1].strip()
+                if len(parts) >= 3:
+                    study_program = parts[2].strip()
+                if len(parts) >= 4:
+                    specialization = parts[3].strip()
+                if len(parts) >= 6:
+                    study_year = parts[5].strip()
+            
             university = "West University of Timisoara"
             
             # Determine position based on email pattern
@@ -284,10 +347,29 @@ class UvtLoginView(APIView):
                 }
             )
 
-            profile, _ = UserProfile.objects.get_or_create(user=user)
-            profile.faculty = faculty
-            profile.university = university
-            profile.position = position
+            profile, profile_created = UserProfile.objects.get_or_create(user=user)
+            
+            # Set university and position on first login or if empty
+            if created or profile_created or not profile.university:
+                profile.university = university
+            if created or profile_created or not profile.position:
+                profile.position = position
+            
+            # Always update faculty from e-UVT
+            if faculty:
+                profile.faculty = faculty
+            
+            # Update student-specific fields (only for students with XX@e-uvt.ro pattern)
+            if position == "Student":
+                if study_type:
+                    profile.study_type = study_type
+                if study_program:
+                    profile.study_program = study_program
+                if specialization:
+                    profile.specialization = specialization
+                if study_year:
+                    profile.study_year = study_year
+            
             profile.save()
 
             refresh = RefreshToken.for_user(user)
@@ -389,10 +471,10 @@ class RegisterView(APIView):
 class LoginView(APIView):
     def post(self, request):
         username = request.data.get("username") or ''
-        ip = request.META.get("REMOTE_ADDR")  # pentru localhost
+        # ip = request.META.get("REMOTE_ADDR")  # pentru localhost
 
         # pentru reverse proxy - nginx - varianta prod
-        # ip = request.META.get("HTTP_X_FORWARDED_FOR", request.META.get("REMOTE_ADDR", "unknown")).split(",")[0].strip()
+        ip = request.META.get("HTTP_X_FORWARDED_FOR", request.META.get("REMOTE_ADDR", "unknown")).split(",")[0].strip()
         cache_key = f"failed_login_{username}_{ip}"
         failed_attempts = cache.get(cache_key, 0)
         captcha_required = failed_attempts >= 3
@@ -595,6 +677,11 @@ class AllUsersView(APIView):
                 'position': profile.position if profile else None,
                 'has_cv': bool(profile.cv) if profile else False,
                 'cv_url': profile.cv.url if profile and profile.cv else None,
+                # Academic fields for e-UVT students
+                'study_type': profile.study_type if profile else None,
+                'study_program': profile.study_program if profile else None,
+                'specialization': profile.specialization if profile else None,
+                'study_year': profile.study_year if profile else None,
             })
         return Response(data)
     

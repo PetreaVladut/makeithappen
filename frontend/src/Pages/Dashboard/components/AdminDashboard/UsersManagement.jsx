@@ -515,6 +515,58 @@ export default function UsersManagement() {
                                         <Typography variant="caption" color="text.secondary">
                                             {user.faculty || ''}
                                         </Typography>
+                                        {/* e-UVT badge with academic info tooltip */}
+                                        {(user.study_type || user.study_program || user.study_year) && (
+                                            <Tooltip 
+                                                title={
+                                                    <Box sx={{ p: 0.5 }}>
+                                                        <Typography variant="caption" sx={{ fontWeight: 'bold', display: 'block' }}>
+                                                            Academic Details (e-UVT)
+                                                        </Typography>
+                                                        {user.faculty && (
+                                                            <Typography variant="caption" sx={{ display: 'block' }}>
+                                                                Faculty: {user.faculty}
+                                                            </Typography>
+                                                        )}
+                                                        {user.study_type && (
+                                                            <Typography variant="caption" sx={{ display: 'block' }}>
+                                                                Type: {user.study_type}
+                                                            </Typography>
+                                                        )}
+                                                        {user.study_program && (
+                                                            <Typography variant="caption" sx={{ display: 'block' }}>
+                                                                Program: {user.study_program}
+                                                            </Typography>
+                                                        )}
+                                                        {user.specialization && (
+                                                            <Typography variant="caption" sx={{ display: 'block' }}>
+                                                                Specialization: {user.specialization}
+                                                            </Typography>
+                                                        )}
+                                                        {user.study_year && (
+                                                            <Typography variant="caption" sx={{ display: 'block' }}>
+                                                                Year: {user.study_year}
+                                                            </Typography>
+                                                        )}
+                                                    </Box>
+                                                }
+                                                arrow
+                                            >
+                                                <Chip
+                                                    label={`e-UVT Y${user.study_year || '?'}`}
+                                                    size="small"
+                                                    sx={{ 
+                                                        mt: 0.5, 
+                                                        height: 18,
+                                                        fontSize: '0.65rem',
+                                                        bgcolor: 'rgba(0, 200, 83, 0.15)',
+                                                        color: '#00c853',
+                                                        border: '1px solid rgba(0, 200, 83, 0.3)',
+                                                        cursor: 'pointer',
+                                                    }}
+                                                />
+                                            </Tooltip>
+                                        )}
                                     </TableCell>
                                     <TableCell>
                                         <Typography variant="body2">{user.phone || '—'}</Typography>
@@ -859,6 +911,69 @@ export default function UsersManagement() {
                             <Typography variant="body2" color="text.secondary" gutterBottom>
                                 {userDetailsDialog.data.email}
                             </Typography>
+                            
+                            {/* Academic Details for e-UVT students */}
+                            {(userDetailsDialog.user?.study_type || userDetailsDialog.user?.study_program || userDetailsDialog.user?.study_year) && (
+                                <Paper 
+                                    sx={{ 
+                                        p: 2, 
+                                        mt: 2, 
+                                        mb: 2,
+                                        background: 'linear-gradient(135deg, rgba(25, 118, 210, 0.1) 0%, rgba(156, 39, 176, 0.05) 100%)',
+                                        border: '1px solid rgba(25, 118, 210, 0.2)',
+                                    }}
+                                >
+                                    <Box display="flex" alignItems="center" gap={1} mb={1.5}>
+                                        <SchoolIcon sx={{ color: 'primary.main', fontSize: 20 }} />
+                                        <Typography variant="subtitle2" fontWeight="bold">
+                                            Academic Details (e-UVT)
+                                        </Typography>
+                                        <Chip 
+                                            label="e-UVT" 
+                                            size="small" 
+                                            sx={{ 
+                                                height: 18, 
+                                                fontSize: '0.65rem',
+                                                bgcolor: 'rgba(0, 200, 83, 0.15)',
+                                                color: '#00c853',
+                                                border: '1px solid rgba(0, 200, 83, 0.3)',
+                                            }} 
+                                        />
+                                    </Box>
+                                    <Grid container spacing={2}>
+                                        {userDetailsDialog.user?.faculty && (
+                                            <Grid item xs={12}>
+                                                <Typography variant="caption" color="text.secondary">Faculty</Typography>
+                                                <Typography variant="body2" fontWeight="bold">{userDetailsDialog.user.faculty}</Typography>
+                                            </Grid>
+                                        )}
+                                        {userDetailsDialog.user?.study_year && (
+                                            <Grid item xs={6} sm={3}>
+                                                <Typography variant="caption" color="text.secondary">Year</Typography>
+                                                <Typography variant="body2" fontWeight="bold">{userDetailsDialog.user.study_year}</Typography>
+                                            </Grid>
+                                        )}
+                                        {userDetailsDialog.user?.study_type && (
+                                            <Grid item xs={6} sm={9}>
+                                                <Typography variant="caption" color="text.secondary">Study Type</Typography>
+                                                <Typography variant="body2">{userDetailsDialog.user.study_type}</Typography>
+                                            </Grid>
+                                        )}
+                                        {userDetailsDialog.user?.study_program && (
+                                            <Grid item xs={6} sm={6}>
+                                                <Typography variant="caption" color="text.secondary">Program</Typography>
+                                                <Typography variant="body2">{userDetailsDialog.user.study_program}</Typography>
+                                            </Grid>
+                                        )}
+                                        {userDetailsDialog.user?.specialization && (
+                                            <Grid item xs={6} sm={6}>
+                                                <Typography variant="caption" color="text.secondary">Specialization</Typography>
+                                                <Typography variant="body2">{userDetailsDialog.user.specialization}</Typography>
+                                            </Grid>
+                                        )}
+                                    </Grid>
+                                </Paper>
+                            )}
                             
                             <Box sx={{ mt: 3 }}>
                                 <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>

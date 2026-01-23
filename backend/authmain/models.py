@@ -17,6 +17,12 @@ class UserProfile(models.Model):
     position = models.CharField(max_length=100, blank=True, null=True)  # Position/Function
     last_post_time = models.DateTimeField(null=True, blank=True) # salveaza ultimul moment cand a fost facuta o postare pentru verificarea cooldown-ului
     role_selected = models.BooleanField(default=False)  # Tracks if user has selected their role (for social login users)
+    
+    # e-UVT student specific fields
+    study_type = models.CharField(max_length=100, blank=True, null=True)  # e.g., "Studii universitare de licență"
+    study_program = models.CharField(max_length=100, blank=True, null=True)  # e.g., "Informatică"
+    specialization = models.CharField(max_length=100, blank=True, null=True)  # e.g., "Informatică engleză"
+    study_year = models.CharField(max_length=10, blank=True, null=True)  # e.g., "3"
 
     def __str__(self):
         return f"{self.user.username} ({self.role})"
