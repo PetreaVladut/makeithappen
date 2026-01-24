@@ -1,33 +1,287 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link as RouterLink } from 'react-router-dom';
 import {
-  Box, Button, CssBaseline, Divider, Stack, Typography, CircularProgress, Link as LinkMui
+  Box, Button, CssBaseline, Typography, CircularProgress, Link as LinkMui
 } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import ReCAPTCHA from 'react-google-recaptcha';
 import AppTheme from '../../../Customization/shared-theme/AppTheme';
+import Visibility from '@mui/icons-material/Visibility';
+import VisibilityOff from '@mui/icons-material/VisibilityOff';
+import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
+import SchoolIcon from '@mui/icons-material/School';
+import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 
 import { useMsal } from '@azure/msal-react';
 import { loginRequest } from '../authConfig';
 import logo from '../../../Assets/logo.png';
-import PersonalDetails from './components/PersonalDetails';
-import EmailField from './components/EmailField';
-import UsernameField from './components/UsernameField';
-import PasswordField from './components/PasswordField';
-import RoleSelect from './components/RoleSelect';
-import InstitutionField from './components/InstitutionField';
-import PhoneField from './components/PhoneField';
-import PositionField from './components/PositionField';
 import SocialAuthButtons from '../SocialLogins.jsx';
 import Alerts from './components/Alerts';
-import ConfirmPasswordField from './components/ConfirmPasswordField.jsx';
-import { validateEmail } from './passwordUtils';
+import { validateEmail, generateUsername, generatePassword } from './passwordUtils';
 import AnimatedBackground from '../../shared/AnimatedBackground.jsx';
-import InteractiveCard from '../../shared/InteractiveCard.jsx';
 import { motion } from "framer-motion";
 import useSignIn from '../Sign-in/hooks/useSignIn.js';
 
-const Card = InteractiveCard;
+// ============== STYLED COMPONENTS ==============
+
+// Glass Card Container - compact design
+const GlassCard = styled(Box)(({ theme }) => ({
+  display: 'flex',
+  flexDirection: 'column',
+  width: '100%',
+  maxWidth: '820px',
+  borderRadius: '18px',
+  padding: '20px 32px',
+  background: 'rgba(255, 255, 255, 0.05)',
+  backdropFilter: 'blur(40px)',
+  WebkitBackdropFilter: 'blur(40px)',
+  border: '1px solid rgba(255, 255, 255, 0.1)',
+  boxShadow: '0 25px 50px rgba(0, 0, 0, 0.5)',
+
+  [theme.breakpoints.down('md')]: {
+    padding: '16px',
+    borderRadius: '14px',
+  },
+}));
+
+// Form Grid
+const FormGrid = styled(Box)(({ theme }) => ({
+  display: 'grid',
+  gridTemplateColumns: '1fr 1fr',
+  columnGap: '24px',
+  rowGap: '12px',
+
+  [theme.breakpoints.down('md')]: {
+    gridTemplateColumns: '1fr',
+    rowGap: '10px',
+  },
+}));
+
+// Styled Input Container
+const InputContainer = styled(Box)({
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '4px',
+  width: '100%',
+});
+
+// Label Row
+const LabelRow = styled(Box)({
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  padding: '0 4px',
+});
+
+// Label Text
+const LabelText = styled(Typography)({
+  fontSize: '13px',
+  fontWeight: 500,
+  color: 'rgba(255, 255, 255, 0.7)',
+});
+
+// Generate Button
+const GenerateButton = styled('button')({
+  fontSize: '12px',
+  color: 'rgba(255, 255, 255, 0.4)',
+  background: 'none',
+  border: 'none',
+  cursor: 'pointer',
+  padding: 0,
+  transition: 'color 0.2s ease',
+  '&:hover': {
+    color: 'rgba(96, 165, 250, 1)',
+  },
+});
+
+// Styled Input - no glow on focus
+const StyledInput = styled('input')({
+  width: '100%',
+  backgroundColor: 'rgba(30, 41, 59, 0.5)',
+  border: '1px solid rgba(255, 255, 255, 0.1)',
+  borderRadius: '10px',
+  padding: '9px 12px',
+  fontSize: '14px',
+  color: 'white',
+  outline: 'none',
+  transition: 'background-color 0.2s ease, border-color 0.2s ease',
+  '&::placeholder': {
+    color: 'rgba(255, 255, 255, 0.3)',
+  },
+  '&:focus': {
+    backgroundColor: 'rgba(30, 41, 59, 0.7)',
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+  },
+});
+
+// Input Wrapper with Icon
+const InputWrapper = styled(Box)({
+  position: 'relative',
+  width: '100%',
+});
+
+// Icon Button inside input
+const InputIconButton = styled('button')({
+  position: 'absolute',
+  right: '12px',
+  top: '50%',
+  transform: 'translateY(-50%)',
+  background: 'none',
+  border: 'none',
+  color: 'rgba(255, 255, 255, 0.4)',
+  cursor: 'pointer',
+  padding: '4px',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  transition: 'color 0.2s ease',
+  '&:hover': {
+    color: 'rgba(255, 255, 255, 0.8)',
+  },
+});
+
+// Styled Select - no glow on focus
+const StyledSelect = styled('select')({
+  width: '100%',
+  backgroundColor: 'rgba(30, 41, 59, 0.5)',
+  border: '1px solid rgba(255, 255, 255, 0.1)',
+  borderRadius: '10px',
+  padding: '10px 36px 10px 14px',
+  fontSize: '14px',
+  color: 'white',
+  outline: 'none',
+  appearance: 'none',
+  cursor: 'pointer',
+  transition: 'background-color 0.2s ease, border-color 0.2s ease',
+  '&:focus': {
+    backgroundColor: 'rgba(30, 41, 59, 0.7)',
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  '& option': {
+    backgroundColor: '#1e293b',
+    color: 'white',
+  },
+});
+
+// Role Details Card
+const RoleDetailsCard = styled(Box)({
+  backgroundColor: 'rgba(30, 41, 59, 0.4)',
+  border: '1px solid rgba(255, 255, 255, 0.08)',
+  borderRadius: '10px',
+  padding: '10px',
+});
+
+// Role data - simplified
+const rolesData = {
+  student: {
+    label: 'Student',
+    icon: <SchoolIcon sx={{ fontSize: 18, color: '#3b82f6' }} />,
+    description: 'Join teams, apply to projects, and collaborate on ideas.'
+  },
+  initiator: {
+    label: 'Initiator',
+    icon: <RocketLaunchIcon sx={{ fontSize: 18, color: '#f97316' }} />,
+    description: 'Post ideas, form teams, and manage your projects.'
+  }
+};
+
+// Select Wrapper
+const SelectWrapper = styled(Box)({
+  position: 'relative',
+  width: '100%',
+  '& svg': {
+    position: 'absolute',
+    right: '12px',
+    top: '50%',
+    transform: 'translateY(-50%)',
+    color: 'rgba(255, 255, 255, 0.4)',
+    pointerEvents: 'none',
+  },
+});
+
+// Submit Button
+const SubmitButton = styled('button')({
+  width: '100%',
+  backgroundColor: 'white',
+  color: '#0f172a',
+  fontWeight: 700,
+  fontSize: '16px',
+  padding: '14px',
+  borderRadius: '9999px',
+  border: 'none',
+  cursor: 'pointer',
+  transition: 'all 0.2s ease',
+  boxShadow: '0 4px 15px rgba(255, 255, 255, 0.1)',
+  '&:hover': {
+    backgroundColor: '#f1f5f9',
+    transform: 'scale(1.01)',
+  },
+  '&:active': {
+    transform: 'scale(0.99)',
+  },
+  '&:disabled': {
+    backgroundColor: 'rgba(255, 255, 255, 0.5)',
+    cursor: 'not-allowed',
+    transform: 'none',
+  },
+});
+
+// Divider
+const Divider = styled(Box)({
+  position: 'relative',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  margin: '32px 0',
+  '&::before, &::after': {
+    content: '""',
+    flex: 1,
+    height: '1px',
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+  },
+});
+
+const DividerText = styled('span')({
+  padding: '4px 16px',
+  fontSize: '12px',
+  color: 'rgba(255, 255, 255, 0.4)',
+  textTransform: 'uppercase',
+  letterSpacing: '0.05em',
+  backgroundColor: 'rgba(23, 32, 51, 1)',
+  borderRadius: '9999px',
+});
+
+// Social Button
+const SocialButton = styled('button')({
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: '8px',
+  backgroundColor: 'rgba(30, 41, 59, 0.5)',
+  border: '1px solid rgba(255, 255, 255, 0.1)',
+  borderRadius: '12px',
+  padding: '10px 16px',
+  cursor: 'pointer',
+  transition: 'all 0.2s ease',
+  '&:hover': {
+    backgroundColor: 'rgba(30, 41, 59, 0.8)',
+    '& img, & svg': {
+      transform: 'scale(1.1)',
+    },
+  },
+  '& img, & svg': {
+    width: '20px',
+    height: '20px',
+    transition: 'transform 0.2s ease',
+  },
+  '& span': {
+    fontSize: '14px',
+    fontWeight: 500,
+    color: 'rgba(255, 255, 255, 0.7)',
+  },
+});
+
+// ============== COMPONENT ==============
 
 export default function SignUp() {
   const navigate = useNavigate();
@@ -42,16 +296,17 @@ export default function SignUp() {
     confirm_password: '',
     role: '',
     university: '',
-    phone: '',
     position: ''
   });
   const [errors, setErrors] = useState({});
-  const [touched, setTouched] = useState({ confirm_password: true });
+  const [touched, setTouched] = useState({});
   const [alert, setAlert] = useState(null);
   const [loading, setLoading] = useState(false);
   const [socialLoading, setSocialLoading] = useState({ google: false, microsoft: false });
   const [captchaVisible, setCaptchaVisible] = useState(false);
   const [recaptchaValue, setRecaptchaValue] = useState(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const signup = useSignIn(navigate);
 
   const handleMicrosoftSignUp = async () => {
@@ -65,7 +320,6 @@ export default function SignUp() {
     }
   };
 
-
   const handleSubmit = async e => {
     e.preventDefault();
     if (captchaVisible && !recaptchaValue) {
@@ -75,7 +329,6 @@ export default function SignUp() {
     const clientErrorsExist = Object.keys(errors).some(k => errors[k]);
     if (clientErrorsExist) {
       setAlert({ message: 'Please fix the errors above.', severity: 'error' });
-      setTouched(prev => Object.keys(errors).reduce((acc, field) => ({ ...acc, [field]: true }), prev));
       return;
     }
     setLoading(true);
@@ -91,7 +344,6 @@ export default function SignUp() {
       if (!res.ok) {
         setErrors(data);
         setAlert({ message: data.detail || 'Something went wrong.', severity: 'error' });
-        setTouched(prev => Object.keys(data).reduce((acc, field) => ({ ...acc, [field]: true }), prev));
       } else {
         localStorage.setItem('accessToken', data.access);
         localStorage.setItem('refreshToken', data.refresh);
@@ -104,7 +356,6 @@ export default function SignUp() {
     }
   };
 
-  // Redirect if already logged in
   useEffect(() => {
     const token = localStorage.getItem('accessToken');
     const refreshToken = localStorage.getItem('refreshToken');
@@ -115,110 +366,290 @@ export default function SignUp() {
 
   useEffect(() => {
     const newErrors = {};
-    ['first_name', 'last_name', 'username'].forEach(field => {
-      if (!form[field].trim()) newErrors[field] = 'Required';
-    });
+    if (!form.first_name.trim()) newErrors.first_name = 'Required';
+    if (!form.last_name.trim()) newErrors.last_name = 'Required';
+    if (!form.username.trim()) newErrors.username = 'Required';
     const emailError = validateEmail(form.email);
     if (emailError) newErrors.email = emailError;
-
-    // Password length validation
-    if (form.password && form.password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters.';
-    }
-
-    if (form.confirm_password.length > 0 || form.password.length > 0) {
-      newErrors.confirm_password = form.password === form.confirm_password ? undefined : 'Passwords must match.';
-    }
-
-    if (!form.role) newErrors.role = 'Select a role.';
-
-    // New required fields
+    if (form.password && form.password.length < 6) newErrors.password = 'Min 6 characters';
+    if (form.confirm_password && form.password !== form.confirm_password) newErrors.confirm_password = 'Passwords must match';
+    if (!form.role) newErrors.role = 'Required';
     if (!form.university?.trim()) newErrors.university = 'Required';
-    if (!form.phone?.trim()) newErrors.phone = 'Required';
     if (!form.position?.trim()) newErrors.position = 'Required';
-
     setErrors(newErrors);
 
-    const allFilled = ['first_name', 'last_name', 'email', 'username', 'password', 'role', 'university', 'phone', 'position']
+    const allFilled = ['first_name', 'last_name', 'email', 'username', 'password', 'role', 'university', 'position']
       .every(field => form[field]?.trim() !== '');
     setCaptchaVisible(allFilled);
   }, [form]);
 
+  const handleGenerateUsername = () => {
+    if (form.first_name && form.last_name) {
+      const newUsername = `${form.first_name.toLowerCase()}.${form.last_name.toLowerCase()}${Math.floor(Math.random() * 100)}`;
+      setForm(prev => ({ ...prev, username: newUsername }));
+    } else {
+      setForm(prev => ({ ...prev, username: generateUsername() }));
+    }
+  };
+
+  const handleGeneratePassword = () => {
+    const newPassword = generatePassword();
+    setForm(prev => ({ ...prev, password: newPassword, confirm_password: newPassword }));
+  };
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
+      initial={{ opacity: 0, scale: 0.98, y: 20 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
       transition={{ duration: 0.5, ease: 'easeOut' }}
     >
       <AppTheme>
         <CssBaseline enableColorScheme />
 
-        <AnimatedBackground direction="column" alignItems="center">
-          <Card
-            variant="outlined"
-            sx={{
-              mt: { xs: 6, sm: 10 },
-              mb: { xs: 6, sm: 10 },
-            }}
-          >
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 2 }}>
-              <Typography variant="h4" fontWeight="bold">Sign up</Typography>
-              <Box component={RouterLink} to="/">
-                <Box component="img"
-                  src={logo}
-                  alt="Make it happen"
-                  sx={{
-                    height: 40,
-                    maxWidth: 140,
-                    transition: 'transform 0.3s ease',
-                    '&:hover': { transform: 'scale(1.1)' }
-                  }}
-                />
+        <AnimatedBackground direction="column" alignItems="center" sx={{ minHeight: '100vh', justifyContent: 'center', p: 2 }}>
+          <GlassCard>
+            {/* Header */}
+            <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mb: 3 }}>
+              <Box component={RouterLink} to="/" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2, textDecoration: 'none' }}>
+                <Box component="img" src={logo} alt="Make it happen" sx={{ height: 36 }} />
               </Box>
+              <Typography
+                variant="h5"
+                sx={{
+                  fontWeight: 600,
+                  color: 'white',
+                  alignSelf: 'flex-start',
+                  letterSpacing: '-0.02em',
+                }}
+              >
+                Sign up
+              </Typography>
             </Box>
 
-            <Box component="form" onSubmit={handleSubmit} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <PersonalDetails {...{ form, setForm, errors, touched, setTouched }} />
-              <EmailField {...{ form, setForm, errors, setErrors, touched, setTouched }} />
-              <PhoneField {...{ form, setForm, errors, touched, setTouched }} />
-              <UsernameField {...{ form, setForm, errors, touched, setTouched }} />
-              <PasswordField {...{ form, setForm, errors, touched, setTouched }} />
-              <ConfirmPasswordField {...{ form, setForm, errors, touched, setTouched }} />
-              <RoleSelect {...{ form, setForm, errors, touched, setTouched }} />
-              <InstitutionField {...{ form, setForm, errors, touched, setTouched }} />
-              <PositionField {...{ form, setForm, errors, touched, setTouched }} />
+            {/* Form */}
+            <Box component="form" onSubmit={handleSubmit}>
+              <FormGrid>
+                {/* Left Column */}
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  {/* First Name */}
+                  <InputContainer>
+                    <LabelRow>
+                      <LabelText>First Name</LabelText>
+                    </LabelRow>
+                    <StyledInput
+                      type="text"
+                      placeholder="John"
+                      value={form.first_name}
+                      onChange={e => setForm(prev => ({ ...prev, first_name: e.target.value }))}
+                    />
+                  </InputContainer>
+
+                  {/* Last Name */}
+                  <InputContainer>
+                    <LabelRow>
+                      <LabelText>Last Name</LabelText>
+                    </LabelRow>
+                    <StyledInput
+                      type="text"
+                      placeholder="Doe"
+                      value={form.last_name}
+                      onChange={e => setForm(prev => ({ ...prev, last_name: e.target.value }))}
+                    />
+                  </InputContainer>
+
+                  {/* Email */}
+                  <InputContainer>
+                    <LabelRow>
+                      <LabelText>Email</LabelText>
+                    </LabelRow>
+                    <StyledInput
+                      type="email"
+                      placeholder="john.doe@example.com"
+                      value={form.email}
+                      onChange={e => setForm(prev => ({ ...prev, email: e.target.value }))}
+                    />
+                  </InputContainer>
+
+                  {/* Username */}
+                  <InputContainer>
+                    <LabelRow>
+                      <LabelText>Username</LabelText>
+                      <GenerateButton type="button" onClick={handleGenerateUsername}>
+                        Generate username
+                      </GenerateButton>
+                    </LabelRow>
+                    <StyledInput
+                      type="text"
+                      placeholder="john.doe"
+                      value={form.username}
+                      onChange={e => setForm(prev => ({ ...prev, username: e.target.value }))}
+                    />
+                  </InputContainer>
+
+                  {/* Role Details - shows when role is selected */}
+                  {form.role && rolesData[form.role] && (
+                    <RoleDetailsCard>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
+                        {rolesData[form.role].icon}
+                        <Typography sx={{ fontWeight: 600, color: 'white', fontSize: '14px' }}>
+                          {rolesData[form.role].label}
+                        </Typography>
+                      </Box>
+                      <Typography sx={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.55)', lineHeight: 1.4 }}>
+                        {rolesData[form.role].description}
+                      </Typography>
+                    </RoleDetailsCard>
+                  )}
+                </Box>
+
+                {/* Right Column */}
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  {/* Password */}
+                  <InputContainer>
+                    <LabelRow>
+                      <LabelText>Password</LabelText>
+                      <GenerateButton type="button" onClick={handleGeneratePassword}>
+                        Generate password
+                      </GenerateButton>
+                    </LabelRow>
+                    <InputWrapper>
+                      <StyledInput
+                        type={showPassword ? 'text' : 'password'}
+                        placeholder="••••••••"
+                        value={form.password}
+                        onChange={e => setForm(prev => ({ ...prev, password: e.target.value }))}
+                        style={{ paddingRight: '44px' }}
+                      />
+                      <InputIconButton type="button" onClick={() => setShowPassword(v => !v)}>
+                        {showPassword ? <VisibilityOff sx={{ fontSize: 18 }} /> : <Visibility sx={{ fontSize: 18 }} />}
+                      </InputIconButton>
+                    </InputWrapper>
+                  </InputContainer>
+
+                  {/* Confirm Password */}
+                  <InputContainer>
+                    <LabelRow>
+                      <LabelText>Confirm Password</LabelText>
+                    </LabelRow>
+                    <InputWrapper>
+                      <StyledInput
+                        type={showConfirmPassword ? 'text' : 'password'}
+                        placeholder="••••••••"
+                        value={form.confirm_password}
+                        onChange={e => setForm(prev => ({ ...prev, confirm_password: e.target.value }))}
+                        style={{ paddingRight: '44px' }}
+                      />
+                      <InputIconButton type="button" onClick={() => setShowConfirmPassword(v => !v)}>
+                        {showConfirmPassword ? <VisibilityOff sx={{ fontSize: 18 }} /> : <Visibility sx={{ fontSize: 18 }} />}
+                      </InputIconButton>
+                    </InputWrapper>
+                  </InputContainer>
+
+                  {/* Role Select */}
+                  <InputContainer>
+                    <LabelRow>
+                      <LabelText>Select your role</LabelText>
+                    </LabelRow>
+                    <SelectWrapper>
+                      <StyledSelect
+                        value={form.role}
+                        onChange={e => setForm(prev => ({ ...prev, role: e.target.value }))}
+                      >
+                        <option value="" disabled style={{ color: 'rgba(255,255,255,0.3)' }}>Select an option</option>
+                        <option value="student">Student</option>
+                        <option value="initiator">Initiator</option>
+                      </StyledSelect>
+                      <KeyboardArrowDownIcon />
+                    </SelectWrapper>
+                  </InputContainer>
+
+                  {/* Institution */}
+                  <InputContainer>
+                    <LabelRow>
+                      <LabelText>Institution/Company</LabelText>
+                    </LabelRow>
+                    <StyledInput
+                      type="text"
+                      placeholder="University or Company Name"
+                      value={form.university}
+                      onChange={e => setForm(prev => ({ ...prev, university: e.target.value }))}
+                    />
+                  </InputContainer>
+
+                  {/* Position */}
+                  <InputContainer>
+                    <LabelRow>
+                      <LabelText>Position</LabelText>
+                    </LabelRow>
+                    <StyledInput
+                      type="text"
+                      placeholder="e.g. Senior Developer"
+                      value={form.position}
+                      onChange={e => setForm(prev => ({ ...prev, position: e.target.value }))}
+                    />
+                  </InputContainer>
+                </Box>
+              </FormGrid>
+
               <Alerts alert={alert} />
+
               {captchaVisible && (
-                <Box sx={{ display: 'flex', justifyContent: 'center' }}>
+                <Box sx={{ display: 'flex', justifyContent: 'center', mt: 3 }}>
                   <ReCAPTCHA sitekey={import.meta.env.VITE_RECAPTCHA_SITE_KEY} onChange={setRecaptchaValue} />
                 </Box>
               )}
-              <Button type="submit" fullWidth variant="contained" disabled={loading || socialLoading.google || socialLoading.microsoft}>
-                {loading ? (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <CircularProgress size={20} /> Signing up...
-                  </Box>
-                ) : 'Sign up'}
-              </Button>
+
+              {/* Submit Button */}
+              <Box sx={{ mt: 3, mb: 2, display: 'flex', justifyContent: 'center' }}>
+                <SubmitButton
+                  type="submit"
+                  disabled={loading || socialLoading.google || socialLoading.microsoft}
+                  style={{ maxWidth: '280px', width: '100%' }}
+                >
+                  {loading ? (
+                    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+                      <CircularProgress size={18} sx={{ color: '#0f172a' }} /> Signing up...
+                    </Box>
+                  ) : 'Sign up'}
+                </SubmitButton>
+              </Box>
             </Box>
 
-            <Divider>or Sign-up with</Divider>
-            <SocialAuthButtons
-              navigate={navigate}
-              setAlert={setAlert}
-              setSocialLoading={setSocialLoading}
-              socialLoading={socialLoading}
-              handleMicrosoftLogin={handleMicrosoftSignUp}
-              loadingUVT={signup.loadingUVT}
-              loginWithUVT={signup.loginWithUVT}
-            />
+            {/* Divider */}
+            <Divider>
+              <DividerText>Or sign up with</DividerText>
+            </Divider>
 
+            {/* Social Login */}
+            <Box sx={{ mb: 2 }}>
+              <SocialAuthButtons
+                navigate={navigate}
+                setAlert={setAlert}
+                setSocialLoading={setSocialLoading}
+                socialLoading={socialLoading}
+                handleMicrosoftLogin={handleMicrosoftSignUp}
+                loadingUVT={signup.loadingUVT}
+                loginWithUVT={signup.loginWithUVT}
+              />
+            </Box>
 
-            <Typography sx={{ textAlign: 'center', mt: 2 }}>
+            {/* Footer */}
+            <Typography sx={{ textAlign: 'center', fontSize: '14px', color: 'rgba(255,255,255,0.4)' }}>
               Already have an account?{' '}
-              <LinkMui component={RouterLink} to="/login">Sign in</LinkMui>
+              <LinkMui
+                component={RouterLink}
+                to="/login"
+                sx={{
+                  color: 'white',
+                  fontWeight: 500,
+                  textDecoration: 'none',
+                  '&:hover': { textDecoration: 'underline' }
+                }}
+              >
+                Sign in
+              </LinkMui>
             </Typography>
-          </Card>
+          </GlassCard>
         </AnimatedBackground>
       </AppTheme>
     </motion.div>

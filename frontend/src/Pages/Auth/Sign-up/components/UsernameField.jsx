@@ -1,11 +1,11 @@
 // File: components/fields/UsernameField.jsx
 import React, { useState, useEffect } from 'react';
-import { FormControl, FormLabel, TextField, Typography, Box, Button } from '@mui/material';
+import { TextField, Typography, Box, Button } from '@mui/material';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import { AnimatePresence, motion } from 'framer-motion';
 import { generateUsername } from '../passwordUtils';
 
-export default function UsernameField({ form, setForm, errors, touched, setTouched }) {
+export default function UsernameField({ form, setForm, errors, touched, setTouched, inputStyles }) {
     const [usernameFocused, setUsernameFocused] = useState(false);
     const [showUsernameHelper, setShowUsernameHelper] = useState(false);
 
@@ -19,9 +19,17 @@ export default function UsernameField({ form, setForm, errors, touched, setTouch
     const isValid = form.username.length >= 3 && /^[a-zA-Z0-9_]+$/.test(form.username);
 
     return (
-        <FormControl error={touched.username && !!errors.username} fullWidth>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <FormLabel htmlFor="username">Username</FormLabel>
+        <Box>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                <Typography
+                    variant="body2"
+                    sx={{
+                        color: 'rgba(255,255,255,0.7)',
+                        fontSize: '0.85rem',
+                    }}
+                >
+                    Username
+                </Typography>
                 <Button
                     variant="text"
                     size="small"
@@ -34,13 +42,13 @@ export default function UsernameField({ form, setForm, errors, touched, setTouch
                     sx={{
                         fontSize: '0.75rem',
                         textTransform: 'none',
-                        px: 0,
+                        p: 0,
                         minWidth: 0,
-                        color: 'text.secondary',
+                        color: 'rgba(255,255,255,0.5)',
                         backgroundColor: 'transparent',
                         '&:hover': {
                             backgroundColor: 'transparent',
-                            color: 'text.secondary',
+                            color: 'rgba(100, 150, 255, 0.8)',
                         }
                     }}
                 >
@@ -58,8 +66,9 @@ export default function UsernameField({ form, setForm, errors, touched, setTouch
                     setTouched(prev => ({ ...prev, username: true }));
                 }}
                 fullWidth
-                required
                 variant="outlined"
+                size="small"
+                sx={inputStyles}
             />
 
             <AnimatePresence>
@@ -71,18 +80,18 @@ export default function UsernameField({ form, setForm, errors, touched, setTouch
                         style={{ marginTop: '4px' }}
                     >
                         {isValid ? (
-                            <Typography variant="caption" color="success.main" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                <CheckCircleIcon sx={{ fontSize: 16, color: '#4caf50' }} />
+                            <Typography variant="caption" sx={{ display: 'flex', alignItems: 'center', gap: 0.5, color: '#4caf50' }}>
+                                <CheckCircleIcon sx={{ fontSize: 14, color: '#4caf50' }} />
                                 Username is valid!
                             </Typography>
                         ) : (
-                            <Typography variant="caption" color="error">
-                                Must be at least 3 characters. Only letters, numbers, and underscores are allowed.
+                            <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.5)' }}>
+                                At least 3 characters. Letters, numbers, underscores only.
                             </Typography>
                         )}
                     </motion.div>
                 )}
             </AnimatePresence>
-        </FormControl>
+        </Box>
     );
 }

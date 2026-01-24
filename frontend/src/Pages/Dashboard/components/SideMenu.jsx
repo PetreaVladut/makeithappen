@@ -51,7 +51,7 @@ const closedMixin = (theme) => ({
         duration: 300,
     }),
     overflowX: "hidden",
-    width: `72px`,
+    width: `90px`,
     background: 'linear-gradient(180deg, rgba(10, 15, 30, 0.98) 0%, rgba(15, 23, 42, 0.98) 100%)',
     borderRight: '1px solid rgba(51, 167, 73, 0.15)',
 });
@@ -114,7 +114,7 @@ export default function SideMenu() {
 
     useEffect(() => {
         fetchUserData();
-        
+
         // Listen for role update events
         const handleRoleUpdate = (event) => {
             if (event.detail) {
@@ -124,9 +124,9 @@ export default function SideMenu() {
                 fetchUserData();
             }
         };
-        
+
         window.addEventListener('userRoleUpdated', handleRoleUpdate);
-        
+
         return () => {
             window.removeEventListener('userRoleUpdated', handleRoleUpdate);
         };
@@ -249,7 +249,7 @@ export default function SideMenu() {
             {/* Header with gradient */}
             <Box
                 sx={{
-                    background: 'linear-gradient(135deg, #C7DA2C 0%, #33A749 50%, #1e4e27 100%)',
+                    background: 'linear-gradient(90deg, #064b76 0%, #3daa4a 100%)',
                     p: 2,
                     display: "flex",
                     alignItems: "center",
@@ -278,22 +278,31 @@ export default function SideMenu() {
                     )}
                 </AnimatePresence>
 
-                <IconButton
+                <Box
+                    component="button"
                     onClick={() => setOpen(!open)}
-                    component={motion.button}
-                    whileHover={{ scale: 1.1, rotate: open ? 0 : 180 }}
-                    whileTap={{ scale: 0.9 }}
-                    sx={{
+                    style={{
+                        width: 38,
+                        height: 38,
+                        borderRadius: '50%',
+                        backgroundColor: '#1e2a3a',
+                        border: '1px solid rgba(255,255,255,0.2)',
                         color: 'white',
-                        backgroundColor: 'rgba(255,255,255,0.15)',
-                        backdropFilter: 'blur(4px)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        transition: 'all 0.3s ease',
+                    }}
+                    sx={{
                         '&:hover': {
-                            backgroundColor: 'rgba(255,255,255,0.25)',
+                            backgroundColor: '#2a3a4a !important',
+                            borderColor: 'rgba(255,255,255,0.4)',
                         }
                     }}
                 >
                     {open ? <ChevronLeftIcon /> : <MenuIcon />}
-                </IconButton>
+                </Box>
             </Box>
 
             {/* Navigation Label */}
@@ -349,118 +358,137 @@ export default function SideMenu() {
                 }}
             >
                 {/* Profile Click Area */}
-                <Box
-                    onClick={() => navigate('/profile')}
-                    sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: open ? 1.5 : 0,
-                        cursor: 'pointer',
-                        borderRadius: 2,
-                        p: 1,
-                        flexGrow: 1,
-                        minWidth: 0,
-                        overflow: 'hidden',
-                        transition: 'background-color 0.2s ease',
-                        '&:hover': {
-                            backgroundColor: 'rgba(51, 167, 73, 0.08)',
-                        }
-                    }}
-                >
+                <Tooltip title={!open ? fullName || userData?.username : ''} placement="right" arrow>
                     <Box
-                        component={motion.div}
-                        whileHover={{ scale: 1.1 }}
-                        sx={{ position: 'relative', flexShrink: 0 }}
+                        onClick={() => navigate('/profile')}
+                        sx={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: open ? 'flex-start' : 'center',
+                            gap: open ? 1.5 : 0,
+                            cursor: 'pointer',
+                            borderRadius: 2,
+                            p: open ? 1 : 0.5,
+                            flexGrow: open ? 1 : 0,
+                            minWidth: open ? 0 : 'auto',
+                            overflow: 'hidden',
+                            transition: 'background-color 0.2s ease',
+                            '&:hover': {
+                                backgroundColor: 'rgba(51, 167, 73, 0.08)',
+                            }
+                        }}
                     >
-                        <Avatar
-                            alt={fullName || userData?.username}
-                            src="/static/images/avatar/7.jpg"
-                            sx={{
-                                width: 42,
-                                height: 42,
-                                border: "3px solid",
-                                borderColor: getRoleBadgeColor(role),
-                                boxShadow: `0 0 12px ${getRoleBadgeColor(role)}40`,
-                            }}
-                        />
-                        {/* Online indicator */}
                         <Box
-                            sx={{
-                                position: 'absolute',
-                                bottom: 2,
-                                right: 2,
-                                width: 10,
-                                height: 10,
-                                borderRadius: '50%',
-                                backgroundColor: '#33A749',
-                                border: '2px solid rgba(10, 15, 30, 0.98)',
-                            }}
-                        />
-                    </Box>
-
-                    <AnimatePresence>
-                        {open && (
+                            component={motion.div}
+                            whileHover={{ scale: 1.1 }}
+                            sx={{ position: 'relative', flexShrink: 0 }}
+                        >
+                            <Avatar
+                                alt={fullName || userData?.username}
+                                src="/static/images/avatar/7.jpg"
+                                sx={{
+                                    width: 42,
+                                    height: 42,
+                                    border: "3px solid",
+                                    borderColor: getRoleBadgeColor(role),
+                                    boxShadow: `0 0 12px ${getRoleBadgeColor(role)}40`,
+                                }}
+                            />
+                            {/* Online indicator */}
                             <Box
-                                component={motion.div}
-                                initial={{ opacity: 0, x: -10 }}
-                                animate={{ opacity: 1, x: 0 }}
-                                exit={{ opacity: 0, x: -10 }}
-                                sx={{ minWidth: 0, overflow: 'hidden', flex: 1 }}
-                            >
-                                <Typography
-                                    variant="body2"
-                                    fontWeight={600}
-                                    sx={{
-                                        color: 'white',
-                                        lineHeight: 1.2,
-                                        whiteSpace: 'nowrap',
-                                        overflow: 'hidden',
-                                        textOverflow: 'ellipsis',
-                                    }}
+                                sx={{
+                                    position: 'absolute',
+                                    bottom: 2,
+                                    right: 2,
+                                    width: 10,
+                                    height: 10,
+                                    borderRadius: '50%',
+                                    backgroundColor: '#33A749',
+                                    border: '2px solid rgba(10, 15, 30, 0.98)',
+                                }}
+                            />
+                        </Box>
+
+                        <AnimatePresence>
+                            {open && (
+                                <Box
+                                    component={motion.div}
+                                    initial={{ opacity: 0, x: -10 }}
+                                    animate={{ opacity: 1, x: 0 }}
+                                    exit={{ opacity: 0, x: -10 }}
+                                    sx={{ minWidth: 0, overflow: 'hidden', flex: 1 }}
                                 >
-                                    {fullName || userData?.username}
-                                </Typography>
-                                <Stack direction="row" alignItems="center" spacing={0.5}>
-                                    {getRoleIcon(role)}
                                     <Typography
-                                        variant="caption"
+                                        variant="body2"
+                                        fontWeight={600}
                                         sx={{
-                                            color: getRoleBadgeColor(role),
-                                            textTransform: "capitalize",
-                                            fontWeight: 500,
+                                            color: 'white',
+                                            lineHeight: 1.2,
+                                            whiteSpace: 'nowrap',
+                                            overflow: 'hidden',
+                                            textOverflow: 'ellipsis',
                                         }}
                                     >
-                                        {role || "Guest"}
+                                        {fullName || userData?.username}
                                     </Typography>
-                                </Stack>
-                            </Box>
-                        )}
-                    </AnimatePresence>
-                </Box>
+                                    <Stack direction="row" alignItems="center" spacing={0.5}>
+                                        {getRoleIcon(role)}
+                                        <Typography
+                                            variant="caption"
+                                            sx={{
+                                                color: getRoleBadgeColor(role),
+                                                textTransform: "capitalize",
+                                                fontWeight: 500,
+                                            }}
+                                        >
+                                            {role || "Guest"}
+                                        </Typography>
+                                    </Stack>
+                                </Box>
+                            )}
+                        </AnimatePresence>
+                    </Box>
+                </Tooltip>
 
                 {/* Logout Button - Separate */}
                 {open && (
-                    <IconButton
+                    <Box
+                        component="button"
                         onClick={(e) => {
                             e.stopPropagation();
                             handleLogout();
                         }}
-                        size="small"
-                        sx={{
+                        style={{
+                            width: 38,
+                            height: 38,
                             flexShrink: 0,
-                            color: 'rgba(255, 255, 255, 0.5)',
-                            ml: 0.5,
-                            mr: 2,
-                            p: 1,
-                            transition: 'all 0.2s',
+                            borderRadius: '50%',
+                            backgroundColor: '#1e2a3a',
+                            border: '1px solid rgba(255,255,255,0.2)',
+                            color: 'rgba(255, 255, 255, 0.8)',
+                            marginLeft: 4,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            cursor: 'pointer',
+                            transition: 'all 0.3s ease',
+                        }}
+                        sx={{
+                            '& svg': {
+                                transition: 'color 0.2s ease', // Faster transition for icon
+                            },
                             '&:hover': {
-                                color: '#ef4444',
-                                bgcolor: 'rgba(239, 68, 68, 0.1)',
+                                backgroundColor: 'rgba(239, 68, 68, 0.3) !important',
+                                borderColor: 'rgba(239, 68, 68, 0.5)',
+                                color: '#ef4444 !important',
+                                '& svg': {
+                                    color: '#ef4444 !important',
+                                }
                             }
                         }}
                     >
                         <LogoutIcon fontSize="small" />
-                    </IconButton>
+                    </Box>
                 )}
             </Stack>
         </Box>

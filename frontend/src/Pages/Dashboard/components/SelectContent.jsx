@@ -12,6 +12,8 @@ const StyledLogo = styled("img")({
   pointerEvents: "none",
   userSelect: "none",
   borderRadius: "8px",
+  // Make logo white (same as landing page)
+  filter: "brightness(0) invert(1)",
 });
 
 export default function SelectContent() {

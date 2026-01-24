@@ -1,22 +1,32 @@
 // File: components/fields/PositionField.jsx
 import React from 'react';
-import { FormControl, FormLabel, TextField } from '@mui/material';
+import { TextField, Typography, Box } from '@mui/material';
 
-export default function PositionField({ form, setForm, errors, touched, setTouched }) {
+export default function PositionField({ form, setForm, errors, touched, setTouched, inputStyles }) {
     return (
-        <FormControl error={touched.position && !!errors.position} fullWidth>
-            <FormLabel htmlFor="position">Position</FormLabel>
+        <Box>
+            <Typography
+                variant="body2"
+                sx={{
+                    color: 'rgba(255,255,255,0.7)',
+                    mb: 1,
+                    fontSize: '0.85rem',
+                }}
+            >
+                Position
+            </Typography>
             <TextField
                 id="position"
                 value={form.position || ''}
                 onChange={e => setForm(prev => ({ ...prev, position: e.target.value }))}
                 onBlur={() => setTouched(prev => ({ ...prev, position: true }))}
+                error={touched.position && !!errors.position}
                 helperText={touched.position ? errors.position : ''}
                 fullWidth
-                required
                 variant="outlined"
-                placeholder="e.g., Software Engineer, Student, Manager, etc."
+                size="small"
+                sx={inputStyles}
             />
-        </FormControl>
+        </Box>
     );
 }

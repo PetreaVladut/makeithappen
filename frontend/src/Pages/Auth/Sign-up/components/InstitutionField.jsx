@@ -1,22 +1,32 @@
 // File: components/fields/InstitutionField.jsx
 import React from 'react';
-import { FormControl, FormLabel, TextField } from '@mui/material';
+import { TextField, Typography, Box } from '@mui/material';
 
-export default function InstitutionField({ form, setForm, errors, touched, setTouched }) {
+export default function InstitutionField({ form, setForm, errors, touched, setTouched, inputStyles }) {
     return (
-        <FormControl error={touched.university && !!errors.university} fullWidth>
-            <FormLabel htmlFor="university">Institution/Company</FormLabel>
+        <Box>
+            <Typography
+                variant="body2"
+                sx={{
+                    color: 'rgba(255,255,255,0.7)',
+                    mb: 1,
+                    fontSize: '0.85rem',
+                }}
+            >
+                Institution/Company
+            </Typography>
             <TextField
                 id="university"
                 value={form.university || ''}
                 onChange={e => setForm(prev => ({ ...prev, university: e.target.value }))}
                 onBlur={() => setTouched(prev => ({ ...prev, university: true }))}
+                error={touched.university && !!errors.university}
                 helperText={touched.university ? errors.university : ''}
                 fullWidth
-                required
                 variant="outlined"
-                placeholder="Enter your institution or company name"
+                size="small"
+                sx={inputStyles}
             />
-        </FormControl>
+        </Box>
     );
 }

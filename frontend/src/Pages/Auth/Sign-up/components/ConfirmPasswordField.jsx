@@ -1,10 +1,10 @@
 // File: components/fields/ConfirmPasswordField.jsx
-import React, { useState, useEffect } from 'react';
-import { FormControl, FormLabel, OutlinedInput, InputAdornment, IconButton, Typography } from '@mui/material';
+import React, { useState } from 'react';
+import { OutlinedInput, InputAdornment, IconButton, Typography, Box } from '@mui/material';
 import Visibility from '@mui/icons-material/Visibility';
 import VisibilityOff from '@mui/icons-material/VisibilityOff';
 
-export default function ConfirmPasswordField({ form, setForm, errors, touched, setTouched }) {
+export default function ConfirmPasswordField({ form, setForm, errors, touched, setTouched, inputStyles }) {
     const [showConfirm, setShowConfirm] = useState(false);
     const shouldValidate =
         form.confirm_password.length > 0 &&
@@ -20,17 +20,48 @@ export default function ConfirmPasswordField({ form, setForm, errors, touched, s
         form.confirm_password !== form.password;
 
     return (
-        <FormControl error={showError} fullWidth>
-            <FormLabel htmlFor="confirm_password">Confirm Password</FormLabel>
+        <Box>
+            <Typography
+                variant="body2"
+                sx={{
+                    color: 'rgba(255,255,255,0.7)',
+                    mb: 1,
+                    fontSize: '0.85rem',
+                }}
+            >
+                Confirm Password
+            </Typography>
             <OutlinedInput
                 id="confirm_password"
                 type={showConfirm ? 'text' : 'password'}
                 value={form.confirm_password}
                 onChange={e => setForm(prev => ({ ...prev, confirm_password: e.target.value }))}
                 onBlur={() => setTouched(prev => ({ ...prev, confirm_password: true }))}
+                fullWidth
+                size="small"
+                sx={{
+                    backgroundColor: "rgba(30, 50, 75, 0.6)",
+                    borderRadius: "12px",
+                    "& .MuiOutlinedInput-notchedOutline": {
+                        border: "none",
+                    },
+                    "&:hover .MuiOutlinedInput-notchedOutline": {
+                        border: "none",
+                    },
+                    "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
+                        border: "1px solid rgba(100, 150, 255, 0.5)",
+                    },
+                    "& .MuiInputBase-input": {
+                        color: "rgba(255, 255, 255, 0.9)",
+                    },
+                }}
                 endAdornment={
                     <InputAdornment position="end">
-                        <IconButton onClick={() => setShowConfirm(prev => !prev)} edge="end">
+                        <IconButton
+                            onClick={() => setShowConfirm(prev => !prev)}
+                            edge="end"
+                            sx={{ color: 'rgba(255,255,255,0.6)' }}
+                        >
                             {showConfirm ? <VisibilityOff /> : <Visibility />}
                         </IconButton>
                     </InputAdornment>
@@ -39,11 +70,11 @@ export default function ConfirmPasswordField({ form, setForm, errors, touched, s
             {shouldValidate && touched.confirm_password && (
                 <Typography
                     variant="caption"
-                    sx={{ mt: 0.5, color: showSuccess ? 'success.main' : 'error.main' }}
+                    sx={{ mt: 0.5, display: 'block', color: showSuccess ? '#4caf50' : '#f44336' }}
                 >
                     {showSuccess ? 'Passwords match' : 'Passwords do not match'}
                 </Typography>
             )}
-        </FormControl>
+        </Box>
     );
 }

@@ -11,13 +11,28 @@ import {
   Button,
   Fade,
 } from "@mui/material";
-import { alpha } from "@mui/material/styles";
+import { styled } from "@mui/material/styles";
 import NotificationsRoundedIcon from "@mui/icons-material/NotificationsRounded";
 import NavbarBreadcrumbs from "./NavbarBreadcrumbs.jsx";
 import CustomDatePicker from "./CustomDatePicker.jsx";
 
 import Search from "./Search.jsx";
 import { useNotifications } from "./NotificationContext.jsx";
+
+// Styled notification button with search bar background
+const StyledNotificationButton = styled(IconButton)({
+  width: 42,
+  height: 42,
+  borderRadius: '50%',
+  backgroundColor: '#1e2a3a',
+  border: '1px solid rgba(255,255,255,0.2)',
+  color: 'rgba(255,255,255,0.8)',
+  transition: 'all 0.3s ease',
+  '&:hover': {
+    backgroundColor: '#2a3a4a',
+    borderColor: 'rgba(255,255,255,0.4)',
+  },
+});
 
 export default function Header({ title }) {
   const [anchorEl, setAnchorEl] = useState(null);
@@ -82,11 +97,33 @@ export default function Header({ title }) {
         <Stack direction="row" sx={{ gap: 1, alignItems: 'center' }}>
           <CustomDatePicker />
 
-          <IconButton color="inherit" onClick={handleOpenMenu}>
+          <Box
+            onClick={handleOpenMenu}
+            component="button"
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: '50%',
+              backgroundColor: '#1e2a3a',
+              border: '1px solid rgba(255,255,255,0.2)',
+              color: 'rgba(255,255,255,0.8)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              transition: 'all 0.3s ease',
+            }}
+            sx={{
+              '&:hover': {
+                backgroundColor: '#2a3a4a !important',
+                borderColor: 'rgba(255,255,255,0.4)',
+              },
+            }}
+          >
             <Badge badgeContent={unreadCount} color="error">
               <NotificationsRoundedIcon />
             </Badge>
-          </IconButton>
+          </Box>
 
           <Menu
             anchorEl={anchorEl}
@@ -99,9 +136,11 @@ export default function Header({ title }) {
                 width: 340,
                 p: 1.5,
                 maxHeight: 420,
-                bgcolor: "background.paper",
+                bgcolor: "#1e2a3a !important",
+                border: "1px solid rgba(255,255,255,0.2)",
                 borderRadius: 3,
-                boxShadow: 4,
+                boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
+                marginTop: 1,
               },
             }}
           >
@@ -112,10 +151,10 @@ export default function Header({ title }) {
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                borderBottom: (theme) => `1px solid ${theme.palette.divider}`,
+                borderBottom: "1px solid rgba(255,255,255,0.1)",
               }}
             >
-              <Typography variant="h6" fontWeight="bold">
+              <Typography variant="h6" fontWeight="bold" sx={{ color: '#fff' }}>
                 Notifications
               </Typography>
 
@@ -123,7 +162,14 @@ export default function Header({ title }) {
                 <Button
                   onClick={handleFadeOutAll}
                   size="small"
-                  sx={{ textTransform: "none", fontSize: 13 }}
+                  sx={{
+                    textTransform: "none",
+                    fontSize: 13,
+                    color: '#2196f3',
+                    '&:hover': {
+                      backgroundColor: 'rgba(33, 150, 243, 0.1)',
+                    }
+                  }}
                 >
                   Mark all as read
                 </Button>
@@ -132,10 +178,10 @@ export default function Header({ title }) {
 
             {loading ? (
               <Box display="flex" justifyContent="center" py={2}>
-                <CircularProgress size={25} />
+                <CircularProgress size={25} sx={{ color: '#2196f3' }} />
               </Box>
             ) : localNotifications.length === 0 ? (
-              <Typography color="text.secondary" align="center" sx={{ py: 2 }}>
+              <Typography align="center" sx={{ py: 2, color: 'rgba(255,255,255,0.5)' }}>
                 No notifications
               </Typography>
             ) : (
@@ -148,7 +194,7 @@ export default function Header({ title }) {
                 >
                   <MenuItem
                     onClick={() => handleFadeOutAndMarkAsRead(n.id)}
-                    sx={(theme) => ({
+                    sx={{
                       display: "flex",
                       flexDirection: "column",
                       alignItems: "flex-start",
@@ -158,24 +204,24 @@ export default function Header({ title }) {
                       borderRadius: 2,
                       whiteSpace: "normal",
                       wordBreak: "break-word",
-                      bgcolor: alpha(theme.palette.primary.main, 0.15),
+                      bgcolor: 'rgba(33, 150, 243, 0.15)',
+                      border: '1px solid rgba(255,255,255,0.08)',
                       "&:hover": {
-                        bgcolor: alpha(theme.palette.primary.main, 0.25),
+                        bgcolor: 'rgba(33, 150, 243, 0.25)',
                         transform: "scale(1.01)",
                       },
                       transition: "all 0.3s ease",
-                    })}
+                    }}
                   >
                     <Typography
                       variant="body2"
-                      sx={{ color: "text.primary", fontWeight: 500 }}
+                      sx={{ color: "#fff", fontWeight: 500 }}
                     >
                       {n.message}
                     </Typography>
                     <Typography
                       variant="caption"
-                      color="text.secondary"
-                      sx={{ alignSelf: "flex-end" }}
+                      sx={{ alignSelf: "flex-end", color: 'rgba(255,255,255,0.5)' }}
                     >
                       {new Date(n.created_at).toLocaleString()}
                     </Typography>

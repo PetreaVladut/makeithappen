@@ -1,18 +1,45 @@
 import React from 'react';
 import {
-    Box, Button, CircularProgress, Divider
+    Box, Button, CircularProgress
 } from '@mui/material';
 import { GoogleIcon, MicrosoftIcon, SiglaUVT } from './Sign-in/components/CustomIcons.jsx';
 import useGooglePopup from "./Utilities/useGooglePopup.js";
 
+// Styled social button matching the reference design
+const socialButtonStyles = {
+    flex: 1,
+    backgroundColor: 'rgba(30, 41, 59, 0.5)',
+    border: '1px solid rgba(255, 255, 255, 0.1)',
+    borderRadius: '12px',
+    padding: '10px 16px',
+    color: 'rgba(255, 255, 255, 0.7)',
+    fontSize: '14px',
+    fontWeight: 500,
+    textTransform: 'none',
+    transition: 'all 0.2s ease',
+    '&:hover': {
+        backgroundColor: 'rgba(30, 41, 59, 0.8)',
+        borderColor: 'rgba(255, 255, 255, 0.2)',
+    },
+    '& .MuiButton-startIcon': {
+        marginRight: '8px',
+        '& svg, & img': {
+            transition: 'transform 0.2s ease',
+        },
+    },
+    '&:hover .MuiButton-startIcon svg, &:hover .MuiButton-startIcon img': {
+        transform: 'scale(1.1)',
+    },
+};
+
 export default function SocialLogins({
-                                         loadingMicrosoft,
-                                         loadingUVT,
-                                         loginWithUVT,
-                                         handleMicrosoftLogin,
-                                         setAlert,
-                                         navigate
-                                     }) {
+    loadingMicrosoft,
+    loadingUVT,
+    loginWithUVT,
+    handleMicrosoftLogin,
+    setAlert,
+    navigate
+}) {
     const signInWithGoogle = useGooglePopup({
         clientId: import.meta.env.VITE_GOOGLE_CLIENT_ID,
         onSuccess: async (accessToken) => {
@@ -47,39 +74,36 @@ export default function SocialLogins({
     });
 
     return (
-        <>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <Button
-                    fullWidth
-                    variant="outlined"
-                    startIcon={loadingUVT ? <CircularProgress size={20} /> : <SiglaUVT />}
-                    onClick={loginWithUVT}
-                    disabled={loadingUVT}
-                >
-                    e-uvt.ro
-                </Button>
+        <Box sx={{ display: 'flex', flexDirection: 'row', gap: 2, width: '100%' }}>
+            <Button
+                variant="outlined"
+                startIcon={loadingUVT ? <CircularProgress size={18} sx={{ color: 'white' }} /> : <SiglaUVT />}
+                onClick={loginWithUVT}
+                disabled={loadingUVT}
+                sx={socialButtonStyles}
+            >
+                e-uvt.ro
+            </Button>
 
-                <Button
-                    type="button"
-                    fullWidth
-                    variant="outlined"
-                    startIcon={<GoogleIcon />}
-                    onClick={signInWithGoogle}
-                >
-                    Google
-                </Button>
+            <Button
+                type="button"
+                variant="outlined"
+                startIcon={<GoogleIcon />}
+                onClick={signInWithGoogle}
+                sx={socialButtonStyles}
+            >
+                Google
+            </Button>
 
-
-                <Button
-                    fullWidth
-                    variant="outlined"
-                    startIcon={loadingMicrosoft ? <CircularProgress size={20} /> : <MicrosoftIcon />}
-                    onClick={handleMicrosoftLogin}
-                    disabled={loadingMicrosoft}
-                >
-                    Microsoft
-                </Button>
-            </Box>
-        </>
+            <Button
+                variant="outlined"
+                startIcon={loadingMicrosoft ? <CircularProgress size={18} sx={{ color: 'white' }} /> : <MicrosoftIcon />}
+                onClick={handleMicrosoftLogin}
+                disabled={loadingMicrosoft}
+                sx={socialButtonStyles}
+            >
+                Microsoft
+            </Button>
+        </Box>
     );
 }
