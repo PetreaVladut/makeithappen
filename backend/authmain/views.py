@@ -709,7 +709,7 @@ class AllUsersView(APIView):
         # Update profile fields
         if 'role' in request.data:
             new_role = request.data.get('role')
-            if new_role in ['student', 'admin', 'initiator']:
+            if new_role in ['student', 'admin', 'initiator', 'delegate']:
                 profile.role = new_role
         
         if 'faculty' in request.data:
@@ -1118,3 +1118,41 @@ class ActivityLogsView(APIView):
             'count': total_count,
             'results': data,
         })
+
+
+class GetInitiatorsListView(APIView):
+    """
+    Get list of initiators and admins that a delegate can post on behalf of.
+    Only accessible by users with 'delegate' role.
+    """
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        user_profile = getattr(request.user, 'profile', None)
+        
+        # Only delegates can access this endpoint
+        if not user_profile or user_profile.role != 'delegate':
+            return Response(
+                {"detail": "Only users with 'delegate' role can access this endpoint."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+        
+        # Get all initiators and admins
+        initiators = User.objects.filter(
+            profile__role__in=['initiator', 'admin']
+        ).select_related('profile').order_by('first_name', 'last_name')
+        
+        data = []
+        for user in initiators:
+            profile = getattr(user, 'profile', None)
+            data.append({
+                'id': user.id,
+                'username': user.username,
+                'full_name': f"{user.first_name} {user.last_name}".strip() or user.username,
+                'email': user.email,
+                'institution': profile.university if profile else None,
+                'position': profile.position if profile else None,
+                'role': profile.role if profile else None,
+            })
+        
+        return Response(data)

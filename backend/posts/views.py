@@ -40,7 +40,9 @@ def create_post(request):
     profile = request.user.profile
     role = profile.role
     now = timezone.now()
-    if role not in ['initiator', 'admin']:
+    
+    # Allow initiator, admin, and delegate roles to create posts
+    if role not in ['initiator', 'admin', 'delegate']:
         return Response({"error": "Permission denied."}, status=status.HTTP_403_FORBIDDEN)
     
     
@@ -50,6 +52,21 @@ def create_post(request):
         # Force is_uvt_collective to False for non-admins
         if 'is_uvt_collective' in data:
             data['is_uvt_collective'] = False
+    
+    # For delegate role: validate that they specified who they're posting on behalf of
+    if role == 'delegate':
+        posted_on_behalf_of_id = data.get('posted_on_behalf_of')
+        if not posted_on_behalf_of_id:
+            return Response({"error": "As a delegate, you must specify the initiator you are posting on behalf of."}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Verify the target user exists and is an initiator or admin
+        try:
+            target_user = User.objects.get(id=posted_on_behalf_of_id)
+            target_role = target_user.profile.role if hasattr(target_user, 'profile') else None
+            if target_role not in ['initiator', 'admin']:
+                return Response({"error": "You can only post on behalf of initiators or admins."}, status=status.HTTP_400_BAD_REQUEST)
+        except User.DoesNotExist:
+            return Response({"error": "The specified user does not exist."}, status=status.HTTP_404_NOT_FOUND)
             
     # Parse uvt_restrictions if it's a string (e.g. from FormData)
     if 'uvt_restrictions' in data and isinstance(data['uvt_restrictions'], str):
@@ -62,9 +79,15 @@ def create_post(request):
     
     serializer = PostSerializer(data=data, context={'request': request})
     if serializer.is_valid():
-        post = serializer.save(enable_disable=(role == "admin"), isPending=(role == "initiator"))
+        # Determine pending status: delegate behaves like initiator (posts need approval)
+        is_pending = role in ['initiator', 'delegate']
+        post = serializer.save(enable_disable=(role == "admin"), isPending=is_pending)
         profile.last_post_time = now
         profile.save()
+        
+        # Determine who should receive the notification
+        # If delegate posted on behalf of someone, notify that person instead
+        notification_recipient = post.posted_on_behalf_of if post.posted_on_behalf_of else request.user
         
         # Custom message for UVT collective projects
         if post.is_uvt_collective:
@@ -72,7 +95,14 @@ def create_post(request):
         else:
             mesaj = f"Your idea '{post.nume}' has been created successfully and has been submitted for processing! You will be able to see it in your projects list shortly!"
         
-        send_notification(request.user, mesaj)
+        # If delegate, add info about who posted it
+        if role == 'delegate' and post.posted_on_behalf_of:
+            delegate_name = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username
+            mesaj += f"\n\n(Posted on your behalf by: {delegate_name})"
+        
+        # Send notification to the represented person (not the delegate)
+        send_notification(notification_recipient, mesaj)
+        
         return Response({'message': 'Post created successfully!', 'post': PostSerializer(post).data}, status=status.HTTP_201_CREATED)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 

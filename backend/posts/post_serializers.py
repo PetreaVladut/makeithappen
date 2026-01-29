@@ -11,6 +11,7 @@ from posts.models import IdeaPost, Industry, Team, TeamMember
 
 
 class PostSerializer(serializers.ModelSerializer):
+    from django.contrib.auth.models import User as AuthUser
     industrie = serializers.PrimaryKeyRelatedField(
         queryset=Industry.objects.all(),
         error_messages={'does_not_exist': 'The selected industry does not exist.'}
@@ -20,6 +21,14 @@ class PostSerializer(serializers.ModelSerializer):
     documents = serializers.SerializerMethodField()
     partner_institution = serializers.CharField(required=False, allow_null=True)
     initiator_institution = serializers.SerializerMethodField()
+    posted_on_behalf_of = serializers.PrimaryKeyRelatedField(
+        queryset=AuthUser.objects.all(),  # Will be filtered in __init__
+        required=False,
+        allow_null=True
+    )
+    posted_on_behalf_of_name = serializers.SerializerMethodField()
+    posted_by_delegate = serializers.SerializerMethodField()
+    actual_poster_name = serializers.SerializerMethodField()
 
     class Meta:
         model = IdeaPost
@@ -27,24 +36,57 @@ class PostSerializer(serializers.ModelSerializer):
             'id', 'user', 'nume', 'industrie', 'descriere',
             'data_inceput', 'data_final', 'nr_de_utilizatori',
             'nr_max_de_utilizatori', 'enable_disable',
-            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'created_at', 'initiator_institution'
+            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name'
         )
         read_only_fields = ['user', 'created_at']
+    
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        from django.contrib.auth.models import User
+        # Only allow selecting initiators and admins for delegation
+        self.fields['posted_on_behalf_of'].queryset = User.objects.filter(
+            profile__role__in=['initiator', 'admin']
+        )
 
     def get_username(self, obj):
+        # Return the represented user's username if delegated, otherwise the actual poster
+        if obj.posted_on_behalf_of:
+            return obj.posted_on_behalf_of.username
         return obj.user.username
 
     def get_numePrenume(self, obj):
+        # Return the represented user's name if delegated, otherwise the actual poster
+        if obj.posted_on_behalf_of:
+            return f"{obj.posted_on_behalf_of.first_name} {obj.posted_on_behalf_of.last_name}".strip()
         return f"{obj.user.first_name} {obj.user.last_name}".strip()
 
     def get_documents(self, obj):
         return obj.documents if obj.documents else []
 
     def get_initiator_institution(self, obj):
+        # Return the represented user's institution if delegated
         try:
+            if obj.posted_on_behalf_of:
+                return obj.posted_on_behalf_of.profile.university
             return obj.user.profile.university
         except:
             return None
+    
+    def get_posted_on_behalf_of_name(self, obj):
+        """Get the full name of the person on whose behalf this was posted"""
+        if obj.posted_on_behalf_of:
+            return f"{obj.posted_on_behalf_of.first_name} {obj.posted_on_behalf_of.last_name}".strip()
+        return None
+    
+    def get_posted_by_delegate(self, obj):
+        """Check if this post was created by a delegate on behalf of someone else"""
+        return obj.posted_on_behalf_of is not None
+    
+    def get_actual_poster_name(self, obj):
+        """Get the name of the actual person who created the post (the delegate)"""
+        if obj.posted_on_behalf_of:
+            return f"{obj.user.first_name} {obj.user.last_name}".strip()
+        return None
 
     def validate_data_inceput(self, value):
         # Allow keeping the same start date on update even if it's in the past
@@ -87,6 +129,14 @@ class PostSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         request = self.context.get('request')
         validated_data['user'] = request.user
+        
+        # Handle posted_on_behalf_of for delegate role
+        # This is set in the view, but ensure it's passed through correctly
+        posted_on_behalf_of = validated_data.get('posted_on_behalf_of')
+        if posted_on_behalf_of:
+            # Verify the delegate role - only delegates can post on behalf of others
+            if request.user.profile.role != 'delegate':
+                raise ValidationError({"posted_on_behalf_of": "Only users with 'delegate' role can post on behalf of others."})
 
         uploaded_files = request.FILES.getlist('documents')
         file_names = []
@@ -136,25 +186,39 @@ class PublicPostSerializer(serializers.ModelSerializer):
     numePrenume = serializers.SerializerMethodField()
     documents = serializers.SerializerMethodField()
     initiator_institution = serializers.SerializerMethodField()
+    posted_by_delegate = serializers.SerializerMethodField()
 
     class Meta:
         model = IdeaPost
         fields = ('id', 'user', 'nume', 'industrie', 'descriere',
                   'data_inceput', 'data_final', 'nr_de_utilizatori',
-                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'created_at', 'initiator_institution')
+                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'created_at', 'initiator_institution', 'posted_by_delegate')
         read_only_fields = ['user', 'created_at']
 
     def get_username(self, obj):
+        # Return the represented user's username if delegated, otherwise the actual poster
+        if obj.posted_on_behalf_of:
+            return obj.posted_on_behalf_of.username
         return obj.user.username
 
     def get_numePrenume(self, obj):
+        # Return the represented user's name if delegated, otherwise the actual poster
+        if obj.posted_on_behalf_of:
+            return f"{obj.posted_on_behalf_of.first_name} {obj.posted_on_behalf_of.last_name}".strip()
         return f"{obj.user.first_name} {obj.user.last_name}".strip()
 
     def get_documents(self, obj):
         return obj.documents if obj.documents else []
 
     def get_initiator_institution(self, obj):
+        # Return the represented user's institution if delegated
         try:
+            if obj.posted_on_behalf_of:
+                return obj.posted_on_behalf_of.profile.university
             return obj.user.profile.university
         except:
             return None
+    
+    def get_posted_by_delegate(self, obj):
+        """Check if this post was created by a delegate on behalf of someone else"""
+        return obj.posted_on_behalf_of is not None

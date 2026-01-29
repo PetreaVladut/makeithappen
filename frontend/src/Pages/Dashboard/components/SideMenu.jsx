@@ -21,6 +21,7 @@ import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import SchoolIcon from "@mui/icons-material/School";
 import EmojiObjectsIcon from "@mui/icons-material/EmojiObjects";
 import PersonIcon from "@mui/icons-material/Person";
+import PeopleIcon from "@mui/icons-material/People";
 import LogoutIcon from "@mui/icons-material/Logout";
 
 import { motion, AnimatePresence } from "framer-motion";
@@ -79,6 +80,8 @@ const getRoleIcon = (role) => {
             return <SchoolIcon fontSize="small" sx={{ color: "#33A749" }} />;
         case "initiator":
             return <EmojiObjectsIcon fontSize="small" sx={{ color: "#C7DA2C" }} />;
+        case "delegate":
+            return <PeopleIcon fontSize="small" sx={{ color: "#9c27b0" }} />;
         case "admin":
             return <PersonIcon fontSize="small" sx={{ color: "#33A749" }} />;
         default:
@@ -90,6 +93,7 @@ const getRoleBadgeColor = (role) => {
     switch (role) {
         case "student": return "#33A749";
         case "initiator": return "#C7DA2C";
+        case "delegate": return "#9c27b0";
         case "admin": return "#33A749";
         default: return "#666";
     }

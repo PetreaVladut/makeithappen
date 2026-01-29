@@ -47,5 +47,10 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
         return [...base, ...uvtMenu, ...student, ...initiator];
     }
 
+    // Delegate has same menu as initiator - can post ideas on behalf of others
+    if (role === "delegate") {
+        return [...base, ...uvtMenu, ...student, ...initiator];
+    }
+
     return base;
 };

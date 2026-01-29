@@ -56,6 +56,8 @@ const getRoleIcon = (role) => {
             return <AdminPanelSettingsIcon fontSize="small" sx={{ color: '#4caf50' }} />;
         case 'initiator':
             return <EmojiObjectsIcon fontSize="small" sx={{ color: '#ff9800' }} />;
+        case 'delegate':
+            return <PeopleIcon fontSize="small" sx={{ color: '#9c27b0' }} />;
         case 'student':
             return <SchoolIcon fontSize="small" sx={{ color: '#2196f3' }} />;
         default:
@@ -69,6 +71,8 @@ const getRoleColor = (role) => {
             return 'success';
         case 'initiator':
             return 'warning';
+        case 'delegate':
+            return 'secondary';
         case 'student':
             return 'primary';
         default:
@@ -197,7 +201,7 @@ export default function UsersManagement() {
 
     const handleSendDeleteCode = async () => {
         if (!deleteDialog.user) return;
-        
+
         setCodeLoading(true);
         try {
             const res = await authFetch(`/auth/users/${deleteDialog.user.id}/send-delete-code/`, {
@@ -206,10 +210,10 @@ export default function UsersManagement() {
 
             if (res.ok) {
                 setCodeSent(true);
-                setSnackbar({ 
-                    open: true, 
-                    message: 'Confirmation code sent to your email', 
-                    severity: 'success' 
+                setSnackbar({
+                    open: true,
+                    message: 'Confirmation code sent to your email',
+                    severity: 'success'
                 });
             } else {
                 const data = await res.json();
@@ -272,10 +276,10 @@ export default function UsersManagement() {
             });
 
             if (res.ok) {
-                setSnackbar({ 
-                    open: true, 
-                    message: `Role selection reset for ${user.username}. They will be prompted to select a role again.`, 
-                    severity: 'success' 
+                setSnackbar({
+                    open: true,
+                    message: `Role selection reset for ${user.username}. They will be prompted to select a role again.`,
+                    severity: 'success'
                 });
                 fetchUsers();
             } else {
@@ -322,6 +326,7 @@ export default function UsersManagement() {
         total: users.length,
         students: users.filter((u) => u.role === 'student').length,
         initiators: users.filter((u) => u.role === 'initiator').length,
+        delegates: users.filter((u) => u.role === 'delegate').length,
         admins: users.filter((u) => u.role === 'admin').length,
         active: users.filter((u) => u.is_active).length,
         withCV: users.filter((u) => u.has_cv).length,
@@ -371,6 +376,18 @@ export default function UsersManagement() {
                             </Typography>
                             <Typography variant="body2" color="text.secondary">
                                 Initiators
+                            </Typography>
+                        </CardContent>
+                    </Card>
+                </Grid>
+                <Grid item xs={6} sm={4} md={2}>
+                    <Card sx={{ bgcolor: 'background.paper' }}>
+                        <CardContent sx={{ textAlign: 'center', py: 2 }}>
+                            <Typography variant="h4" fontWeight="bold" sx={{ color: '#9c27b0' }}>
+                                {stats.delegates}
+                            </Typography>
+                            <Typography variant="body2" color="text.secondary">
+                                Delegates
                             </Typography>
                         </CardContent>
                     </Card>
@@ -440,6 +457,7 @@ export default function UsersManagement() {
                             <MenuItem value="all">All Roles</MenuItem>
                             <MenuItem value="student">Student</MenuItem>
                             <MenuItem value="initiator">Initiator</MenuItem>
+                            <MenuItem value="delegate">Delegate</MenuItem>
                             <MenuItem value="admin">Admin</MenuItem>
                         </Select>
                     </FormControl>
@@ -517,7 +535,7 @@ export default function UsersManagement() {
                                         </Typography>
                                         {/* e-UVT badge with academic info tooltip */}
                                         {(user.study_type || user.study_program || user.study_year) && (
-                                            <Tooltip 
+                                            <Tooltip
                                                 title={
                                                     <Box sx={{ p: 0.5 }}>
                                                         <Typography variant="caption" sx={{ fontWeight: 'bold', display: 'block' }}>
@@ -555,8 +573,8 @@ export default function UsersManagement() {
                                                 <Chip
                                                     label={`e-UVT Y${user.study_year || '?'}`}
                                                     size="small"
-                                                    sx={{ 
-                                                        mt: 0.5, 
+                                                    sx={{
+                                                        mt: 0.5,
                                                         height: 18,
                                                         fontSize: '0.65rem',
                                                         bgcolor: 'rgba(0, 200, 83, 0.15)',
@@ -682,7 +700,7 @@ export default function UsersManagement() {
                             <Typography variant="body2" color="text.secondary">
                                 Editing: <strong>{editDialog.user.username}</strong>
                             </Typography>
-                            
+
                             <TextField
                                 label="First Name"
                                 value={editDialog.user.first_name || ''}
@@ -695,7 +713,7 @@ export default function UsersManagement() {
                                 fullWidth
                                 size="small"
                             />
-                            
+
                             <TextField
                                 label="Last Name"
                                 value={editDialog.user.last_name || ''}
@@ -708,7 +726,7 @@ export default function UsersManagement() {
                                 fullWidth
                                 size="small"
                             />
-                            
+
                             <TextField
                                 label="Email"
                                 type="email"
@@ -722,7 +740,7 @@ export default function UsersManagement() {
                                 fullWidth
                                 size="small"
                             />
-                            
+
                             <TextField
                                 label="University / Institution"
                                 value={editDialog.user.university || ''}
@@ -735,7 +753,7 @@ export default function UsersManagement() {
                                 fullWidth
                                 size="small"
                             />
-                            
+
                             <TextField
                                 label="Faculty"
                                 value={editDialog.user.faculty || ''}
@@ -748,7 +766,7 @@ export default function UsersManagement() {
                                 fullWidth
                                 size="small"
                             />
-                            
+
                             <TextField
                                 label="Phone"
                                 value={editDialog.user.phone || ''}
@@ -761,7 +779,7 @@ export default function UsersManagement() {
                                 fullWidth
                                 size="small"
                             />
-                            
+
                             <TextField
                                 label="Position"
                                 value={editDialog.user.position || ''}
@@ -774,7 +792,7 @@ export default function UsersManagement() {
                                 fullWidth
                                 size="small"
                             />
-                            
+
                             <FormControl fullWidth size="small">
                                 <InputLabel>Role</InputLabel>
                                 <Select
@@ -789,10 +807,11 @@ export default function UsersManagement() {
                                 >
                                     <MenuItem value="student">Student</MenuItem>
                                     <MenuItem value="initiator">Initiator</MenuItem>
+                                    <MenuItem value="delegate">Delegate</MenuItem>
                                     <MenuItem value="admin">Admin</MenuItem>
                                 </Select>
                             </FormControl>
-                            
+
                             <FormControl fullWidth size="small">
                                 <InputLabel>Status</InputLabel>
                                 <Select
@@ -832,7 +851,7 @@ export default function UsersManagement() {
                                 Are you sure you want to delete <strong>{deleteDialog.user.username}</strong> ({deleteDialog.user.email})?
                                 This action cannot be undone.
                             </Alert>
-                            
+
                             {!codeSent ? (
                                 <Box>
                                     <Typography variant="body2" sx={{ mb: 2 }}>
@@ -889,8 +908,8 @@ export default function UsersManagement() {
             </Dialog>
 
             {/* User Details Dialog */}
-            <Dialog 
-                open={userDetailsDialog.open} 
+            <Dialog
+                open={userDetailsDialog.open}
                 onClose={() => setUserDetailsDialog({ open: false, user: null, data: null, loading: false })}
                 maxWidth="md"
                 fullWidth
@@ -911,13 +930,13 @@ export default function UsersManagement() {
                             <Typography variant="body2" color="text.secondary" gutterBottom>
                                 {userDetailsDialog.data.email}
                             </Typography>
-                            
+
                             {/* Academic Details for e-UVT students */}
                             {(userDetailsDialog.user?.study_type || userDetailsDialog.user?.study_program || userDetailsDialog.user?.study_year) && (
-                                <Paper 
-                                    sx={{ 
-                                        p: 2, 
-                                        mt: 2, 
+                                <Paper
+                                    sx={{
+                                        p: 2,
+                                        mt: 2,
                                         mb: 2,
                                         background: 'linear-gradient(135deg, rgba(25, 118, 210, 0.1) 0%, rgba(156, 39, 176, 0.05) 100%)',
                                         border: '1px solid rgba(25, 118, 210, 0.2)',
@@ -928,16 +947,16 @@ export default function UsersManagement() {
                                         <Typography variant="subtitle2" fontWeight="bold">
                                             Academic Details (e-UVT)
                                         </Typography>
-                                        <Chip 
-                                            label="e-UVT" 
-                                            size="small" 
-                                            sx={{ 
-                                                height: 18, 
+                                        <Chip
+                                            label="e-UVT"
+                                            size="small"
+                                            sx={{
+                                                height: 18,
                                                 fontSize: '0.65rem',
                                                 bgcolor: 'rgba(0, 200, 83, 0.15)',
                                                 color: '#00c853',
                                                 border: '1px solid rgba(0, 200, 83, 0.3)',
-                                            }} 
+                                            }}
                                         />
                                     </Box>
                                     <Grid container spacing={2}>
@@ -974,7 +993,7 @@ export default function UsersManagement() {
                                     </Grid>
                                 </Paper>
                             )}
-                            
+
                             <Box sx={{ mt: 3 }}>
                                 <Typography variant="h6" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                     <PeopleIcon sx={{ fontSize: 20 }} />
@@ -1042,7 +1061,7 @@ export default function UsersManagement() {
                                             <Typography variant="body2" color="text.secondary" gutterBottom>
                                                 Max Users: {post.max_users} | Current: {post.current_users}
                                             </Typography>
-                                            
+
                                             <Box sx={{ mt: 1.5 }}>
                                                 <Box display="flex" justifyContent="space-between" alignItems="center" mb={0.5}>
                                                     <Typography variant="caption" fontWeight="bold">
@@ -1052,13 +1071,13 @@ export default function UsersManagement() {
                                                         size="small"
                                                         variant="outlined"
                                                         startIcon={<VisibilityIcon />}
-                                                        onClick={() => setApplicationsDialog({ 
-                                                            open: true, 
-                                                            post: post, 
-                                                            applications: { 
-                                                                type: 'individual', 
-                                                                list: post.individual_applications.list || [] 
-                                                            } 
+                                                        onClick={() => setApplicationsDialog({
+                                                            open: true,
+                                                            post: post,
+                                                            applications: {
+                                                                type: 'individual',
+                                                                list: post.individual_applications.list || []
+                                                            }
                                                         })}
                                                         disabled={post.individual_applications.total === 0}
                                                     >
@@ -1066,15 +1085,15 @@ export default function UsersManagement() {
                                                     </Button>
                                                 </Box>
                                                 <Typography variant="body2" color="text.secondary">
-                                                    Pending: {post.individual_applications.pending} | 
-                                                    Accepted: <span style={{ color: '#4caf50' }}>{post.individual_applications.accepted}</span> | 
+                                                    Pending: {post.individual_applications.pending} |
+                                                    Accepted: <span style={{ color: '#4caf50' }}>{post.individual_applications.accepted}</span> |
                                                     Rejected: <span style={{ color: '#f44336' }}>{post.individual_applications.rejected}</span>
                                                     {post.individual_applications.withdrawn > 0 && (
                                                         <> | Withdrawn: {post.individual_applications.withdrawn}</>
                                                     )}
                                                 </Typography>
                                             </Box>
-                                            
+
                                             <Box sx={{ mt: 1 }}>
                                                 <Box display="flex" justifyContent="space-between" alignItems="center" mb={0.5}>
                                                     <Typography variant="caption" fontWeight="bold">
@@ -1084,13 +1103,13 @@ export default function UsersManagement() {
                                                         size="small"
                                                         variant="outlined"
                                                         startIcon={<VisibilityIcon />}
-                                                        onClick={() => setApplicationsDialog({ 
-                                                            open: true, 
-                                                            post: post, 
-                                                            applications: { 
-                                                                type: 'team', 
-                                                                list: post.team_applications.list || [] 
-                                                            } 
+                                                        onClick={() => setApplicationsDialog({
+                                                            open: true,
+                                                            post: post,
+                                                            applications: {
+                                                                type: 'team',
+                                                                list: post.team_applications.list || []
+                                                            }
                                                         })}
                                                         disabled={post.team_applications.total === 0}
                                                     >
@@ -1098,8 +1117,8 @@ export default function UsersManagement() {
                                                     </Button>
                                                 </Box>
                                                 <Typography variant="body2" color="text.secondary">
-                                                    Pending: {post.team_applications.pending} | 
-                                                    Accepted: <span style={{ color: '#4caf50' }}>{post.team_applications.accepted}</span> | 
+                                                    Pending: {post.team_applications.pending} |
+                                                    Accepted: <span style={{ color: '#4caf50' }}>{post.team_applications.accepted}</span> |
                                                     Rejected: <span style={{ color: '#f44336' }}>{post.team_applications.rejected}</span>
                                                     {post.team_applications.withdrawn > 0 && (
                                                         <> | Withdrawn: {post.team_applications.withdrawn}</>
@@ -1157,8 +1176,8 @@ export default function UsersManagement() {
                                                         size="small"
                                                         color={
                                                             app.status === 'accepted' ? 'success' :
-                                                            app.status === 'rejected' ? 'error' :
-                                                            app.status === 'withdrawn' ? 'default' : 'warning'
+                                                                app.status === 'rejected' ? 'error' :
+                                                                    app.status === 'withdrawn' ? 'default' : 'warning'
                                                         }
                                                     />
                                                 </Box>
@@ -1187,8 +1206,8 @@ export default function UsersManagement() {
                                                         size="small"
                                                         color={
                                                             app.status === 'accepted' ? 'success' :
-                                                            app.status === 'rejected' ? 'error' :
-                                                            app.status === 'withdrawn' ? 'default' : 'warning'
+                                                                app.status === 'rejected' ? 'error' :
+                                                                    app.status === 'withdrawn' ? 'default' : 'warning'
                                                         }
                                                     />
                                                 </Box>

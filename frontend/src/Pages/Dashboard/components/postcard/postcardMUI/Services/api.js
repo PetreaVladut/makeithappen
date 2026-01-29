@@ -55,3 +55,12 @@ export const updatePost = async (postId, payload) => {
 
     return res.data;
 };
+
+// Fetch list of initiators (for delegate role to post on behalf of)
+export const fetchInitiators = async () => {
+    const token = localStorage.getItem("accessToken");
+    const res = await axios.get("/api/auth/initiators/", {
+        headers: { Authorization: `Bearer ${token}` }
+    });
+    return res.data;
+};

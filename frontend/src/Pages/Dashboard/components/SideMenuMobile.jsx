@@ -19,6 +19,7 @@ import AddIcon from "@mui/icons-material/Add";
 import SchoolIcon from "@mui/icons-material/School";
 import EmojiObjectsIcon from "@mui/icons-material/EmojiObjects";
 import PersonIcon from "@mui/icons-material/Person";
+import PeopleIcon from "@mui/icons-material/People";
 
 import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
@@ -34,6 +35,8 @@ const getRoleIcon = (role) => {
       return <SchoolIcon fontSize="small" color="primary" />;
     case "initiator":
       return <EmojiObjectsIcon fontSize="small" sx={{ color: "warning.main" }} />;
+    case "delegate":
+      return <PeopleIcon fontSize="small" sx={{ color: "#9c27b0" }} />;
     case "admin":
       return <PersonIcon fontSize="small" color="success" />;
     default:
@@ -159,7 +162,7 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
 
         {/* Footer Actions */}
         <Stack spacing={1} sx={{ p: 2 }}>
-          {(role === "admin" || role === "initiator") && (
+          {(role === "admin" || role === "initiator" || role === "delegate") && (
             <Button
               fullWidth
               variant="contained"

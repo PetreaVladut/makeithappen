@@ -16,7 +16,7 @@ import StepTwo from "./StepTwo.jsx";
 import StepThree from "./StepThree.jsx";
 import StepQuestions from "./StepQuestions.jsx";
 import StepFacultyRestrictions from "./StepFacultyRestrictions.jsx";
-import { fetchIndustries, fetchUserInfo, createPost } from "../Services/api";
+import { fetchIndustries, fetchUserInfo, createPost, fetchInitiators } from "../Services/api";
 
 const ALL_STEPS = {
     SHARE: { label: "Share Idea", tooltip: "Brief summary of your idea" },
@@ -34,7 +34,9 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
     const [formData, setFormData] = useState({
         industries: [],
         author: null,
-        documents: []
+        documents: [],
+        initiators: [],  // List of available initiators for delegate role
+        posted_on_behalf_of: null,  // Selected initiator ID for delegation
     });
     const [errors, setErrors] = useState({});
     const [backendErrors, setBackendErrors] = useState(null);
@@ -52,13 +54,20 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
             .catch(console.error);
 
         fetchUserInfo()
-            .then(user =>
+            .then(user => {
                 setFormData(fd => ({
                     ...fd,
                     author: `${user.first_name} ${user.last_name} (${user.username})`,
                     userRole: user.role || "",
-                }))
-            )
+                }));
+
+                // If user is delegate, fetch list of initiators they can post on behalf of
+                if (user.role === 'delegate') {
+                    fetchInitiators()
+                        .then(initiators => setFormData(fd => ({ ...fd, initiators })))
+                        .catch(console.error);
+                }
+            })
             .catch(console.error);
     }, []);
 
@@ -74,6 +83,10 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
             if (!endDate) newErrors.endDate = "End date is required.";
             if (startDate && endDate && new Date(endDate) <= new Date(startDate)) {
                 newErrors.endDate = "End date must be after start date.";
+            }
+            // Validation for delegate role - must select who they are posting on behalf of
+            if (formData.userRole === 'delegate' && !formData.posted_on_behalf_of) {
+                newErrors.posted_on_behalf_of = "You must select an initiator to post on behalf of.";
             }
         }
 
@@ -130,6 +143,11 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         }
                     }
 
+                    // Include posted_on_behalf_of for delegate role
+                    if (formData.userRole === 'delegate' && formData.posted_on_behalf_of) {
+                        payload.append("posted_on_behalf_of", formData.posted_on_behalf_of);
+                    }
+
                     formData.documents.forEach((item) => {
                         const file = item instanceof File ? item : item.file;
                         payload.append("documents", file);
@@ -148,6 +166,11 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         is_uvt_collective: formData.is_uvt_collective || false,
                         uvt_restrictions: formData.is_uvt_collective ? (formData.uvt_restrictions || []) : [],
                     };
+
+                    // Include posted_on_behalf_of for delegate role
+                    if (formData.userRole === 'delegate' && formData.posted_on_behalf_of) {
+                        payload.posted_on_behalf_of = formData.posted_on_behalf_of;
+                    }
                 }
 
                 const result = await createPost(payload);

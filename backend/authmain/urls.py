@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import RegisterView, LoginView, MeView, LogoutView, GoogleLoginView, UvtLoginView, MicrosoftLoginView, UploadCVView, UserPublicProfileView, AllUsersView, ActivityLogsView, SetRoleView, SendDeleteConfirmationCodeView, ConfirmDeleteUserView, ResetRoleSelectionView, GetUserDetailsView
+from .views import RegisterView, LoginView, MeView, LogoutView, GoogleLoginView, UvtLoginView, MicrosoftLoginView, UploadCVView, UserPublicProfileView, AllUsersView, ActivityLogsView, SetRoleView, SendDeleteConfirmationCodeView, ConfirmDeleteUserView, ResetRoleSelectionView, GetUserDetailsView, GetInitiatorsListView
 from rest_framework_simplejwt.views import TokenRefreshView
 
 urlpatterns = [
@@ -24,4 +24,5 @@ urlpatterns = [
     path('users/<int:user_id>/details/', GetUserDetailsView.as_view(), name='user-details'),
     path('activity-logs/', ActivityLogsView.as_view(), name='activity-logs'),
     path('set-role/', SetRoleView.as_view(), name='set-role'),
+    path('initiators/', GetInitiatorsListView.as_view(), name='initiators-list'),  # For delegat role
 ]

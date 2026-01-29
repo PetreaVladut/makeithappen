@@ -10,6 +10,14 @@ from django.conf import settings
 # Modelul pentru ideea care va fi stocata in baza de date
 class IdeaPost(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    posted_on_behalf_of = models.ForeignKey(
+        settings.AUTH_USER_MODEL, 
+        on_delete=models.SET_NULL, 
+        null=True, 
+        blank=True, 
+        related_name='delegated_posts',
+        help_text='The user/institution on whose behalf this idea was posted (for delegat role)'
+    )
     nume = models.CharField(max_length=45)
     industrie = models.ForeignKey('Industry', on_delete=models.PROTECT)
     descriere = models.TextField()

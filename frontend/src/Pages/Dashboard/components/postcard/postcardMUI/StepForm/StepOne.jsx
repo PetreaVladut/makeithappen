@@ -270,6 +270,100 @@ const StepOne = ({ data, setData, errors, userRole }) => {
                     )}
                 </Box>
 
+                {/* Delegate Role: Select who to post on behalf of */}
+                {userRole === "delegate" && data.initiators && data.initiators.length > 0 && (
+                    <FormControl
+                        fullWidth
+                        margin="normal"
+                        variant="outlined"
+                        error={!!errors?.posted_on_behalf_of}
+                        sx={{
+                            ...inputStyles,
+                            borderRadius: 1,
+                            mb: 3,
+                        }}
+                    >
+                        <InputLabel
+                            id="delegate-select-label"
+                            shrink
+                            sx={{
+                                transform: "translate(14px, -18px) scale(0.75)",
+                                color: "white",
+                            }}
+                        >
+                            Post on behalf of *
+                        </InputLabel>
+
+                        <Select
+                            value={data.posted_on_behalf_of || ""}
+                            onChange={(e) => setData({ ...data, posted_on_behalf_of: e.target.value })}
+                            fullWidth
+                            displayEmpty
+                            notched={false}
+                            sx={{
+                                textAlign: "left",
+                                ".MuiSelect-select": {
+                                    py: 1.5,
+                                },
+                            }}
+                            renderValue={(selected) => {
+                                if (!selected) {
+                                    return (
+                                        <span style={{ opacity: 0.6 }}>
+                                            Select an initiator to post on behalf of
+                                        </span>
+                                    );
+                                }
+
+                                const selectedInit = data.initiators.find(i => i.id === selected);
+                                return (
+                                    <span>
+                                        {selectedInit?.full_name} {selectedInit?.institution ? `(${selectedInit.institution})` : ''}
+                                    </span>
+                                );
+                            }}
+                            MenuProps={menuProps}
+                            input={<OutlinedInput label="Post on behalf of" />}
+                        >
+                            <MenuItem disabled value="">
+                                <em>Select an initiator</em>
+                            </MenuItem>
+                            {data.initiators.map((init) => (
+                                <MenuItem
+                                    key={init.id}
+                                    value={init.id}
+                                >
+                                    <Box>
+                                        <Typography sx={{ fontWeight: 500, color: 'white' }}>
+                                            {init.full_name}
+                                        </Typography>
+                                        <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.6)' }}>
+                                            {init.institution || 'No institution'} • {init.email}
+                                        </Typography>
+                                    </Box>
+                                </MenuItem>
+                            ))}
+                        </Select>
+
+                        {errors?.posted_on_behalf_of && (
+                            <Typography
+                                variant="caption"
+                                color="error"
+                                sx={{ pl: 1, mt: 0.5 }}
+                            >
+                                {errors.posted_on_behalf_of}
+                            </Typography>
+                        )}
+
+                        <Typography
+                            variant="caption"
+                            sx={{ color: 'rgba(255,255,255,0.5)', pl: 1, mt: 0.5 }}
+                        >
+                            As a delegate, you are posting this idea on behalf of another initiator. Email notifications will be sent to them.
+                        </Typography>
+                    </FormControl>
+                )}
+
 
                 {/* Project Name */}
                 <TextField

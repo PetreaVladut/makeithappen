@@ -188,8 +188,8 @@ class CreateUserSerializer(serializers.ModelSerializer):
         return value
 
     def validate_role(self, value):
-        if value == 'admin':
-            raise serializers.ValidationError("You cannot register with admin role.")
+        if value in ['admin', 'delegate']:
+            raise serializers.ValidationError("You cannot register with this role. It can only be assigned by an administrator.")
         return value
 
     def validate_email(self, value):

@@ -4,8 +4,9 @@ from django.contrib.auth.models import User
 class UserProfile(models.Model):
     ROLE_CHOICES = [
         ('student', 'Student'),
-        ('admin', 'Administrator'),
         ('initiator', 'Initiator de Idei'),
+        ('delegate', 'Delegate'),  # Can post on behalf of other initiators/institutions - admin-assigned only
+        ('admin', 'Administrator'),
     ]
 
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')

@@ -700,7 +700,7 @@ function DashboardContent(props) {
                 </Box>
             </Box>
 
-            {!isMobile && location.pathname !== "/profile" && (role === "admin" || role === "initiator") && (
+            {!isMobile && location.pathname !== "/profile" && (role === "admin" || role === "initiator" || role === "delegate") && (
                 <Box sx={{ position: "fixed", bottom: 24, right: 24, zIndex: 1300 }}>
                     <Button
                         onClick={openDialog}
