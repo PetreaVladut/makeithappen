@@ -175,13 +175,13 @@ const RoleDetailsCard = styled(Box)({
 const rolesData = {
   student: {
     label: 'Student',
-    icon: <SchoolIcon sx={{ fontSize: 18, color: '#3b82f6' }} />,
-    description: 'Join teams, apply to projects, and collaborate on ideas.'
+    icon: <SchoolIcon sx={{ fontSize: 20, color: '#3b82f6' }} />,
+    description: 'As a Student, you can explore innovative projects, join teams, and contribute your skills to bring ideas to life. Connect with like-minded peers and gain valuable hands-on experience.'
   },
   initiator: {
     label: 'Initiator',
-    icon: <RocketLaunchIcon sx={{ fontSize: 18, color: '#f97316' }} />,
-    description: 'Post ideas, form teams, and manage your projects.'
+    icon: <RocketLaunchIcon sx={{ fontSize: 20, color: '#f97316' }} />,
+    description: 'As an Initiator, you can post your innovative ideas, form teams, and manage projects. You\'ll be able to review applications and build teams to bring your ideas to life.'
   }
 };
 
@@ -428,22 +428,42 @@ export default function SignUp() {
 
             {/* Form */}
             <Box component="form" onSubmit={handleSubmit}>
+              {/* First Name Row - Full Width on Both Columns */}
               <FormGrid>
-                {/* Left Column */}
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  {/* First Name */}
-                  <InputContainer>
-                    <LabelRow>
-                      <LabelText>First Name</LabelText>
-                    </LabelRow>
-                    <StyledInput
-                      type="text"
-                      placeholder="John"
-                      value={form.first_name}
-                      onChange={e => setForm(prev => ({ ...prev, first_name: e.target.value }))}
-                    />
-                  </InputContainer>
+                <InputContainer>
+                  <LabelRow>
+                    <LabelText>First Name</LabelText>
+                  </LabelRow>
+                  <StyledInput
+                    type="text"
+                    placeholder="John"
+                    value={form.first_name}
+                    onChange={e => setForm(prev => ({ ...prev, first_name: e.target.value }))}
+                  />
+                </InputContainer>
 
+                <InputContainer>
+                  <LabelRow>
+                    <LabelText>Select your role</LabelText>
+                  </LabelRow>
+                  <SelectWrapper>
+                    <StyledSelect
+                      value={form.role}
+                      onChange={e => setForm(prev => ({ ...prev, role: e.target.value }))}
+                    >
+                      <option value="" disabled style={{ color: 'rgba(255,255,255,0.3)' }}>Select an option</option>
+                      <option value="student">Student</option>
+                      <option value="initiator">Initiator</option>
+                    </StyledSelect>
+                    <KeyboardArrowDownIcon />
+                  </SelectWrapper>
+                </InputContainer>
+              </FormGrid>
+
+              {/* Main Content Row - Left: Fields, Right: Role Card */}
+              <FormGrid sx={{ alignItems: 'stretch', mt: 2 }}>
+                {/* Left Column - All Input Fields */}
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   {/* Last Name */}
                   <InputContainer>
                     <LabelRow>
@@ -486,24 +506,6 @@ export default function SignUp() {
                     />
                   </InputContainer>
 
-                  {/* Role Details - shows when role is selected */}
-                  {form.role && rolesData[form.role] && (
-                    <RoleDetailsCard>
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 0.5 }}>
-                        {rolesData[form.role].icon}
-                        <Typography sx={{ fontWeight: 600, color: 'white', fontSize: '14px' }}>
-                          {rolesData[form.role].label}
-                        </Typography>
-                      </Box>
-                      <Typography sx={{ fontSize: '12px', color: 'rgba(255, 255, 255, 0.55)', lineHeight: 1.4 }}>
-                        {rolesData[form.role].description}
-                      </Typography>
-                    </RoleDetailsCard>
-                  )}
-                </Box>
-
-                {/* Right Column */}
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   {/* Password */}
                   <InputContainer>
                     <LabelRow>
@@ -544,24 +546,30 @@ export default function SignUp() {
                       </InputIconButton>
                     </InputWrapper>
                   </InputContainer>
+                </Box>
 
-                  {/* Role Select */}
-                  <InputContainer>
-                    <LabelRow>
-                      <LabelText>Select your role</LabelText>
-                    </LabelRow>
-                    <SelectWrapper>
-                      <StyledSelect
-                        value={form.role}
-                        onChange={e => setForm(prev => ({ ...prev, role: e.target.value }))}
-                      >
-                        <option value="" disabled style={{ color: 'rgba(255,255,255,0.3)' }}>Select an option</option>
-                        <option value="student">Student</option>
-                        <option value="initiator">Initiator</option>
-                      </StyledSelect>
-                      <KeyboardArrowDownIcon />
-                    </SelectWrapper>
-                  </InputContainer>
+                {/* Right Column - Role Info Card + Institution + Position */}
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, height: '100%' }}>
+                  {/* Role Info Card - Flexible, fills remaining space */}
+                  <RoleDetailsCard sx={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+                    {form.role && rolesData[form.role] ? (
+                      <>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                          {rolesData[form.role].icon}
+                          <Typography sx={{ fontWeight: 600, color: 'white', fontSize: '16px' }}>
+                            {rolesData[form.role].label}
+                          </Typography>
+                        </Box>
+                        <Typography sx={{ fontSize: '13px', color: 'rgba(255, 255, 255, 0.65)', lineHeight: 1.6 }}>
+                          {rolesData[form.role].description}
+                        </Typography>
+                      </>
+                    ) : (
+                      <Typography sx={{ fontSize: '13px', color: 'rgba(255, 255, 255, 0.5)', lineHeight: 1.7, textAlign: 'left', padding: '12px' }}>
+                        Select your role to discover how you'll interact within the platform. You'll be able to see what opportunities are available and how you can collaborate with other members to turn ideas into reality.
+                      </Typography>
+                    )}
+                  </RoleDetailsCard>
 
                   {/* Institution */}
                   <InputContainer>
@@ -651,7 +659,7 @@ export default function SignUp() {
             </Typography>
           </GlassCard>
         </AnimatedBackground>
-      </AppTheme>
-    </motion.div>
+      </AppTheme >
+    </motion.div >
   );
 }
