@@ -74,3 +74,51 @@ class ActivityLog(models.Model):
     def __str__(self):
         username = self.user.username if self.user else 'Anonymous'
         return f"{username} - {self.action} - {self.created_at}"
+
+
+class Institution(models.Model):
+    """
+    Normalized institution/company table.
+    Used to standardize institution names and enable proper filtering for delegates.
+    """
+    INSTITUTION_TYPES = [
+        ('university', 'University'),
+        ('company', 'Company'),
+        ('ngo', 'NGO / Non-Profit'),
+        ('government', 'Government Agency'),
+        ('research', 'Research Institute'),
+        ('other', 'Other'),
+    ]
+    
+    name = models.CharField(max_length=255, unique=True)  # Primary name
+    short_name = models.CharField(max_length=50, blank=True, null=True)  # e.g., "UVT"
+    institution_type = models.CharField(max_length=20, choices=INSTITUTION_TYPES, default='company')
+    aliases = models.JSONField(default=list, blank=True)  # Alternative names ["Universitatea de Vest", "West University"]
+    city = models.CharField(max_length=100, blank=True, null=True)
+    country = models.CharField(max_length=100, default='Romania')
+    website = models.URLField(blank=True, null=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        ordering = ['name']
+        verbose_name = 'Institution'
+        verbose_name_plural = 'Institutions'
+    
+    def __str__(self):
+        if self.short_name:
+            return f"{self.name} ({self.short_name})"
+        return self.name
+    
+    def matches_name(self, search_name):
+        """Check if a given name matches this institution (including aliases)"""
+        search_lower = search_name.lower().strip()
+        if search_lower == self.name.lower():
+            return True
+        if self.short_name and search_lower == self.short_name.lower():
+            return True
+        for alias in self.aliases:
+            if search_lower == alias.lower():
+                return True
+        return False

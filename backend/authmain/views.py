@@ -16,9 +16,9 @@ from rest_framework.parsers import MultiPartParser
 from django.contrib.auth import get_user_model
 import requests
 
-from .models import UserProfile
+from .models import UserProfile, Institution
 from .permissions import IsAdmin
-from .serializers import CreateUserSerializer, UserSerializer, LoginSerializer, PublicUserProfileSerializer
+from .serializers import CreateUserSerializer, UserSerializer, LoginSerializer, PublicUserProfileSerializer, InstitutionSerializer
 
 from jose.exceptions import JWTError, ExpiredSignatureError
 from jose import jwt
@@ -1156,3 +1156,181 @@ class GetInitiatorsListView(APIView):
             })
         
         return Response(data)
+
+
+class InstitutionListView(APIView):
+    """
+    List all institutions or create a new one.
+    GET: List all institutions (with optional filters)
+    POST: Create a new institution
+    """
+    permission_classes = [IsAuthenticated, IsAdmin]
+    
+    def get(self, request):
+        institutions = Institution.objects.all()
+        
+        # Filter by type
+        institution_type = request.query_params.get('type')
+        if institution_type:
+            institutions = institutions.filter(institution_type=institution_type)
+        
+        # Filter by active status
+        is_active = request.query_params.get('is_active')
+        if is_active is not None:
+            institutions = institutions.filter(is_active=is_active.lower() == 'true')
+        
+        # Search by name or short_name
+        search = request.query_params.get('search')
+        if search:
+            from django.db.models import Q
+            institutions = institutions.filter(
+                Q(name__icontains=search) | 
+                Q(short_name__icontains=search) |
+                Q(city__icontains=search)
+            )
+        
+        serializer = InstitutionSerializer(institutions, many=True)
+        return Response(serializer.data)
+    
+    def post(self, request):
+        serializer = InstitutionSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class InstitutionDetailView(APIView):
+    """
+    Retrieve, update or delete an institution.
+    """
+    permission_classes = [IsAuthenticated, IsAdmin]
+    
+    def get_object(self, pk):
+        try:
+            return Institution.objects.get(pk=pk)
+        except Institution.DoesNotExist:
+            return None
+    
+    def get(self, request, pk):
+        institution = self.get_object(pk)
+        if not institution:
+            return Response({"error": "Institution not found"}, status=status.HTTP_404_NOT_FOUND)
+        serializer = InstitutionSerializer(institution)
+        return Response(serializer.data)
+    
+    def put(self, request, pk):
+        institution = self.get_object(pk)
+        if not institution:
+            return Response({"error": "Institution not found"}, status=status.HTTP_404_NOT_FOUND)
+        serializer = InstitutionSerializer(institution, data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+    def patch(self, request, pk):
+        institution = self.get_object(pk)
+        if not institution:
+            return Response({"error": "Institution not found"}, status=status.HTTP_404_NOT_FOUND)
+        serializer = InstitutionSerializer(institution, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+    def delete(self, request, pk):
+        institution = self.get_object(pk)
+        if not institution:
+            return Response({"error": "Institution not found"}, status=status.HTTP_404_NOT_FOUND)
+        institution.delete()
+        return Response({"message": "Institution deleted successfully"}, status=status.HTTP_204_NO_CONTENT)
+
+
+class InstitutionImportCSVView(APIView):
+    """
+    Import multiple institutions from a CSV file.
+    Expected CSV format:
+    name,short_name,institution_type,city,country,website,aliases
+    
+    aliases should be pipe-separated: "Alias1|Alias2|Alias3"
+    """
+    permission_classes = [IsAuthenticated, IsAdmin]
+    parser_classes = [MultiPartParser]
+    
+    def post(self, request):
+        import csv
+        import io
+        
+        if 'file' not in request.FILES:
+            return Response({"error": "No file provided"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        csv_file = request.FILES['file']
+        
+        # Check file type
+        if not csv_file.name.endswith('.csv'):
+            return Response({"error": "File must be a CSV"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            # Decode file
+            decoded_file = csv_file.read().decode('utf-8')
+            io_string = io.StringIO(decoded_file)
+            reader = csv.DictReader(io_string)
+            
+            created = 0
+            updated = 0
+            errors = []
+            
+            for row_num, row in enumerate(reader, start=2):  # Start at 2 to account for header
+                try:
+                    name = row.get('name', '').strip()
+                    if not name:
+                        errors.append(f"Row {row_num}: Name is required")
+                        continue
+                    
+                    # Parse aliases (pipe-separated)
+                    aliases_str = row.get('aliases', '')
+                    aliases = [a.strip() for a in aliases_str.split('|') if a.strip()] if aliases_str else []
+                    
+                    # Get or create institution
+                    institution, was_created = Institution.objects.update_or_create(
+                        name__iexact=name,
+                        defaults={
+                            'name': name,
+                            'short_name': row.get('short_name', '').strip() or None,
+                            'institution_type': row.get('institution_type', 'company').strip() or 'company',
+                            'city': row.get('city', '').strip() or None,
+                            'country': row.get('country', 'Romania').strip() or 'Romania',
+                            'website': row.get('website', '').strip() or None,
+                            'aliases': aliases,
+                            'is_active': True,
+                        }
+                    )
+                    
+                    if was_created:
+                        created += 1
+                    else:
+                        updated += 1
+                        
+                except Exception as e:
+                    errors.append(f"Row {row_num}: {str(e)}")
+            
+            return Response({
+                "message": f"Import completed. Created: {created}, Updated: {updated}",
+                "created": created,
+                "updated": updated,
+                "errors": errors if errors else None
+            }, status=status.HTTP_200_OK)
+            
+        except Exception as e:
+            return Response({"error": f"Failed to parse CSV: {str(e)}"}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class InstitutionTypesView(APIView):
+    """
+    Get available institution types for dropdown.
+    """
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        return Response(Institution.INSTITUTION_TYPES)

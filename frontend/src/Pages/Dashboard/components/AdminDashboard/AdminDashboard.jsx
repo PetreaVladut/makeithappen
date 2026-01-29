@@ -20,6 +20,8 @@ import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import UsersManagement from './UsersManagement';
 import LogsView from './LogsView';
+import InstitutionsManagement from './InstitutionsManagement';
+import BusinessIcon from '@mui/icons-material/Business';
 
 export default function AdminDashboard() {
     const navigate = useNavigate();
@@ -90,7 +92,7 @@ export default function AdminDashboard() {
     // Filter projects based on filters
     useEffect(() => {
         if (isAdmin !== true) return; // Only run when admin is confirmed
-        
+
         let result = [...projects];
 
         if (filter === "accepted") {
@@ -314,6 +316,7 @@ export default function AdminDashboard() {
                 >
                     <Tab icon={<FolderIcon />} iconPosition="start" label="Projects" />
                     <Tab icon={<PeopleIcon />} iconPosition="start" label="Users" />
+                    <Tab icon={<BusinessIcon />} iconPosition="start" label="Institutions" />
                     <Tab icon={<BarChart />} iconPosition="start" label="Logs" />
                 </Tabs>
             </AppBar>
@@ -322,87 +325,89 @@ export default function AdminDashboard() {
                 {activeTab === 1 ? (
                     <UsersManagement />
                 ) : activeTab === 2 ? (
+                    <InstitutionsManagement />
+                ) : activeTab === 3 ? (
                     <LogsView />
                 ) : (
                     <>
-                <ChartSection
-                    pieData={pieData}
-                    industryChartData={industryChartData}
-                    lineChartData={lineChartData}
-                    onBarClick={handleChartFilter}
-                />
+                        <ChartSection
+                            pieData={pieData}
+                            industryChartData={industryChartData}
+                            lineChartData={lineChartData}
+                            onBarClick={handleChartFilter}
+                        />
 
-                <FilterBar
-                    filter={filter}
-                    setFilter={setFilter}
-                    searchQuery={searchQuery}
-                    setSearchQuery={setSearchQuery}
-                    selectedIds={selectedIds}
-                    handleBulkAction={handleBulkAction}
-                    industryFilter={industryFilter}
-                    setIndustryFilter={setIndustryFilter}
-                    dateRange={dateRange}
-                    setDateRange={setDateRange}
-                    teamSizeRange={teamSizeRange}
-                    setTeamSizeRange={setTeamSizeRange}
-                    industryMap={industryMap}
-                    sortOption={sortOption}
-                    setSortOption={setSortOption}
-                />
-
-                <Box mb={2}>
-                    <Button variant="outlined" onClick={exportToPDF}>Export as PDF</Button>
-                </Box>
-
-                {loading ? (
-                    <CircularProgress />
-                ) : (
-                    <Box id="project-list">
-                        <ProjectGrid
-                            projects={filteredProjects}
-                            updateProjectStatus={updateProjectStatus}
-                            toggleProjectSelection={toggleProjectSelection}
+                        <FilterBar
+                            filter={filter}
+                            setFilter={setFilter}
+                            searchQuery={searchQuery}
+                            setSearchQuery={setSearchQuery}
                             selectedIds={selectedIds}
+                            handleBulkAction={handleBulkAction}
+                            industryFilter={industryFilter}
+                            setIndustryFilter={setIndustryFilter}
+                            dateRange={dateRange}
+                            setDateRange={setDateRange}
+                            teamSizeRange={teamSizeRange}
+                            setTeamSizeRange={setTeamSizeRange}
+                            industryMap={industryMap}
+                            sortOption={sortOption}
+                            setSortOption={setSortOption}
+                        />
+
+                        <Box mb={2}>
+                            <Button variant="outlined" onClick={exportToPDF}>Export as PDF</Button>
+                        </Box>
+
+                        {loading ? (
+                            <CircularProgress />
+                        ) : (
+                            <Box id="project-list">
+                                <ProjectGrid
+                                    projects={filteredProjects}
+                                    updateProjectStatus={updateProjectStatus}
+                                    toggleProjectSelection={toggleProjectSelection}
+                                    selectedIds={selectedIds}
+                                    handleOpenDetails={setSelectedProject}
+                                    onRequestDelete={onRequestDelete}
+                                    getIndustryLabel={getIndustryLabel}
+                                    pinnedProjects={pinnedProjects}              // ✅ Add this
+                                    togglePinProject={togglePinProject}          // ✅ Add this
+                                />
+
+                            </Box>
+                        )}
+
+                        <ProjectDetailsDialog
+                            selectedProject={selectedProject}
+                            handleCloseDetails={() => setSelectedProject(null)}
                             handleOpenDetails={setSelectedProject}
-                            onRequestDelete={onRequestDelete}
-                            getIndustryLabel={getIndustryLabel}
-                            pinnedProjects={pinnedProjects}              // ✅ Add this
-                            togglePinProject={togglePinProject}          // ✅ Add this
                         />
 
-                    </Box>
-                )}
+                        <Snackbar
+                            open={snackbar.open}
+                            autoHideDuration={4000}
+                            onClose={() => setSnackbar({ ...snackbar, open: false })}
+                        >
+                            <Alert severity={snackbar.severity}>{snackbar.message}</Alert>
+                        </Snackbar>
 
-                <ProjectDetailsDialog
-                    selectedProject={selectedProject}
-                    handleCloseDetails={() => setSelectedProject(null)}
-                    handleOpenDetails={setSelectedProject}
-                />
-
-                <Snackbar
-                    open={snackbar.open}
-                    autoHideDuration={4000}
-                    onClose={() => setSnackbar({ ...snackbar, open: false })}
-                >
-                    <Alert severity={snackbar.severity}>{snackbar.message}</Alert>
-                </Snackbar>
-
-                <Dialog open={deleteDialog.open} onClose={() => setDeleteDialog({ open: false, projectId: null })}>
-                    <DialogTitle>Confirm Deletion</DialogTitle>
-                    <DialogContent>
-                        <TextField
-                            label="Admin Password"
-                            type="password"
-                            fullWidth
-                            value={deletePassword}
-                            onChange={(e) => setDeletePassword(e.target.value)}
-                        />
-                    </DialogContent>
-                    <DialogActions>
-                        <Button onClick={() => setDeleteDialog({ open: false, projectId: null })}>Cancel</Button>
-                        <Button color="error" onClick={handleDeleteConfirmed}>Delete</Button>
-                    </DialogActions>
-                </Dialog>
+                        <Dialog open={deleteDialog.open} onClose={() => setDeleteDialog({ open: false, projectId: null })}>
+                            <DialogTitle>Confirm Deletion</DialogTitle>
+                            <DialogContent>
+                                <TextField
+                                    label="Admin Password"
+                                    type="password"
+                                    fullWidth
+                                    value={deletePassword}
+                                    onChange={(e) => setDeletePassword(e.target.value)}
+                                />
+                            </DialogContent>
+                            <DialogActions>
+                                <Button onClick={() => setDeleteDialog({ open: false, projectId: null })}>Cancel</Button>
+                                <Button color="error" onClick={handleDeleteConfirmed}>Delete</Button>
+                            </DialogActions>
+                        </Dialog>
                     </>
                 )}
             </Box>
