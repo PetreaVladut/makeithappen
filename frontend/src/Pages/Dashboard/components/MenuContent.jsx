@@ -16,7 +16,7 @@ import PostAddRoundedIcon from "@mui/icons-material/PostAddRounded";
 import { useNavigate, useLocation } from "react-router-dom"; // adaugăm asta!
 
 const mainListItems = [
-  { text: "Home", icon: <HomeRoundedIcon />, path: "/Dashboard" },
+  { text: "Home", icon: <HomeRoundedIcon />, path: "/dashboard" },
   {
     text: "Pending Projects",
     icon: <PostAddRoundedIcon />,

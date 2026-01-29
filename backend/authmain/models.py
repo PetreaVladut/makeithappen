@@ -22,7 +22,7 @@ class UserProfile(models.Model):
     # e-UVT student specific fields
     study_type = models.CharField(max_length=100, blank=True, null=True)  # e.g., "Studii universitare de licență"
     study_program = models.CharField(max_length=100, blank=True, null=True)  # e.g., "Informatică"
-    specialization = models.CharField(max_length=100, blank=True, null=True)  # e.g., "Informatică engleză"
+    specialization = models.CharField(max_length=500, blank=True, null=True)  # e.g., "Informatică engleză"
     study_year = models.CharField(max_length=10, blank=True, null=True)  # e.g., "3"
 
     def __str__(self):

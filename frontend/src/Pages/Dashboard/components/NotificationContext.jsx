@@ -34,7 +34,7 @@ export const NotificationProvider = ({ children }) => {
     fetchNotifications();
     const interval = setInterval(() => {
       if (!isPaused) fetchNotifications();
-    }, 3000);
+    }, 15000);
     return () => clearInterval(interval);
   }, [isPaused]);
 

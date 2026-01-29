@@ -22,107 +22,21 @@ import PolicyIcon from '@mui/icons-material/Policy';
 
 // Mapping Structure: Key is Romanian (Backend/SSO), Value is English (UI)
 const UVT_FACULTIES_DATA = {
-    "Facultatea de Arte și Design": {
-        en: "Faculty of Arts and Design",
+    "Facultatea de Informatică": {
+        en: "Faculty of Computer Science",
         specs: {
-            "Arte Plastice": "Fine Arts",
-            "Design": "Design",
-            "Istoria și teoria artei": "History and Theory of Art",
-            "Muzică": "Music",
-            "Arte vizuale": "Visual Arts"
-        }
-    },
-    "Facultatea de Chimie, Biologie, Geografie": {
-        en: "Faculty of Chemistry, Biology, Geography",
-        specs: {
-            "Biologie": "Biology",
-            "Chimie": "Chemistry",
-            "Geografie": "Geography",
-            "Știința mediului": "Environmental Science",
-            "Biochimie": "Biochemistry"
-        }
-    },
-    "Facultatea de Drept": {
-        en: "Faculty of Law",
-        specs: {
-            "Drept": "Law",
-            "Drept European": "European Law",
-            "Drept Internațional": "International Law"
-        }
-    },
-    "Facultatea de Economie și de Administrare a Afacerilor": {
-        en: "Faculty of Economics and Business Administration",
-        specs: {
-            "Economie": "Economics",
-            "Finanțe și Bănci": "Finance and Banking",
-            "Contabilitate": "Accounting",
-            "Management": "Management",
-            "Marketing": "Marketing",
-            "Afaceri Internaționale": "International Business",
-            "Informatică Economică": "Business Informatics"
-        }
-    },
-    "Facultatea de Educație Fizică și Sport": {
-        en: "Faculty of Physical Education and Sport",
-        specs: {
-            "Educație fizică și sport": "Physical Education and Sport",
-            "Kinetoterapie": "Kinesiotherapy",
-            "Sport și performanță motrică": "Sport and Motor Performance"
-        }
-    },
-    "Facultatea de Fizică": {
-        en: "Faculty of Physics",
-        specs: {
-            "Fizică": "Physics",
-            "Fizică informatică": "Computational Physics",
-            "Fizică medicală": "Medical Physics",
-            "Biofizică": "Biophysics"
-        }
-    },
-    "Facultatea de Litere, Istorie și Teologie": {
-        en: "Faculty of Letters, History and Theology",
-        specs: {
-            "Limba și literatura română": "Romanian Language and Literature",
-            "Limbi moderne aplicate": "Applied Modern Languages",
-            "Istorie": "History",
-            "Teologie": "Theology",
-            "Filosofie": "Philosophy",
-            "Științe ale comunicării": "Communication Sciences"
-        }
-    },
-    "Facultatea de Matematică și Informatică": {
-        en: "Faculty of Mathematics and Computer Science",
-        specs: {
+            "Analiza volumelor mari de date - metode şi tehnologii/ Big data - Data science, Analytics and technologies": "Big data - Data science, Analytics and technologies",
+            "Artificial Intelligence and Distributed Computing": "Artificial Intelligence and Distributed Computing (AIDC)",
+            "Bioinformatică": "Bioinformatics",
             "Informatică": "Computer Science",
-            "Matematică": "Mathematics",
-            "Matematică-Informatică": "Mathematics-Informatics",
-            "Calculatoare și tehnologia informației": "Computers and Information Technology"
-        }
-    },
-    "Facultatea de Muzică și Teatru": {
-        en: "Faculty of Music and Theatre",
-        specs: {
-            "Muzică": "Music",
-            "Artele spectacolului": "Performing Arts",
-            "Pedagogie muzicală": "Music Pedagogy"
-        }
-    },
-    "Facultatea de Sociologie și Psihologie": {
-        en: "Faculty of Sociology and Psychology",
-        specs: {
-            "Psihologie": "Psychology",
-            "Sociologie": "Sociology",
-            "Asistență socială": "Social Work",
-            "Resurse umane": "Human Resources"
-        }
-    },
-    "Facultatea de Științe Politice, Filosofie și Științe ale Comunicării": {
-        en: "Faculty of Political Sciences, Phil. & Comm. Sciences",
-        specs: {
-            "Științe politice": "Political Sciences",
-            "Filosofie": "Philosophy",
-            "Științe ale comunicării": "Communication Sciences",
-            "Relații internaționale": "International Relations"
+            "Informatică (în limba engleză)": "Computer Science (in English)",
+            "Informatică aplicată": "Applied Computer Science",
+            "Informatică-ID": "Computer Science - Distance Learning",
+            "Inginerie software": "Software Engineering",
+            "Inteligență artificială (în limba engleză)": "Artificial Intelligence (in English)",
+            "Securitate cibernetică": "Cybersecurity RO",
+            "Securitate cibernetică/ Cybersecurity": "Cybersecurity EN",
+            "Software inteligent pentru roboți/ Intelligent Software Robotics": "Intelligent Software Robotics (ISR)"
         }
     }
 };

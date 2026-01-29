@@ -10,7 +10,7 @@ import SchoolIcon from "@mui/icons-material/School";
 
 export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
     const base = [
-        { text: "Home", icon: HomeIcon, path: "/Dashboard" },
+        { text: "Home", icon: HomeIcon, path: "/dashboard" },
     ];
 
     // UVT-exclusive menu item - show for UVT students AND admins
