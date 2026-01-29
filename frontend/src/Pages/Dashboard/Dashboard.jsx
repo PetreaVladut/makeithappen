@@ -421,6 +421,10 @@ function DashboardContent(props) {
                     partner_institution: p.partner_institution || null,
                     initiator_institution: p.initiator_institution || null,
                     created_at: p.created_at || null,
+                    actual_poster_username: p.actual_poster_username,
+                    posted_by_delegate: p.posted_by_delegate,
+                    posted_on_behalf_of_name: p.posted_on_behalf_of_name,
+                    actual_poster_name: p.actual_poster_name,
                 };
             });
 
@@ -445,6 +449,10 @@ function DashboardContent(props) {
                 partner_institution: p.partner_institution || null,
                 initiator_institution: p.initiator_institution || null,
                 created_at: p.created_at || null,
+                actual_poster_username: p.actual_poster_username,
+                posted_by_delegate: p.posted_by_delegate,
+                posted_on_behalf_of_name: p.posted_on_behalf_of_name,
+                actual_poster_name: p.actual_poster_name,
             }));
 
             const grouped = { applied: [], accepted: [], rejected: [] };

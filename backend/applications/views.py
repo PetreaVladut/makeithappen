@@ -8,6 +8,8 @@ from rest_framework import status
 from .models import IdeaPost, IdeaApplication, TeamApplication, Notification
 from .serializers import IdeaApplicationSerializer, TeamApplicationSerializer, NotificationSerializer
 from django.shortcuts import get_object_or_404
+from django.http import HttpResponse
+from io import BytesIO
 from backend import settings
 from posts.views import send_notification
 from posts.models import TeamMember, Team
@@ -94,10 +96,11 @@ def apply_to_idea(request, idea_id):
                 "error": "This project is exclusively for students from West University of Timisoara."
             }, status=status.HTTP_403_FORBIDDEN)
             
-        # Check faculty restrictions
+        # Check faculty restrictions (and year when present)
         if idea.uvt_restrictions:
             user_faculty = profile.faculty
             user_spec = profile.specialization
+            user_year = (profile.study_year or '').strip() if getattr(profile, 'study_year', None) else ''
             
             allowed = False
             for restriction in idea.uvt_restrictions:
@@ -107,13 +110,19 @@ def apply_to_idea(request, idea_id):
                     # If faculty matches, check specializations
                     allowed_specs = [s.lower() for s in restriction.get('specializations', [])]
                     if not allowed_specs or (user_spec and user_spec.lower() in allowed_specs):
-                        allowed = True
-                        break
+                        # If restriction has years, user's study_year must be in the list
+                        allowed_years = restriction.get('years') or []
+                        if not allowed_years:
+                            allowed = True
+                            break
+                        if user_year and str(user_year) in [str(y).strip() for y in allowed_years]:
+                            allowed = True
+                            break
             
             if not allowed:
                  return Response({
-                    "error": "This project is restricted to specific faculties or specializations.",
-                    "details": f"Your faculty '{user_faculty}' or specialization '{user_spec}' is not eligible for this project."
+                    "error": "This project is restricted to specific faculties, specializations or years.",
+                    "details": f"Your faculty '{user_faculty}', specialization '{user_spec}' or year '{user_year}' is not eligible for this project."
                 }, status=status.HTTP_403_FORBIDDEN)
 
     # Check application deadline
@@ -148,8 +157,7 @@ def apply_to_idea(request, idea_id):
 @permission_classes([IsAuthenticated])
 def get_applicants_for_idea(request, idea_id):
     idea = get_object_or_404(IdeaPost, id=idea_id)
-    # Only admin or project owner can view applicants
-    if request.user.profile.role != 'admin' and idea.user != request.user:
+    if not _can_view_applicants(idea, request.user):
         return Response({'error': 'You are not authorized to view applicants for this idea.'}, status=403)
     applications = IdeaApplication.objects.filter(idea_post=idea)
     serializer = IdeaApplicationSerializer(applications, many=True)
@@ -283,10 +291,11 @@ def apply_team_to_idea(request, idea_id):
                 "error": "This project is exclusively for students from West University of Timisoara."
             }, status=status.HTTP_403_FORBIDDEN)
             
-        # Check faculty restrictions
+        # Check faculty restrictions (and year when present)
         if idea.uvt_restrictions:
             user_faculty = profile.faculty
             user_spec = profile.specialization
+            user_year = (profile.study_year or '').strip() if getattr(profile, 'study_year', None) else ''
             
             allowed = False
             for restriction in idea.uvt_restrictions:
@@ -296,13 +305,19 @@ def apply_team_to_idea(request, idea_id):
                     # If faculty matches, check specializations
                     allowed_specs = [s.lower() for s in restriction.get('specializations', [])]
                     if not allowed_specs or (user_spec and user_spec.lower() in allowed_specs):
-                        allowed = True
-                        break
+                        # If restriction has years, user's study_year must be in the list
+                        allowed_years = restriction.get('years') or []
+                        if not allowed_years:
+                            allowed = True
+                            break
+                        if user_year and str(user_year) in [str(y).strip() for y in allowed_years]:
+                            allowed = True
+                            break
             
             if not allowed:
                  return Response({
-                    "error": "This project is restricted to specific faculties or specializations.",
-                    "details": f"Your faculty '{user_faculty}' or specialization '{user_spec}' is not eligible for this project."
+                    "error": "This project is restricted to specific faculties, specializations or years.",
+                    "details": f"Your faculty '{user_faculty}', specialization '{user_spec}' or year '{user_year}' is not eligible for this project."
                 }, status=status.HTTP_403_FORBIDDEN)
     
     # Check if team already applied
@@ -355,12 +370,10 @@ def apply_team_to_idea(request, idea_id):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_team_applicants_for_idea(request, idea_id):
-    """Get all team applications for a specific idea"""
+    """Get all team applications for a specific idea (all statuses)."""
     idea = get_object_or_404(IdeaPost, id=idea_id)
-    # Only admin or project owner can view team applicants
-    if request.user.profile.role != 'admin' and idea.user != request.user:
+    if not _can_view_applicants(idea, request.user):
         return Response({'error': 'You do not have permission to view applicants for this idea.'}, status=403)
-    
     applications = TeamApplication.objects.filter(idea_post=idea).select_related('team', 'applied_by')
     serializer = TeamApplicationSerializer(applications, many=True)
     return Response(serializer.data)
@@ -599,3 +612,161 @@ def withdraw_team_application(request, idea_id):
         return Response({"message": f"Team {team_name} application has been withdrawn successfully."}, status=200)
     except TeamApplication.DoesNotExist:
         return Response({"error": "Your team does not have an application for this idea."}, status=404)
+
+
+def _can_view_applicants(idea, user):
+    """Admin, actual poster (idea.user), or initiator (posted_on_behalf_of) can view applicants."""
+    if getattr(user, 'profile', None) and user.profile.role == 'admin':
+        return True
+    if idea.user == user:
+        return True
+    if getattr(idea, 'posted_on_behalf_of_id', None) and idea.posted_on_behalf_of_id and idea.posted_on_behalf_of == user:
+        return True
+    return False
+
+
+def _participant_row(user, include_academic, application_type='individual', team_name=None, participant_status='accepted'):
+    """Build a dict of participant fields for Excel. include_academic=True for UVT collective (full data). participant_status: accepted, rejected, pending."""
+    profile = getattr(user, 'profile', None)
+    row = {
+        'Status': participant_status,
+        'First name': user.first_name or '',
+        'Last name': user.last_name or '',
+        'Email': user.email or '',
+        'Phone': profile.phone if profile else '',
+        'Institution/Company': profile.university if profile else '',
+        'Position': profile.position if profile else '',
+        'Application type': application_type,
+        'Team name': team_name or '',
+    }
+    if include_academic and profile:
+        row['Faculty'] = profile.faculty or ''
+        row['Study type'] = profile.study_type or ''
+        row['Study program'] = profile.study_program or ''
+        row['Specialization'] = profile.specialization or ''
+        row['Study year'] = profile.study_year or ''
+    return row
+
+
+def _get_all_participants_for_idea(idea, include_academic):
+    """Return list of participant row dicts for all individual + team applicants (accepted, rejected, pending) with Status."""
+    rows = []
+    for app in IdeaApplication.objects.filter(idea_post=idea).select_related('user', 'user__profile'):
+        rows.append(_participant_row(app.user, include_academic, 'individual', None, app.status))
+    for team_app in TeamApplication.objects.filter(idea_post=idea).select_related('team'):
+        members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
+        for m in members:
+            rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status))
+    return rows
+
+
+def _get_accepted_participants_for_idea(idea, include_academic):
+    """Return list of participant row dicts for accepted individual + team members (includes Status)."""
+    rows = []
+    for app in IdeaApplication.objects.filter(idea_post=idea, status='accepted').select_related('user', 'user__profile'):
+        rows.append(_participant_row(app.user, include_academic, 'individual', None, 'accepted'))
+    for team_app in TeamApplication.objects.filter(idea_post=idea, status='accepted').select_related('team'):
+        members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
+        for m in members:
+            rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, 'accepted'))
+    return rows
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def accepted_participants_export(request, idea_id):
+    """Download Excel of all participants (accepted, rejected, pending) with Status. Full data for UVT collective, restricted for basic."""
+    idea = get_object_or_404(IdeaPost, id=idea_id)
+    if not _can_view_applicants(idea, request.user):
+        return Response({'error': 'You are not authorized to export participants for this project.'}, status=403)
+    include_academic = getattr(idea, 'is_uvt_collective', False)
+    rows = _get_all_participants_for_idea(idea, include_academic)
+
+    try:
+        from openpyxl import Workbook
+    except ImportError:
+        return Response({'error': 'Excel export not available (openpyxl missing).'}, status=500)
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Participants'[:31]
+    headers = ['Status', 'First name', 'Last name', 'Email', 'Phone', 'Institution/Company', 'Position', 'Application type', 'Team name']
+    if include_academic:
+        headers.extend(['Faculty', 'Study type', 'Study program', 'Specialization', 'Study year'])
+    for col, h in enumerate(headers, 1):
+        ws.cell(row=1, column=col, value=h)
+    for row_idx, row_data in enumerate(rows, 2):
+        for col_idx, h in enumerate(headers, 1):
+            ws.cell(row=row_idx, column=col_idx, value=row_data.get(h, ''))
+    buffer = BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    response = HttpResponse(buffer.getvalue(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    safe_name = (idea.nume or 'project').replace('/', '-')[:50]
+    response['Content-Disposition'] = f'attachment; filename="participants_{safe_name}.xlsx"'
+    return response
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def collective_projects_export(request):
+    """Admin only: download Excel of all UVT collective projects' accepted participants. First sheet 'ALL' with all data, then one sheet per project."""
+    if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+        return Response({'error': 'Only administrators can export all collective projects.'}, status=403)
+
+    collective = IdeaPost.objects.filter(is_uvt_collective=True).order_by('id')
+    if not collective.exists():
+        return Response({'error': 'No collective projects found.'}, status=400)
+
+    try:
+        from openpyxl import Workbook
+    except ImportError:
+        return Response({'error': 'Excel export not available (openpyxl missing).'}, status=500)
+
+    # Build combined list for "ALL" sheet: each row has Project + participant fields (all statuses, with Status column)
+    all_rows = []
+    for idea in collective:
+        rows = _get_all_participants_for_idea(idea, include_academic=True)
+        project_name = idea.nume or ''
+        for row_data in rows:
+            all_rows.append({'Project': project_name, **row_data})
+
+    wb = Workbook()
+    ws_all = wb.active
+    ws_all.title = 'ALL'
+    if all_rows:
+        headers = list(all_rows[0].keys())
+        for col, h in enumerate(headers, 1):
+            ws_all.cell(row=1, column=col, value=h)
+        for row_idx, row_data in enumerate(all_rows, 2):
+            for col_idx, h in enumerate(headers, 1):
+                ws_all.cell(row=row_idx, column=col_idx, value=row_data.get(h, ''))
+    else:
+        ws_all.cell(row=1, column=1, value='Project')
+        ws_all.cell(row=1, column=2, value='Status')
+        ws_all.cell(row=2, column=1, value='(No participants in any collective project)')
+
+    for idea in collective:
+        rows = _get_all_participants_for_idea(idea, include_academic=True)
+        sheet_name = (idea.nume or f'Project_{idea.id}')[:31].replace('/', '-').replace('\\', '-')
+        ws = wb.create_sheet(title=sheet_name)
+        if rows:
+            headers = list(rows[0].keys())
+            for col, h in enumerate(['Project'] + headers, 1):
+                ws.cell(row=1, column=col, value=h)
+            for row_idx, row_data in enumerate(rows, 2):
+                ws.cell(row=row_idx, column=1, value=idea.nume or '')
+                for col_idx, h in enumerate(headers, 2):
+                    ws.cell(row=row_idx, column=col_idx, value=row_data.get(h, ''))
+        else:
+            ws.cell(row=1, column=1, value='Project')
+            ws.cell(row=1, column=2, value='Status')
+            ws.cell(row=2, column=1, value=idea.nume or '')
+            ws.cell(row=2, column=2, value='(No participants)')
+
+    buffer = BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    response = HttpResponse(buffer.getvalue(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    response['Content-Disposition'] = 'attachment; filename="collective_projects_participants.xlsx"'
+    return response

@@ -9,6 +9,8 @@ import HomeIcon from '@mui/icons-material/Home';
 import FolderIcon from '@mui/icons-material/Folder';
 import PeopleIcon from '@mui/icons-material/People';
 import BarChart from '@mui/icons-material/BarChart';
+import FolderSpecialIcon from '@mui/icons-material/FolderSpecial';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import { useNavigate } from 'react-router-dom';
 import {
     ChartSection, FilterBar, ProjectGrid, ProjectDetailsDialog
@@ -37,12 +39,15 @@ export default function AdminDashboard() {
     const [selectedIds, setSelectedIds] = useState([]);
     const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "info" });
     const [deleteDialog, setDeleteDialog] = useState({ open: false, projectId: null });
-    const [deletePassword, setDeletePassword] = useState('');
+    const [deleteCodeSent, setDeleteCodeSent] = useState(false);
+    const [deleteCode, setDeleteCode] = useState('');
+    const [deleteLoading, setDeleteLoading] = useState(false);
     const [industryMap, setIndustryMap] = useState({});
     const [industryFilter, setIndustryFilter] = useState(null);
     const [dateRange, setDateRange] = useState([null, null]);
     const [teamSizeRange, setTeamSizeRange] = useState([0, 10]);
     const [sortOption, setSortOption] = useState("recent");
+    const [collectiveExportLoading, setCollectiveExportLoading] = useState(false);
 
     // Call useProjectStats hook BEFORE conditional returns
     const { pieData, industryChartData, lineChartData } = useProjectStats(projects, industryMap);
@@ -140,6 +145,35 @@ export default function AdminDashboard() {
         setFilteredProjects(result);
     }, [projects, filter, searchQuery, industryFilter, dateRange, teamSizeRange, sortOption, isAdmin]);
 
+    const collectiveProjects = (isAdmin === true ? projects : []).filter(p => p.is_uvt_collective === true);
+
+    const handleCollectiveExport = async () => {
+        setCollectiveExportLoading(true);
+        try {
+            const res = await authFetch('/applications/collective-projects-export/', { method: 'GET' });
+            if (!res.ok) {
+                const data = await res.json().catch(() => ({}));
+                setSnackbar({ open: true, message: data.error || 'Export failed.', severity: 'error' });
+                return;
+            }
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.setAttribute('download', 'collective_projects_participants.xlsx');
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => window.URL.revokeObjectURL(url), 100);
+            setSnackbar({ open: true, message: 'Excel downloaded.', severity: 'success' });
+        } catch (e) {
+            console.error('Collective export error:', e);
+            setSnackbar({ open: true, message: 'Export failed.', severity: 'error' });
+        } finally {
+            setCollectiveExportLoading(false);
+        }
+    };
+
     const handleTabChange = (event, newValue) => {
         setActiveTab(newValue);
     };
@@ -213,22 +247,53 @@ export default function AdminDashboard() {
 
     const onRequestDelete = (id) => {
         setDeleteDialog({ open: true, projectId: id });
-        setDeletePassword('');
+        setDeleteCodeSent(false);
+        setDeleteCode('');
     };
 
-    const handleDeleteConfirmed = async () => {
-        const res = await authFetch(`/posts/delete/${deleteDialog.projectId}/`, {
-            method: 'DELETE',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ password: deletePassword }),
-        });
-        if (res.ok) {
-            setSnackbar({ open: true, message: 'Post deleted.', severity: 'success' });
-            fetchProjects();
-        } else {
-            setSnackbar({ open: true, message: 'Incorrect password.', severity: 'error' });
+    const handleSendDeleteCode = async () => {
+        if (!deleteDialog.projectId) return;
+        setDeleteLoading(true);
+        try {
+            const res = await authFetch(`/posts/${deleteDialog.projectId}/send-delete-code/`, { method: 'POST' });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+                setDeleteCodeSent(true);
+                setSnackbar({ open: true, message: data.detail || 'Code sent to your email.', severity: 'success' });
+            } else {
+                setSnackbar({ open: true, message: data.error || 'Failed to send code.', severity: 'error' });
+            }
+        } catch (e) {
+            setSnackbar({ open: true, message: 'Failed to send code.', severity: 'error' });
+        } finally {
+            setDeleteLoading(false);
         }
-        setDeleteDialog({ open: false, projectId: null });
+    };
+
+    const handleConfirmDelete = async () => {
+        if (!deleteDialog.projectId || !deleteCode.trim()) return;
+        setDeleteLoading(true);
+        try {
+            const res = await authFetch(`/posts/${deleteDialog.projectId}/confirm-delete/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code: deleteCode.trim() }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok) {
+                setSnackbar({ open: true, message: data.message || 'Post deleted.', severity: 'success' });
+                setDeleteDialog({ open: false, projectId: null });
+                setDeleteCodeSent(false);
+                setDeleteCode('');
+                fetchProjects();
+            } else {
+                setSnackbar({ open: true, message: data.error || 'Invalid code or delete failed.', severity: 'error' });
+            }
+        } catch (e) {
+            setSnackbar({ open: true, message: 'Delete failed.', severity: 'error' });
+        } finally {
+            setDeleteLoading(false);
+        }
     };
 
     const exportToPDF = async () => {
@@ -315,6 +380,7 @@ export default function AdminDashboard() {
                     }}
                 >
                     <Tab icon={<FolderIcon />} iconPosition="start" label="Projects" />
+                    <Tab icon={<FolderSpecialIcon />} iconPosition="start" label="Collective projects" />
                     <Tab icon={<PeopleIcon />} iconPosition="start" label="Users" />
                     <Tab icon={<BusinessIcon />} iconPosition="start" label="Institutions" />
                     <Tab icon={<BarChart />} iconPosition="start" label="Logs" />
@@ -323,10 +389,49 @@ export default function AdminDashboard() {
 
             <Box p={4} pt={2}>
                 {activeTab === 1 ? (
-                    <UsersManagement />
+                    <>
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2, mb: 3 }}>
+                            <Typography variant="h5" fontWeight={600}>Collective projects (UVT)</Typography>
+                            <Button
+                                variant="contained"
+                                startIcon={<FileDownloadIcon />}
+                                onClick={handleCollectiveExport}
+                                disabled={collectiveExportLoading || collectiveProjects.length === 0}
+                                sx={{ bgcolor: '#2e7d32', '&:hover': { bgcolor: '#1b5e20' } }}
+                            >
+                                {collectiveExportLoading ? 'Downloading...' : 'Download Excel (all collective projects)'}
+                            </Button>
+                        </Box>
+                        {loading ? (
+                            <CircularProgress />
+                        ) : collectiveProjects.length === 0 ? (
+                            <Typography color="text.secondary">No collective projects.</Typography>
+                        ) : (
+                            <Box id="project-list-collective">
+                                <ProjectGrid
+                                    projects={collectiveProjects}
+                                    updateProjectStatus={updateProjectStatus}
+                                    toggleProjectSelection={toggleProjectSelection}
+                                    selectedIds={selectedIds}
+                                    handleOpenDetails={setSelectedProject}
+                                    onRequestDelete={onRequestDelete}
+                                    getIndustryLabel={getIndustryLabel}
+                                    pinnedProjects={pinnedProjects}
+                                    togglePinProject={togglePinProject}
+                                />
+                            </Box>
+                        )}
+                        <ProjectDetailsDialog
+                            selectedProject={selectedProject}
+                            handleCloseDetails={() => setSelectedProject(null)}
+                            handleOpenDetails={setSelectedProject}
+                        />
+                    </>
                 ) : activeTab === 2 ? (
-                    <InstitutionsManagement />
+                    <UsersManagement />
                 ) : activeTab === 3 ? (
+                    <InstitutionsManagement />
+                ) : activeTab === 4 ? (
                     <LogsView />
                 ) : (
                     <>
@@ -383,32 +488,50 @@ export default function AdminDashboard() {
                             handleCloseDetails={() => setSelectedProject(null)}
                             handleOpenDetails={setSelectedProject}
                         />
+                    </>
+                )}
 
-                        <Snackbar
-                            open={snackbar.open}
-                            autoHideDuration={4000}
-                            onClose={() => setSnackbar({ ...snackbar, open: false })}
-                        >
-                            <Alert severity={snackbar.severity}>{snackbar.message}</Alert>
-                        </Snackbar>
+                <Snackbar
+                    open={snackbar.open}
+                    autoHideDuration={4000}
+                    onClose={() => setSnackbar({ ...snackbar, open: false })}
+                >
+                    <Alert severity={snackbar.severity}>{snackbar.message}</Alert>
+                </Snackbar>
 
-                        <Dialog open={deleteDialog.open} onClose={() => setDeleteDialog({ open: false, projectId: null })}>
-                            <DialogTitle>Confirm Deletion</DialogTitle>
+                {(activeTab === 0 || activeTab === 1) && (
+                    <Dialog open={deleteDialog.open} onClose={() => { setDeleteDialog({ open: false, projectId: null }); setDeleteCodeSent(false); setDeleteCode(''); }}>
+                            <DialogTitle>Delete project</DialogTitle>
                             <DialogContent>
-                                <TextField
-                                    label="Admin Password"
-                                    type="password"
-                                    fullWidth
-                                    value={deletePassword}
-                                    onChange={(e) => setDeletePassword(e.target.value)}
-                                />
+                                {!deleteCodeSent ? (
+                                    <>
+                                        <Typography sx={{ mb: 2 }}>A confirmation code will be sent to your email. Click the button below to receive it.</Typography>
+                                        <Button variant="contained" onClick={handleSendDeleteCode} disabled={deleteLoading}>
+                                            {deleteLoading ? 'Sending...' : 'Send code to my email'}
+                                        </Button>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Typography sx={{ mb: 2 }}>Enter the 6-digit code sent to your email:</Typography>
+                                        <TextField
+                                            fullWidth
+                                            label="Confirmation code"
+                                            value={deleteCode}
+                                            onChange={(e) => setDeleteCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                            inputProps={{ maxLength: 6 }}
+                                        />
+                                    </>
+                                )}
                             </DialogContent>
                             <DialogActions>
-                                <Button onClick={() => setDeleteDialog({ open: false, projectId: null })}>Cancel</Button>
-                                <Button color="error" onClick={handleDeleteConfirmed}>Delete</Button>
+                                <Button onClick={() => { setDeleteDialog({ open: false, projectId: null }); setDeleteCodeSent(false); setDeleteCode(''); }}>Cancel</Button>
+                                {deleteCodeSent && (
+                                    <Button color="error" variant="contained" onClick={handleConfirmDelete} disabled={deleteLoading || deleteCode.length !== 6}>
+                                        {deleteLoading ? 'Deleting...' : 'Confirm delete'}
+                                    </Button>
+                                )}
                             </DialogActions>
                         </Dialog>
-                    </>
                 )}
             </Box>
         </Box>

@@ -5,10 +5,11 @@ import MembersTab from "./MembersTab";
 import { Dialog, DialogContent } from "@mui/material";
 import Box from "@mui/material/Box";
 
-const PreviewDialog = ({ open, onClose, data }) => {
+const PreviewDialog = ({ open, onClose, data, hideParticipantsTab }) => {
     if (!data) return null;
 
     const [activeTab, setActiveTab] = useState("about");
+    const hideParticipants = hideParticipantsTab ?? !data.id;
 
     return (
         <Dialog
@@ -25,7 +26,7 @@ const PreviewDialog = ({ open, onClose, data }) => {
                 }
             }}
         >
-            <TopBarButtons activeTab={activeTab} setActiveTab={setActiveTab} onClose={onClose} />
+            <TopBarButtons activeTab={activeTab} setActiveTab={setActiveTab} onClose={onClose} hideParticipantsTab={hideParticipants} />
             <DialogContent
                 sx={{
                     p: 4,

@@ -7,13 +7,15 @@ from .views import (
     get_user_team_applied_ideas, check_user_team_status, check_application_status,
     delete_individual_application, delete_team_application,
     withdraw_individual_application, withdraw_team_application,
-    check_profile_complete_endpoint
+    check_profile_complete_endpoint,
+    accepted_participants_export, collective_projects_export,
 )
 
 urlpatterns = [
     # Individual applications
     path('posts/apply/<int:idea_id>/', apply_to_idea, name='apply_to_idea'),
     path('posts/applicants/<int:idea_id>/', get_applicants_for_idea, name='get_applicants_for_idea'),
+    path('posts/<int:idea_id>/accepted-participants-export/', accepted_participants_export, name='accepted_participants_export'),
     path('posts/my-applications/', get_user_applied_ideas, name='my_applications'),
     path('posts/<int:idea_id>/accept/<int:applicant_id>/', accept_applicant, name='accept-applicant'),
     path('posts/<int:idea_id>/reject/<int:applicant_id>/', reject_applicant, name='reject-applicant'),
@@ -40,4 +42,6 @@ urlpatterns = [
     
     # Profile check
     path('profile/check-complete/', check_profile_complete_endpoint, name='check-profile-complete'),
+    # Admin: export all UVT collective projects' participants
+    path('collective-projects-export/', collective_projects_export, name='collective_projects_export'),
 ]

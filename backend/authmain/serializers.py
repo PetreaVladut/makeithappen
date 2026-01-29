@@ -185,6 +185,12 @@ class CreateUserSerializer(serializers.ModelSerializer):
     def validate_password(self, value):
         if len(value) < 6:
             raise serializers.ValidationError("Password must be at least 6 characters.")
+        if not any(c.isupper() for c in value):
+            raise serializers.ValidationError("Password must contain at least one uppercase letter.")
+        if not any(c.isdigit() for c in value):
+            raise serializers.ValidationError("Password must contain at least one number.")
+        if value.isalnum():
+            raise serializers.ValidationError("Password must contain at least one special character.")
         return value
 
     def validate_role(self, value):

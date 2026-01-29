@@ -29,6 +29,7 @@ class PostSerializer(serializers.ModelSerializer):
     posted_on_behalf_of_name = serializers.SerializerMethodField()
     posted_by_delegate = serializers.SerializerMethodField()
     actual_poster_name = serializers.SerializerMethodField()
+    actual_poster_username = serializers.SerializerMethodField()
 
     class Meta:
         model = IdeaPost
@@ -36,7 +37,7 @@ class PostSerializer(serializers.ModelSerializer):
             'id', 'user', 'nume', 'industrie', 'descriere',
             'data_inceput', 'data_final', 'nr_de_utilizatori',
             'nr_max_de_utilizatori', 'enable_disable',
-            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name'
+            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name', 'actual_poster_username'
         )
         read_only_fields = ['user', 'created_at']
     
@@ -88,6 +89,10 @@ class PostSerializer(serializers.ModelSerializer):
             return f"{obj.user.first_name} {obj.user.last_name}".strip()
         return None
 
+    def get_actual_poster_username(self, obj):
+        """Username of the user who actually created the post (for delegate: the delegate; else same as username)"""
+        return obj.user.username
+
     def validate_data_inceput(self, value):
         # Allow keeping the same start date on update even if it's in the past
         if self.instance and self.instance.data_inceput == value:
@@ -134,9 +139,8 @@ class PostSerializer(serializers.ModelSerializer):
         # This is set in the view, but ensure it's passed through correctly
         posted_on_behalf_of = validated_data.get('posted_on_behalf_of')
         if posted_on_behalf_of:
-            # Verify the delegate role - only delegates can post on behalf of others
-            if request.user.profile.role != 'delegate':
-                raise ValidationError({"posted_on_behalf_of": "Only users with 'delegate' role can post on behalf of others."})
+            if request.user.profile.role not in ['delegate', 'admin']:
+                raise ValidationError({"posted_on_behalf_of": "Only users with 'delegate' or 'admin' role can post on behalf of others."})
 
         uploaded_files = request.FILES.getlist('documents')
         file_names = []
@@ -187,12 +191,15 @@ class PublicPostSerializer(serializers.ModelSerializer):
     documents = serializers.SerializerMethodField()
     initiator_institution = serializers.SerializerMethodField()
     posted_by_delegate = serializers.SerializerMethodField()
+    posted_on_behalf_of_name = serializers.SerializerMethodField()
+    actual_poster_name = serializers.SerializerMethodField()
+    actual_poster_username = serializers.SerializerMethodField()
 
     class Meta:
         model = IdeaPost
         fields = ('id', 'user', 'nume', 'industrie', 'descriere',
                   'data_inceput', 'data_final', 'nr_de_utilizatori',
-                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'created_at', 'initiator_institution', 'posted_by_delegate')
+                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'created_at', 'initiator_institution', 'posted_by_delegate', 'posted_on_behalf_of_name', 'actual_poster_name', 'actual_poster_username')
         read_only_fields = ['user', 'created_at']
 
     def get_username(self, obj):
@@ -222,3 +229,16 @@ class PublicPostSerializer(serializers.ModelSerializer):
     def get_posted_by_delegate(self, obj):
         """Check if this post was created by a delegate on behalf of someone else"""
         return obj.posted_on_behalf_of is not None
+
+    def get_posted_on_behalf_of_name(self, obj):
+        if obj.posted_on_behalf_of:
+            return f"{obj.posted_on_behalf_of.first_name} {obj.posted_on_behalf_of.last_name}".strip()
+        return None
+
+    def get_actual_poster_name(self, obj):
+        if obj.posted_on_behalf_of:
+            return f"{obj.user.first_name} {obj.user.last_name}".strip()
+        return None
+
+    def get_actual_poster_username(self, obj):
+        return obj.user.username

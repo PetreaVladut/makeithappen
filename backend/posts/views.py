@@ -192,26 +192,62 @@ def get_uvt_collective_posts(request):
     serializer = PublicPostSerializer(filtered_posts, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
 
-@api_view(['DELETE'])
+def _can_delete_post(user, post):
+    """User can delete if they are the actual creator (post.user), the initiator (posted_on_behalf_of), or admin."""
+    profile = getattr(user, 'profile', None)
+    if profile and profile.role == "admin":
+        return True
+    if post.user == user:
+        return True
+    if post.posted_on_behalf_of_id and post.posted_on_behalf_of == user:
+        return True
+    return False
+
+
+@api_view(['POST'])
 @permission_classes([IsAuthenticated])
-def delete_post(request, post_id):
+def send_post_delete_code(request, post_id):
+    """Send a 6-digit confirmation code to request.user's email for project deletion."""
     post = get_object_or_404(IdeaPost, id=post_id)
-    profile = request.user.profile
-    
-    # Check if user is owner or admin
-    is_owner = post.user == request.user
-    is_admin = profile.role == "admin"
-    
-    if not is_owner and not is_admin:
+    if not _can_delete_post(request.user, post):
         return Response({"error": "You do not have permission to delete this post."}, status=status.HTTP_403_FORBIDDEN)
-    
-    # Admin needs password, owner can delete directly
-    if is_admin and not is_owner:
-        password = request.data.get("password")
-        if password != "ciTTuVt2025!@":
-            return Response({"error": "Invalid password. You are not authorized to delete this post."}, status=status.HTTP_403_FORBIDDEN)
-    
-    # Delete associated documents
+    code = ''.join([str(random.randint(0, 9)) for _ in range(6)])
+    from django.core.cache import cache
+    cache_key = f'delete_post_code_{post_id}_{request.user.id}'
+    cache.set(cache_key, code, timeout=120)
+    try:
+        send_mail(
+            subject='Project Deletion Confirmation Code',
+            message=f"Hello {request.user.username},\n\nYou have requested to delete project: {post.nume}\n\nYour confirmation code is: {code}\n\nThis code is valid for 2 minutes.\n\nIf you did not request this action, please ignore this email.\n\nBest regards,\nMakeItHappen Team",
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[request.user.email],
+            fail_silently=False,
+        )
+    except Exception as e:
+        print(f"Error sending delete code email: {e}")
+        return Response({"error": "Failed to send confirmation code. Please try again."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    return Response({"detail": "Confirmation code sent to your email.", "code_expires_in": 120}, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def confirm_delete_post(request, post_id):
+    """Confirm project deletion with the code sent by email."""
+    post = get_object_or_404(IdeaPost, id=post_id)
+    if not _can_delete_post(request.user, post):
+        return Response({"error": "You do not have permission to delete this post."}, status=status.HTTP_403_FORBIDDEN)
+    provided_code = request.data.get('code')
+    if not provided_code:
+        return Response({"error": "Confirmation code is required."}, status=status.HTTP_400_BAD_REQUEST)
+    from django.core.cache import cache
+    cache_key = f'delete_post_code_{post_id}_{request.user.id}'
+    stored_code = cache.get(cache_key)
+    if not stored_code:
+        return Response({"error": "Code has expired or was not found. Please request a new code."}, status=status.HTTP_400_BAD_REQUEST)
+    if provided_code != stored_code:
+        return Response({"error": "Invalid confirmation code."}, status=status.HTTP_400_BAD_REQUEST)
+    post_name = post.nume
+    owner_user = post.posted_on_behalf_of or post.user
     for file_path in post.documents or []:
         full_path = os.path.join(settings.MEDIA_ROOT, file_path)
         if os.path.isfile(full_path):
@@ -219,15 +255,18 @@ def delete_post(request, post_id):
                 os.remove(full_path)
             except Exception as e:
                 print(f"⚠️ Could not delete file {full_path}: {e}")
-    
-    post_name = post.nume
     post.delete()
-    
-    # Notify the owner if deleted by admin
-    if is_admin and not is_owner:
-        send_notification(post.user, f"Your project '{post_name}' has been deleted by an administrator.")
-    
+    cache.delete(cache_key)
+    if request.user != owner_user:
+        send_notification(owner_user, f"Your project '{post_name}' has been deleted by an administrator.")
     return Response({'message': 'The post and associated documents have been deleted successfully!'}, status=status.HTTP_200_OK)
+
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_post(request, post_id):
+    """Legacy; use send_post_delete_code + confirm_delete_post with email verification."""
+    return Response({"error": "Use send-delete-code and confirm-delete endpoints with email verification."}, status=status.HTTP_410_GONE)
 
 @api_view(['PUT'])
 @permission_classes([IsAuthenticated])
@@ -235,9 +274,9 @@ def update_post(request, post_id):
     post = get_object_or_404(IdeaPost, id=post_id)
     profile = request.user.profile
     is_admin = profile.role == "admin"
-    
-    # Check permission
-    if post.user != request.user and not is_admin:
+    is_actual_poster = post.user == request.user
+    is_initiator_on_behalf = post.posted_on_behalf_of_id and post.posted_on_behalf_of == request.user
+    if not is_admin and not is_actual_poster and not is_initiator_on_behalf:
         return Response({"error": "You do not have permission to update this post."}, status=status.HTTP_403_FORBIDDEN)
     
     # Check edit rate limit for non-admins (1 edit per day)
@@ -250,7 +289,22 @@ def update_post(request, post_id):
                 "hours_remaining": hours_remaining
             }, status=status.HTTP_429_TOO_MANY_REQUESTS)
     
-    serializer = PostSerializer(post, data=request.data, partial=True)
+    # Allow editing is_uvt_collective and uvt_restrictions when post is already UVT collective or user is admin
+    data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+    if not is_admin and not post.is_uvt_collective:
+        # Non-admin cannot turn a non-UVT post into UVT collective
+        if data.get('is_uvt_collective'):
+            data['is_uvt_collective'] = False
+            if 'uvt_restrictions' in data:
+                data['uvt_restrictions'] = []
+    # Parse uvt_restrictions if sent as string (e.g. FormData)
+    if 'uvt_restrictions' in data and isinstance(data.get('uvt_restrictions'), str):
+        try:
+            import json
+            data['uvt_restrictions'] = json.loads(data['uvt_restrictions'])
+        except (ValueError, TypeError):
+            pass
+    serializer = PostSerializer(post, data=data, partial=True)
     if serializer.is_valid():
         serializer.save()
         # Update last_edited_at for non-admins
@@ -289,8 +343,10 @@ def get_industries(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_user_posts(request):
+    from django.db.models import Q
     user = request.user
-    posts = IdeaPost.objects.filter(user=user).order_by("id")
+    # Include posts created by the user (as initiator or delegate) and posts posted on their behalf
+    posts = IdeaPost.objects.filter(Q(user=user) | Q(posted_on_behalf_of=user)).order_by("id")
     serializer = PostSerializer(posts, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
 

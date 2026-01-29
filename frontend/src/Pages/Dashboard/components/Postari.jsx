@@ -44,12 +44,14 @@ import {
     Place,
     EmojiEvents,
     WorkspacePremium,
-    Edit // Adding Edit icon
+    Edit,
+    FileDownload
 } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import UserProfileDialog from "./UserProfileDialog";
 import EditProjectWizard from "./postcard/postcardMUI/StepForm/EditProjectWizard";
+import { getFacultyLabel, getSpecLabel } from "./postcard/postcardMUI/utils/uvtFacultiesData.js";
 
 const getCategoryIcon = (category) => {
     const icons = {
@@ -187,13 +189,19 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
     const [profileDialog, setProfileDialog] = useState({ open: false, userId: null });
     const [profileIncompleteDialog, setProfileIncompleteDialog] = useState({ open: false, missingFields: [] });
     const [applicationSuccessDialog, setApplicationSuccessDialog] = useState({ open: false, message: "" });
+    const [applicationErrorDialog, setApplicationErrorDialog] = useState({ open: false, message: "", details: "" });
     const [withdrawConfirmDialog, setWithdrawConfirmDialog] = useState({ open: false, type: null, onConfirm: null });
     const [withdrawResultDialog, setWithdrawResultDialog] = useState({ open: false, success: false, message: "" });
+    const [exportExcelLoading, setExportExcelLoading] = useState(false);
 
     // Config for delete functionality
     const [currentUser, setCurrentUser] = useState(null);
     const [editDialogOpen, setEditDialogOpen] = useState(false);
     const [successSnackbar, setSuccessSnackbar] = useState(false);
+    const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+    const [deleteCodeSent, setDeleteCodeSent] = useState(false);
+    const [deleteCode, setDeleteCode] = useState('');
+    const [deleteLoading, setDeleteLoading] = useState(false);
 
     const post = posts[0];
     // individuals now includes both individual applicants and team members
@@ -264,18 +272,58 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
         }
     };
 
-    const handleDeleteProject = async () => {
-        if (!window.confirm("Are you sure you want to delete this project? This action cannot be undone.")) {
+    const handleRequestDeleteProject = () => {
+        setDeleteCodeSent(false);
+        setDeleteCode('');
+        setDeleteDialogOpen(true);
+    };
+
+    const handleSendDeleteCode = async () => {
+        setDeleteLoading(true);
+        try {
+            const res = await axios.post(
+                `${import.meta.env.VITE_BACKEND_URL || ""}/api/posts/${post.id}/send-delete-code/`,
+                {},
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+            if (res.status === 200) {
+                setDeleteCodeSent(true);
+            } else {
+                alert(res.data?.error || 'Failed to send code.');
+            }
+        } catch (err) {
+            console.error("Send delete code:", err);
+            alert(err.response?.data?.error || "Failed to send confirmation code. Please try again.");
+        } finally {
+            setDeleteLoading(false);
+        }
+    };
+
+    const handleConfirmDeleteProject = async () => {
+        if (!deleteCode.trim()) {
+            alert("Please enter the 6-digit code.");
             return;
         }
+        setDeleteLoading(true);
         try {
-            await axios.delete(`${import.meta.env.VITE_BACKEND_URL || ""}/api/posts/delete/${post.id}/`, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-            window.location.reload();
+            const res = await axios.post(
+                `${import.meta.env.VITE_BACKEND_URL || ""}/api/posts/${post.id}/confirm-delete/`,
+                { code: deleteCode.trim() },
+                { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } }
+            );
+            if (res.status === 200) {
+                setDeleteDialogOpen(false);
+                setDeleteCodeSent(false);
+                setDeleteCode('');
+                window.location.reload();
+            } else {
+                alert(res.data?.error || 'Delete failed.');
+            }
         } catch (err) {
-            console.error("Error deleting project:", err);
-            alert("Failed to delete project. Please try again.");
+            console.error("Confirm delete:", err);
+            alert(err.response?.data?.error || "Failed to delete project. Please try again.");
+        } finally {
+            setDeleteLoading(false);
         }
     };
 
@@ -372,6 +420,45 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
         }
     };
 
+    const handleExportAcceptedParticipants = async () => {
+        setExportExcelLoading(true);
+        try {
+            const res = await axios.get(
+                `/api/applications/posts/${post.id}/accepted-participants-export/`,
+                {
+                    headers: { Authorization: `Bearer ${token}` },
+                    responseType: 'blob',
+                }
+            );
+            const blob = new Blob([res.data], { type: res.headers['content-type'] || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            const disposition = res.headers['content-disposition'];
+            const filenameMatch = disposition && disposition.match(/filename="?([^"]+)"?/);
+            const filename = filenameMatch ? filenameMatch[1].trim() : `participants_${post.nume || post.id}.xlsx`;
+            link.setAttribute('download', filename);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => window.URL.revokeObjectURL(url), 100);
+        } catch (err) {
+            let message = 'Export failed.';
+            if (err.response?.data instanceof Blob) {
+                try {
+                    const text = await err.response.data.text();
+                    const json = JSON.parse(text);
+                    message = json.error || message;
+                } catch (_) {}
+            } else if (err.response?.data?.error) {
+                message = err.response.data.error;
+            }
+            setApplicationErrorDialog({ open: true, message, details: '' });
+        } finally {
+            setExportExcelLoading(false);
+        }
+    };
+
     const submitApplication = async (type, answersList = []) => {
         try {
             const payload = { answers: answersList };
@@ -410,7 +497,8 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                     missingFields: err.response.data.missing_fields
                 });
             } else {
-                alert(errorMsg);
+                const details = err.response?.data?.details ?? "";
+                setApplicationErrorDialog({ open: true, message: errorMsg, details });
             }
         }
     };
@@ -524,15 +612,20 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                             {post.uvt_restrictions.map((res, idx) => (
                                 <Box key={idx} sx={{ mb: 1.5, ml: 1 }}>
                                     <Typography variant="body2" fontWeight="bold" color="white">
-                                        • {res.faculty}
+                                        • {getFacultyLabel(res.faculty)}
                                     </Typography>
                                     {res.specializations && res.specializations.length > 0 ? (
                                         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 2, mt: 0.5 }}>
-                                            Specializations: {res.specializations.join(", ")}
+                                            Specializations: {res.specializations.map(s => getSpecLabel(res.faculty, s)).join(", ")}
                                         </Typography>
                                     ) : (
                                         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 2, mt: 0.5, fontStyle: 'italic' }}>
                                             Open to all specializations
+                                        </Typography>
+                                    )}
+                                    {res.years && res.years.length > 0 && (
+                                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 2, mt: 0.5 }}>
+                                            Years: {res.years.map(y => `Year ${y}`).join(", ")}
                                         </Typography>
                                     )}
                                 </Box>
@@ -788,9 +881,8 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                         </Typography>
                     )}
 
-                    {/* Edit and Delete Project Buttons for Owner or Admin */}
-                    {/* Debug info: {console.log("Current Check:", { currentUser: currentUser?.username, postUser: post.username, role: currentUser?.role })} */}
-                    {currentUser && (post.username === currentUser.username || currentUser.role === 'admin') && (
+                    {/* Edit and Delete: initiator (username), delegate who posted (actual_poster_username), or admin */}
+                    {currentUser && (post.username === currentUser.username || post.actual_poster_username === currentUser.username || currentUser.role === 'admin') && (
                         <Box display="flex" justifyContent="center" gap={2} mt={4}>
                             <Button
                                 variant="contained"
@@ -808,7 +900,7 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                                 variant="contained"
                                 color="error"
                                 startIcon={<Delete />}
-                                onClick={handleDeleteProject}
+                                onClick={handleRequestDeleteProject}
                                 sx={{
                                     bgcolor: 'rgba(211, 47, 47, 0.9)',
                                     '&:hover': { bgcolor: '#d32f2f' }
@@ -865,6 +957,40 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                             }}
                         />
                     </Dialog>
+
+                    {/* Delete Project – email code confirmation */}
+                    <Dialog open={deleteDialogOpen} onClose={() => { setDeleteDialogOpen(false); setDeleteCodeSent(false); setDeleteCode(''); }}>
+                        <DialogTitle>Delete Project</DialogTitle>
+                        <DialogContent>
+                            {!deleteCodeSent ? (
+                                <>
+                                    <Typography sx={{ mb: 2 }}>A confirmation code will be sent to your email. Click the button below to receive it.</Typography>
+                                    <Button variant="contained" onClick={handleSendDeleteCode} disabled={deleteLoading}>
+                                        {deleteLoading ? 'Sending...' : 'Send code to my email'}
+                                    </Button>
+                                </>
+                            ) : (
+                                <>
+                                    <Typography sx={{ mb: 2 }}>Enter the 6-digit code sent to your email:</Typography>
+                                    <TextField
+                                        fullWidth
+                                        label="Confirmation code"
+                                        value={deleteCode}
+                                        onChange={(e) => setDeleteCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                                        inputProps={{ maxLength: 6 }}
+                                    />
+                                </>
+                            )}
+                        </DialogContent>
+                        <DialogActions>
+                            <Button onClick={() => { setDeleteDialogOpen(false); setDeleteCodeSent(false); setDeleteCode(''); }}>Cancel</Button>
+                            {deleteCodeSent && (
+                                <Button color="error" variant="contained" onClick={handleConfirmDeleteProject} disabled={deleteLoading || deleteCode.length !== 6}>
+                                    {deleteLoading ? 'Deleting...' : 'Confirm delete'}
+                                </Button>
+                            )}
+                        </DialogActions>
+                    </Dialog>
                 </Box>
             )}
 
@@ -909,43 +1035,45 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                                 </>
                             ) : "APPLY INDIVIDUALLY"}
                         </Button>
-                        <Button
-                            fullWidth
-                            variant="contained"
-                            color="info"
-                            disabled={
-                                isFull ||
-                                !userTeamStatus.has_team ||
-                                !userTeamStatus.is_leader ||
-                                applicationStatus.has_any_application ||
-                                applicationStatus.loading ||
-                                isApplicationClosed
-                            }
-                            onClick={() => initiateApply("team")}
-                            sx={{
-                                whiteSpace: "normal",
-                                textAlign: "center",
-                                px: 2,
-                                py: 1,
-                                minWidth: 120,
-                                color: '#fff'
-                            }}
-                        >
-                            {applicationStatus.has_team_application
-                                ? (
-                                    <>
-                                        <CheckCircleOutline sx={{ mr: 1, verticalAlign: 'middle', color: '#4caf50' }} />
-                                        TEAM APPLIED
-                                    </>
-                                )
-                                : loadingTeamStatus
-                                    ? "Loading..."
-                                    : !userTeamStatus.has_team
-                                        ? "APPLY AS A TEAM (no team)"
-                                        : !userTeamStatus.is_leader
-                                            ? "ONLY LEADER CAN APPLY"
-                                            : `APPLY AS TEAM: ${userTeamStatus.team_name}`}
-                        </Button>
+                        {!post.is_uvt_collective && (
+                            <Button
+                                fullWidth
+                                variant="contained"
+                                color="info"
+                                disabled={
+                                    isFull ||
+                                    !userTeamStatus.has_team ||
+                                    !userTeamStatus.is_leader ||
+                                    applicationStatus.has_any_application ||
+                                    applicationStatus.loading ||
+                                    isApplicationClosed
+                                }
+                                onClick={() => initiateApply("team")}
+                                sx={{
+                                    whiteSpace: "normal",
+                                    textAlign: "center",
+                                    px: 2,
+                                    py: 1,
+                                    minWidth: 120,
+                                    color: '#fff'
+                                }}
+                            >
+                                {applicationStatus.has_team_application
+                                    ? (
+                                        <>
+                                            <CheckCircleOutline sx={{ mr: 1, verticalAlign: 'middle', color: '#4caf50' }} />
+                                            TEAM APPLIED
+                                        </>
+                                    )
+                                    : loadingTeamStatus
+                                        ? "Loading..."
+                                        : !userTeamStatus.has_team
+                                            ? "APPLY AS A TEAM (no team)"
+                                            : !userTeamStatus.is_leader
+                                                ? "ONLY LEADER CAN APPLY"
+                                                : `APPLY AS TEAM: ${userTeamStatus.team_name}`}
+                            </Button>
+                        )}
                     </Box>
 
                     {applicationStatus.has_individual_application && (
@@ -1040,7 +1168,7 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                         </Box>
                     )}
 
-                    {!userTeamStatus.has_team && !loadingTeamStatus && !applicationStatus.has_any_application && (
+                    {!post.is_uvt_collective && !userTeamStatus.has_team && !loadingTeamStatus && !applicationStatus.has_any_application && (
                         <Typography mt={2} color="warning.main" textAlign="center">
                             <Lightbulb sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18, color: '#ffc107' }} />
                             You are not part of a team. Create or join a team to apply as a team!
@@ -1076,7 +1204,18 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
 
             {activeTab === "participants" && (
                 <Box sx={{ mt: 4 }}>
-                    <Typography variant="h4" mb={2}>Individual Applicants</Typography>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2, mb: 2 }}>
+                        <Typography variant="h4">Individual Applicants</Typography>
+                        <Button
+                            variant="outlined"
+                            startIcon={<FileDownload />}
+                            onClick={handleExportAcceptedParticipants}
+                            disabled={exportExcelLoading}
+                            sx={{ borderColor: '#4caf50', color: '#4caf50', '&:hover': { borderColor: '#66bb6a', bgcolor: 'rgba(76, 175, 80, 0.08)' } }}
+                        >
+                            {exportExcelLoading ? 'Downloading...' : 'Export participants (Excel)'}
+                        </Button>
+                    </Box>
                     {loadingParticipants ? (
                         <Typography>Loading...</Typography>
                     ) : participants.length === 0 ? (
@@ -1239,7 +1378,7 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                                                 onClick={() => setProfileDialog({ open: true, userId: participant.user_id })}
                                             >
                                                 <Person sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 16, color: '#00bcd4' }} />
-                                                Profil
+                                                Profile
                                             </Box>
                                         </Box>
                                     </Box>
@@ -1400,7 +1539,7 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                                                 onClick={() => setProfileDialog({ open: true, userId: member.user_id })}
                                             >
                                                 <Person sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 16, color: '#00bcd4' }} />
-                                                Profil
+                                                Profile
                                             </Box>
                                         </Box>
                                     </Box>
@@ -1612,6 +1751,42 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                         onClick={() => setApplicationSuccessDialog({ open: false, message: "" })}
                         variant="contained"
                         sx={{ bgcolor: '#33A749', '&:hover': { bgcolor: '#2d8f3f' } }}
+                    >
+                        OK
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
+            {/* Application Error Dialog (restriction, etc.) */}
+            <Dialog
+                open={applicationErrorDialog.open}
+                onClose={() => setApplicationErrorDialog({ open: false, message: "", details: "" })}
+                PaperProps={{
+                    sx: {
+                        ...glassStyle,
+                        minWidth: 400,
+                    }
+                }}
+            >
+                <DialogTitle sx={{ color: '#ef5350', fontWeight: 'bold', textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
+                    <Warning sx={{ color: '#ef5350' }} />
+                    Cannot Apply
+                </DialogTitle>
+                <DialogContent>
+                    <Typography variant="body1" sx={{ color: 'white', textAlign: 'center', py: 2 }}>
+                        {applicationErrorDialog.message}
+                    </Typography>
+                    {applicationErrorDialog.details && (
+                        <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.8)', textAlign: 'center', mt: 1, fontStyle: 'italic' }}>
+                            {applicationErrorDialog.details}
+                        </Typography>
+                    )}
+                </DialogContent>
+                <DialogActions sx={{ p: 2, justifyContent: 'center' }}>
+                    <Button
+                        onClick={() => setApplicationErrorDialog({ open: false, message: "", details: "" })}
+                        variant="contained"
+                        sx={{ bgcolor: '#ef5350', '&:hover': { bgcolor: '#e53935' } }}
                     >
                         OK
                     </Button>

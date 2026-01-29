@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link as RouterLink } from 'react-router-dom';
 import {
-  Box, Button, CssBaseline, Typography, CircularProgress, Link as LinkMui
+  Box, Button, CssBaseline, Typography, CircularProgress, Link as LinkMui, Autocomplete, TextField, Paper
 } from '@mui/material';
+import { createFilterOptions } from '@mui/material/Autocomplete';
 import { styled } from '@mui/material/styles';
 import ReCAPTCHA from 'react-google-recaptcha';
 import AppTheme from '../../../Customization/shared-theme/AppTheme';
@@ -17,7 +18,9 @@ import { loginRequest } from '../authConfig';
 import logo from '../../../Assets/logo.png';
 import SocialAuthButtons from '../SocialLogins.jsx';
 import Alerts from './components/Alerts';
-import { validateEmail, generateUsername, generatePassword } from './passwordUtils';
+import { validateEmail, generateUsername, generatePassword, passwordRules } from './passwordUtils';
+import { phonePrefixes } from '../Utilities/phonePrefixes';
+import zxcvbn from 'zxcvbn';
 import AnimatedBackground from '../../shared/AnimatedBackground.jsx';
 import { motion } from "framer-motion";
 import useSignIn from '../Sign-in/hooks/useSignIn.js';
@@ -296,11 +299,26 @@ export default function SignUp() {
     confirm_password: '',
     role: '',
     university: '',
-    position: ''
+    position: '',
+    phone: ''
   });
+  const [phonePrefix, setPhonePrefix] = useState(() => phonePrefixes.find(p => p.code === '+40') || phonePrefixes[0]);
+  const [phoneNumber, setPhoneNumber] = useState('');
+  useEffect(() => {
+    const full = phonePrefix && phoneNumber ? `${phonePrefix.code}${phoneNumber.replace(/\D/g, '')}` : '';
+    setForm(prev => ({ ...prev, phone: full }));
+  }, [phonePrefix, phoneNumber]);
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [alert, setAlert] = useState(null);
+  const showError = (field) => (touched[field] || submitAttempted) && errors[field];
+  // Phone: show "Required" only after submit, not on blur (no permanent Required)
+  const showPhoneError = () => submitAttempted && errors.phone;
+  const filterCountryOptions = createFilterOptions({
+    matchFrom: 'any',
+    stringify: (opt) => `${opt.country} ${opt.code} ${opt.flag}`,
+  });
   const [loading, setLoading] = useState(false);
   const [socialLoading, setSocialLoading] = useState({ google: false, microsoft: false });
   const [captchaVisible, setCaptchaVisible] = useState(false);
@@ -322,13 +340,14 @@ export default function SignUp() {
 
   const handleSubmit = async e => {
     e.preventDefault();
+    setSubmitAttempted(true);
     if (captchaVisible && !recaptchaValue) {
       setAlert({ message: 'Please complete the CAPTCHA.', severity: 'warning' });
       return;
     }
     const clientErrorsExist = Object.keys(errors).some(k => errors[k]);
     if (clientErrorsExist) {
-      setAlert({ message: 'Please fix the errors above.', severity: 'error' });
+      setAlert({ message: 'Please fix the errors in the form.', severity: 'error' });
       return;
     }
     setLoading(true);
@@ -342,8 +361,16 @@ export default function SignUp() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrors(data);
-        setAlert({ message: data.detail || 'Something went wrong.', severity: 'error' });
+        const normalized = {};
+        Object.keys(data).forEach((k) => {
+          if (k === 'detail') return;
+          const v = data[k];
+          normalized[k] = Array.isArray(v) ? (v[0] || String(v)) : (v ?? '');
+        });
+        setErrors(normalized);
+        setTouched((prev) => ({ ...prev, ...Object.fromEntries(Object.keys(normalized).map((k) => [k, true])) }));
+        const msg = data.detail || (Object.keys(normalized).length ? 'Please fix the errors in the form.' : 'Something went wrong.');
+        setAlert({ message: msg, severity: 'error' });
       } else {
         localStorage.setItem('accessToken', data.access);
         localStorage.setItem('refreshToken', data.refresh);
@@ -371,15 +398,20 @@ export default function SignUp() {
     if (!form.username.trim()) newErrors.username = 'Required';
     const emailError = validateEmail(form.email);
     if (emailError) newErrors.email = emailError;
-    if (form.password && form.password.length < 6) newErrors.password = 'Min 6 characters';
+    if (form.password) {
+      const failed = passwordRules.find(r => !r.test(form.password));
+      if (failed) newErrors.password = failed.label;
+    }
     if (form.confirm_password && form.password !== form.confirm_password) newErrors.confirm_password = 'Passwords must match';
     if (!form.role) newErrors.role = 'Required';
     if (!form.university?.trim()) newErrors.university = 'Required';
     if (!form.position?.trim()) newErrors.position = 'Required';
+    if (!form.phone?.trim()) newErrors.phone = 'Required';
     setErrors(newErrors);
 
-    const allFilled = ['first_name', 'last_name', 'email', 'username', 'password', 'role', 'university', 'position']
-      .every(field => form[field]?.trim() !== '');
+    const allFilled = ['first_name', 'last_name', 'email', 'username', 'password', 'confirm_password', 'role', 'university', 'position', 'phone']
+      .every(field => form[field]?.trim() !== '') && form.password === form.confirm_password
+      && passwordRules.every(r => r.test(form.password));
     setCaptchaVisible(allFilled);
   }, [form]);
 
@@ -439,7 +471,9 @@ export default function SignUp() {
                     placeholder="John"
                     value={form.first_name}
                     onChange={e => setForm(prev => ({ ...prev, first_name: e.target.value }))}
+                    onBlur={() => setTouched(prev => ({ ...prev, first_name: true }))}
                   />
+                  {showError('first_name') && <Typography sx={{ fontSize: '12px', color: '#ef5350', mt: 0.5 }}>{errors.first_name}</Typography>}
                 </InputContainer>
 
                 <InputContainer>
@@ -450,6 +484,7 @@ export default function SignUp() {
                     <StyledSelect
                       value={form.role}
                       onChange={e => setForm(prev => ({ ...prev, role: e.target.value }))}
+                      onBlur={() => setTouched(prev => ({ ...prev, role: true }))}
                     >
                       <option value="" disabled style={{ color: 'rgba(255,255,255,0.3)' }}>Select an option</option>
                       <option value="student">Student</option>
@@ -457,6 +492,7 @@ export default function SignUp() {
                     </StyledSelect>
                     <KeyboardArrowDownIcon />
                   </SelectWrapper>
+                  {showError('role') && <Typography sx={{ fontSize: '12px', color: '#ef5350', mt: 0.5 }}>{errors.role}</Typography>}
                 </InputContainer>
               </FormGrid>
 
@@ -474,7 +510,9 @@ export default function SignUp() {
                       placeholder="Doe"
                       value={form.last_name}
                       onChange={e => setForm(prev => ({ ...prev, last_name: e.target.value }))}
+                      onBlur={() => setTouched(prev => ({ ...prev, last_name: true }))}
                     />
+                    {showError('last_name') && <Typography sx={{ fontSize: '12px', color: '#ef5350', mt: 0.5 }}>{errors.last_name}</Typography>}
                   </InputContainer>
 
                   {/* Email */}
@@ -487,7 +525,9 @@ export default function SignUp() {
                       placeholder="john.doe@example.com"
                       value={form.email}
                       onChange={e => setForm(prev => ({ ...prev, email: e.target.value }))}
+                      onBlur={() => setTouched(prev => ({ ...prev, email: true }))}
                     />
+                    {showError('email') && <Typography sx={{ fontSize: '12px', color: '#ef5350', mt: 0.5 }}>{errors.email}</Typography>}
                   </InputContainer>
 
                   {/* Username */}
@@ -503,7 +543,9 @@ export default function SignUp() {
                       placeholder="john.doe"
                       value={form.username}
                       onChange={e => setForm(prev => ({ ...prev, username: e.target.value }))}
+                      onBlur={() => setTouched(prev => ({ ...prev, username: true }))}
                     />
+                    {showError('username') && <Typography sx={{ fontSize: '12px', color: '#ef5350', mt: 0.5 }}>{errors.username}</Typography>}
                   </InputContainer>
 
                   {/* Password */}
@@ -526,6 +568,25 @@ export default function SignUp() {
                         {showPassword ? <VisibilityOff sx={{ fontSize: 18 }} /> : <Visibility sx={{ fontSize: 18 }} />}
                       </InputIconButton>
                     </InputWrapper>
+                    {form.password && (
+                      <Box sx={{ mt: 1 }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 0.5 }}>
+                          <Box sx={{ flex: 1, height: 4, borderRadius: 2, bgcolor: 'rgba(255,255,255,0.1)', overflow: 'hidden', display: 'flex' }}>
+                            <Box sx={{ width: `${(zxcvbn(form.password).score + 1) * 20}%`, height: '100%', bgcolor: ['#ef5350', '#ff9800', '#ffc107', '#8bc34a', '#4caf50'][zxcvbn(form.password).score], transition: 'width 0.2s ease' }} />
+                          </Box>
+                          <Typography component="span" sx={{ fontSize: '11px', color: 'rgba(255,255,255,0.6)' }}>
+                            {['Very weak', 'Weak', 'Fair', 'Good', 'Strong'][zxcvbn(form.password).score]}
+                          </Typography>
+                        </Box>
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                          {passwordRules.map((rule, i) => (
+                            <Typography key={i} component="span" sx={{ fontSize: '11px', color: rule.test(form.password) ? 'rgba(76, 175, 80, 0.9)' : 'rgba(255,255,255,0.4)' }}>
+                              {rule.test(form.password) ? '✓' : '○'} {rule.label}
+                            </Typography>
+                          ))}
+                        </Box>
+                      </Box>
+                    )}
                   </InputContainer>
 
                   {/* Confirm Password */}
@@ -539,12 +600,14 @@ export default function SignUp() {
                         placeholder="••••••••"
                         value={form.confirm_password}
                         onChange={e => setForm(prev => ({ ...prev, confirm_password: e.target.value }))}
+                        onBlur={() => setTouched(prev => ({ ...prev, confirm_password: true }))}
                         style={{ paddingRight: '44px' }}
                       />
                       <InputIconButton type="button" onClick={() => setShowConfirmPassword(v => !v)}>
                         {showConfirmPassword ? <VisibilityOff sx={{ fontSize: 18 }} /> : <Visibility sx={{ fontSize: 18 }} />}
                       </InputIconButton>
                     </InputWrapper>
+                    {showError('confirm_password') && <Typography sx={{ fontSize: '12px', color: '#ef5350', mt: 0.5 }}>{errors.confirm_password}</Typography>}
                   </InputContainer>
                 </Box>
 
@@ -581,7 +644,9 @@ export default function SignUp() {
                       placeholder="University or Company Name"
                       value={form.university}
                       onChange={e => setForm(prev => ({ ...prev, university: e.target.value }))}
+                      onBlur={() => setTouched(prev => ({ ...prev, university: true }))}
                     />
+                    {showError('university') && <Typography sx={{ fontSize: '12px', color: '#ef5350', mt: 0.5 }}>{errors.university}</Typography>}
                   </InputContainer>
 
                   {/* Position */}
@@ -594,7 +659,38 @@ export default function SignUp() {
                       placeholder="e.g. Senior Developer"
                       value={form.position}
                       onChange={e => setForm(prev => ({ ...prev, position: e.target.value }))}
+                      onBlur={() => setTouched(prev => ({ ...prev, position: true }))}
                     />
+                    {showError('position') && <Typography sx={{ fontSize: '12px', color: '#ef5350', mt: 0.5 }}>{errors.position}</Typography>}
+                  </InputContainer>
+
+                  {/* Phone - searchable country + number */}
+                  <InputContainer>
+                    <LabelRow>
+                      <LabelText>Phone</LabelText>
+                    </LabelRow>
+                    <Box sx={{ display: 'flex', gap: 1 }}>
+                      <Autocomplete
+                        options={phonePrefixes}
+                        value={phonePrefix}
+                        onChange={(_, newValue) => setPhonePrefix(newValue || phonePrefixes.find(p => p.code === '+40') || phonePrefixes[0])}
+                        getOptionLabel={(opt) => `${opt.flag} ${opt.code} – ${opt.country}`}
+                        filterOptions={filterCountryOptions}
+                        isOptionEqualToValue={(a, b) => a?.code === b?.code}
+                        sx={{ flex: '0 0 200px', '& .MuiOutlinedInput-root': { bgcolor: 'rgba(30, 41, 59, 0.5)', borderRadius: '10px', '& fieldset': { borderColor: 'rgba(255,255,255,0.1)' }, '&:hover fieldset': { borderColor: 'rgba(255,255,255,0.2)' }, '&.Mui-focused fieldset': { borderColor: 'rgba(255,255,255,0.2)' }, '& .MuiInputBase-input': { color: 'white' }, '& .MuiAutocomplete-endAdornment .MuiIconButton-root': { color: 'rgba(255,255,255,0.5)' } } }}
+                        renderInput={(params) => <TextField {...params} placeholder="Search by country name..." size="small" />}
+                        PaperComponent={({ children }) => <Paper sx={{ bgcolor: '#1e293b', color: 'white', border: '1px solid rgba(255,255,255,0.1)' }}>{children}</Paper>}
+                      />
+                      <StyledInput
+                        type="tel"
+                        placeholder="Number"
+                        value={phoneNumber}
+                        onChange={e => setPhoneNumber(e.target.value.replace(/\D/g, '').slice(0, 15))}
+                        onBlur={() => setTouched(prev => ({ ...prev, phone: true }))}
+                        style={{ flex: 1 }}
+                      />
+                    </Box>
+                    {showPhoneError() && <Typography sx={{ fontSize: '12px', color: '#ef5350', mt: 0.5 }}>{errors.phone}</Typography>}
                   </InputContainer>
                 </Box>
               </FormGrid>

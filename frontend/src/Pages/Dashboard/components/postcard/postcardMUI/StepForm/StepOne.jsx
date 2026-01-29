@@ -16,6 +16,7 @@ import {
     OutlinedInput,
     Switch,
     Tooltip,
+    Autocomplete,
 } from "@mui/material";
 import { Add, Delete, RocketLaunch as RocketLaunchIcon, Place, School as SchoolIcon } from "@mui/icons-material";
 import { getCategoryIcon } from "../utils/categoryIcons.jsx";
@@ -23,7 +24,7 @@ import { LocalizationProvider, DatePicker } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs from "dayjs";
 
-const StepOne = ({ data, setData, errors, userRole }) => {
+const StepOne = ({ data, setData, errors, userRole, isEditMode }) => {
     const theme = useTheme();
     const isDark = theme.palette.mode === "dark";
 
@@ -229,8 +230,8 @@ const StepOne = ({ data, setData, errors, userRole }) => {
                         <RocketLaunchIcon sx={{ color: '#ff5722' }} />
                     </Typography>
 
-                    {/* UVT Collective Toggle - Admin Only */}
-                    {userRole === "admin" && (
+                    {/* UVT Collective Toggle - Admin or when editing a UVT collective project */}
+                    {(userRole === "admin" || (isEditMode && data.is_uvt_collective)) && (
                         <Box
                             onClick={() => setData({ ...data, is_uvt_collective: !data.is_uvt_collective })}
                             sx={{
@@ -270,98 +271,57 @@ const StepOne = ({ data, setData, errors, userRole }) => {
                     )}
                 </Box>
 
-                {/* Delegate Role: Select who to post on behalf of */}
-                {userRole === "delegate" && data.initiators && data.initiators.length > 0 && (
-                    <FormControl
-                        fullWidth
-                        margin="normal"
-                        variant="outlined"
-                        error={!!errors?.posted_on_behalf_of}
-                        sx={{
-                            ...inputStyles,
-                            borderRadius: 1,
-                            mb: 3,
-                        }}
-                    >
-                        <InputLabel
-                            id="delegate-select-label"
-                            shrink
-                            sx={{
-                                transform: "translate(14px, -18px) scale(0.75)",
-                                color: "white",
-                            }}
-                        >
-                            Post on behalf of *
-                        </InputLabel>
-
-                        <Select
-                            value={data.posted_on_behalf_of || ""}
-                            onChange={(e) => setData({ ...data, posted_on_behalf_of: e.target.value })}
-                            fullWidth
-                            displayEmpty
-                            notched={false}
-                            sx={{
-                                textAlign: "left",
-                                ".MuiSelect-select": {
-                                    py: 1.5,
-                                },
-                            }}
-                            renderValue={(selected) => {
-                                if (!selected) {
-                                    return (
-                                        <span style={{ opacity: 0.6 }}>
-                                            Select an initiator to post on behalf of
-                                        </span>
-                                    );
-                                }
-
-                                const selectedInit = data.initiators.find(i => i.id === selected);
-                                return (
-                                    <span>
-                                        {selectedInit?.full_name} {selectedInit?.institution ? `(${selectedInit.institution})` : ''}
-                                    </span>
-                                );
-                            }}
-                            MenuProps={menuProps}
-                            input={<OutlinedInput label="Post on behalf of" />}
-                        >
-                            <MenuItem disabled value="">
-                                <em>Select an initiator</em>
-                            </MenuItem>
-                            {data.initiators.map((init) => (
-                                <MenuItem
-                                    key={init.id}
-                                    value={init.id}
-                                >
+                {/* Delegate/Admin: Searchable select – post on behalf of */}
+                {(userRole === "delegate" || userRole === "admin") && data.initiators && data.initiators.length > 0 && (
+                    <Box sx={{ mb: 3 }}>
+                        <Autocomplete
+                            options={data.initiators}
+                            value={data.initiators.find(i => i.id === data.posted_on_behalf_of) || null}
+                            onChange={(_, newValue) => setData({ ...data, posted_on_behalf_of: newValue?.id ?? null })}
+                            getOptionLabel={(option) =>
+                                `${option.full_name}${option.institution ? ` (${option.institution})` : ""} – ${option.email || ""}`
+                            }
+                            isOptionEqualToValue={(option, value) => option.id === value?.id}
+                            renderInput={(params) => (
+                                <TextField
+                                    {...params}
+                                    label="Post on behalf of *"
+                                    placeholder="Search by name, institution or email..."
+                                    error={!!errors?.posted_on_behalf_of}
+                                    helperText={errors?.posted_on_behalf_of}
+                                    sx={inputStyles}
+                                />
+                            )}
+                            renderOption={(props, option) => (
+                                <li {...props} key={option.id}>
                                     <Box>
-                                        <Typography sx={{ fontWeight: 500, color: 'white' }}>
-                                            {init.full_name}
+                                        <Typography sx={{ fontWeight: 500, color: "white" }}>
+                                            {option.full_name}
                                         </Typography>
-                                        <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.6)' }}>
-                                            {init.institution || 'No institution'} • {init.email}
+                                        <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.6)" }}>
+                                            {option.institution || "No institution"} • {option.email}
                                         </Typography>
                                     </Box>
-                                </MenuItem>
-                            ))}
-                        </Select>
-
-                        {errors?.posted_on_behalf_of && (
-                            <Typography
-                                variant="caption"
-                                color="error"
-                                sx={{ pl: 1, mt: 0.5 }}
-                            >
-                                {errors.posted_on_behalf_of}
-                            </Typography>
-                        )}
-
+                                </li>
+                            )}
+                            sx={{
+                                "& .MuiAutocomplete-input": { color: "white" },
+                                "& .MuiInputLabel-root": { color: "rgba(255,255,255,0.7)" },
+                                "& .MuiInputLabel-root.Mui-focused": { color: "#3daa4a" },
+                            }}
+                            PaperComponent={({ children }) => (
+                                <Paper sx={{ ...menuProps.PaperProps?.sx, bgcolor: "#1e2a3a", color: "white" }}>
+                                    {children}
+                                </Paper>
+                            )}
+                        />
                         <Typography
                             variant="caption"
-                            sx={{ color: 'rgba(255,255,255,0.5)', pl: 1, mt: 0.5 }}
+                            sx={{ color: "rgba(255,255,255,0.5)", pl: 1, mt: 0.5, display: "block" }}
                         >
-                            As a delegate, you are posting this idea on behalf of another initiator. Email notifications will be sent to them.
+                            You are posting this idea on behalf of another initiator. Email notifications will be sent to them.
                         </Typography>
-                    </FormControl>
+                    </Box>
                 )}
 
 

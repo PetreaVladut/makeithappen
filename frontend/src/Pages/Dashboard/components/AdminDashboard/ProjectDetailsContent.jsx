@@ -64,6 +64,12 @@ export default function ProjectDetailsContent({ project, onRelatedClick }) {
                 <DetailRow label="Industry" value={project.industrie?.label} />
                 <DetailRow label="Date" value={`${project.data_inceput} – ${project.data_final}`} />
                 <DetailRow label="Team Size" value={`${project.nr_de_utilizatori}/${project.nr_max_de_utilizatori}`} />
+                {project.posted_by_delegate && (
+                    <>
+                        <DetailRow label="Posted by (delegate)" value={project.actual_poster_name || project.actual_poster_username} />
+                        <DetailRow label="On behalf of" value={project.posted_on_behalf_of_name || project.numePrenume} />
+                    </>
+                )}
 
                 <Typography variant="subtitle1" mt={3}>Applicants</Typography>
                 <ApplicantsInfoPanel projectId={project.id} />

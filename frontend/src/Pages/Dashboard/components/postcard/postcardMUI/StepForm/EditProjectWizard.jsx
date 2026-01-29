@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
     Box,
     Button,
@@ -17,6 +17,7 @@ import InfoIcon from "@mui/icons-material/Info";
 import DescriptionIcon from "@mui/icons-material/Description";
 import HelpIcon from "@mui/icons-material/Help";
 import GroupIcon from "@mui/icons-material/Group";
+import PolicyIcon from "@mui/icons-material/Policy";
 import ArrowForwardIosIcon from "@mui/icons-material/ArrowForwardIos";
 import CloseIcon from "@mui/icons-material/Close"; // Used for mobile close button if needed
 
@@ -25,14 +26,15 @@ import StepOne from "./StepOne.jsx";
 import StepTwo from "./StepTwo.jsx";
 import StepThree from "./StepThree.jsx";
 import StepQuestions from "./StepQuestions.jsx";
+import StepFacultyRestrictions from "./StepFacultyRestrictions.jsx";
+import PreviewDialog from "../PreviewDialog.jsx";
 import { fetchIndustries, fetchUserInfo, updatePost } from "../Services/api";
 
-const steps = [
-    { label: "General Info", icon: <InfoIcon /> },
-    { label: "Description", icon: <DescriptionIcon /> },
-    { label: "Questions", icon: <HelpIcon /> },
-    { label: "Team & Final", icon: <GroupIcon /> }
-];
+const STEP_GENERAL = { label: "General Info", icon: <InfoIcon /> };
+const STEP_UVT = { label: "UVT Restrictions", icon: <PolicyIcon /> };
+const STEP_DESCRIPTION = { label: "Description", icon: <DescriptionIcon /> };
+const STEP_QUESTIONS = { label: "Questions", icon: <HelpIcon /> };
+const STEP_TEAM = { label: "Team & Final", icon: <GroupIcon /> };
 
 const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
     const [currentStep, setCurrentStep] = useState(0);
@@ -48,11 +50,16 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
         teamSize: 1,
         application_questions: [],
         team_application_questions: [],
-        milestones: []
+        milestones: [],
+        is_uvt_collective: false,
+        uvt_restrictions: []
     });
     const [errors, setErrors] = useState({});
     const [backendErrors, setBackendErrors] = useState(null);
     const [isSaving, setIsSaving] = useState(false);
+    const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+    const [previewData, setPreviewData] = useState(null);
+    const previewDocUrlsRef = useRef([]);
 
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
@@ -102,17 +109,47 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                 startDate: project.data_inceput || project.start,
                 endDate: project.data_final || project.end,
                 description: project.descriere || project.description,
-                teamSize: project.nr_max_de_utilizatori || project.team_size || project.post?.size || 1,
+                teamSize: project.nr_max_de_utilizatori ?? project.size ?? project.team_size ?? project.post?.size ?? 1,
                 application_questions: project.application_questions || [],
                 team_application_questions: project.team_application_questions || [],
                 milestones: project.milestones || [],
+                is_uvt_collective: project.is_uvt_collective || false,
+                uvt_restrictions: project.uvt_restrictions || [],
             }));
         }
     }, [project, formData.industries]);
 
+    const steps = formData.is_uvt_collective
+        ? [STEP_GENERAL, STEP_UVT, STEP_DESCRIPTION, STEP_QUESTIONS, STEP_TEAM]
+        : [STEP_GENERAL, STEP_DESCRIPTION, STEP_QUESTIONS, STEP_TEAM];
+
     const getCurrentIndustryId = () => {
         const ind = formData.industries.find(i => i.code === formData.domain);
         return ind ? ind.id : null;
+    };
+
+    const handlePreview = () => {
+        previewDocUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+        previewDocUrlsRef.current = [];
+        const docs = (formData.documents || []).map((d) => {
+            const file = d instanceof File ? d : d?.file;
+            const name = d?.name || file?.name || "Document";
+            const previewUrl = d?.previewUrl || (file && URL.createObjectURL(file));
+            if (file && !d?.previewUrl) previewDocUrlsRef.current.push(previewUrl);
+            return { name, previewUrl: previewUrl || "" };
+        });
+        setPreviewData({
+            ...formData,
+            id: project?.id,
+            documents: docs,
+        });
+        setIsPreviewOpen(true);
+    };
+
+    const handlePreviewClose = () => {
+        previewDocUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+        previewDocUrlsRef.current = [];
+        setIsPreviewOpen(false);
     };
 
     const handleSave = async () => {
@@ -139,6 +176,16 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                 payload.append("team_application_questions", JSON.stringify(formData.team_application_questions || []));
                 payload.append("milestones", JSON.stringify(formData.milestones || []));
 
+                if (formData.is_uvt_collective) {
+                    payload.append("is_uvt_collective", "true");
+                    if (formData.uvt_restrictions && formData.uvt_restrictions.length > 0) {
+                        payload.append("uvt_restrictions", JSON.stringify(formData.uvt_restrictions));
+                    }
+                } else {
+                    payload.append("is_uvt_collective", "false");
+                    payload.append("uvt_restrictions", JSON.stringify([]));
+                }
+
                 formData.documents.forEach((item) => {
                     const file = item instanceof File ? item : item.file;
                     if (file) payload.append("documents", file);
@@ -153,7 +200,9 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                     nr_max_de_utilizatori: parseInt(formData.teamSize, 10),
                     application_questions: formData.application_questions || [],
                     team_application_questions: formData.team_application_questions || [],
-                    milestones: formData.milestones || []
+                    milestones: formData.milestones || [],
+                    is_uvt_collective: formData.is_uvt_collective || false,
+                    uvt_restrictions: formData.is_uvt_collective ? (formData.uvt_restrictions || []) : []
                 };
             }
 
@@ -320,18 +369,21 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                     {currentStep === 0 && (
                         <StepOne data={formData} setData={setFormData} errors={errors} isEditMode={true} />
                     )}
-                    {currentStep === 1 && (
+                    {formData.is_uvt_collective && currentStep === 1 && (
+                        <StepFacultyRestrictions data={formData} setData={setFormData} />
+                    )}
+                    {currentStep === (formData.is_uvt_collective ? 2 : 1) && (
                         <StepTwo data={formData} setData={setFormData} errors={errors} isEditMode={true} />
                     )}
-                    {currentStep === 2 && (
+                    {currentStep === (formData.is_uvt_collective ? 3 : 2) && (
                         <StepQuestions data={formData} setData={setFormData} isEditMode={true} />
                     )}
-                    {currentStep === 3 && (
+                    {currentStep === (formData.is_uvt_collective ? 4 : 3) && (
                         <StepThree
                             data={formData}
                             setData={setFormData}
                             errors={errors}
-                            onPreview={() => { }}
+                            onPreview={handlePreview}
                             hideSubmit={true}
                             isEditMode={true}
                         />
@@ -359,6 +411,13 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                 </Box>
 
             </Box>
+
+            <PreviewDialog
+                open={isPreviewOpen}
+                data={previewData}
+                onClose={handlePreviewClose}
+                hideParticipantsTab={true}
+            />
         </Box>
     );
 };

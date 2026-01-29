@@ -61,8 +61,8 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                     userRole: user.role || "",
                 }));
 
-                // If user is delegate, fetch list of initiators they can post on behalf of
-                if (user.role === 'delegate') {
+                // If user is delegate or admin, fetch list of initiators they can post on behalf of
+                if (user.role === 'delegate' || user.role === 'admin') {
                     fetchInitiators()
                         .then(initiators => setFormData(fd => ({ ...fd, initiators })))
                         .catch(console.error);
@@ -143,8 +143,8 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         }
                     }
 
-                    // Include posted_on_behalf_of for delegate role
-                    if (formData.userRole === 'delegate' && formData.posted_on_behalf_of) {
+                    // Include posted_on_behalf_of for delegate or admin when selected
+                    if ((formData.userRole === 'delegate' || formData.userRole === 'admin') && formData.posted_on_behalf_of) {
                         payload.append("posted_on_behalf_of", formData.posted_on_behalf_of);
                     }
 
@@ -167,8 +167,8 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         uvt_restrictions: formData.is_uvt_collective ? (formData.uvt_restrictions || []) : [],
                     };
 
-                    // Include posted_on_behalf_of for delegate role
-                    if (formData.userRole === 'delegate' && formData.posted_on_behalf_of) {
+                    // Include posted_on_behalf_of for delegate or admin when selected
+                    if ((formData.userRole === 'delegate' || formData.userRole === 'admin') && formData.posted_on_behalf_of) {
                         payload.posted_on_behalf_of = formData.posted_on_behalf_of;
                     }
                 }

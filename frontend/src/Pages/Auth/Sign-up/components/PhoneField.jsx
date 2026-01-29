@@ -3,8 +3,8 @@ import React from 'react';
 import { FormControl, TextField, Box, Autocomplete, IconButton, InputAdornment, Typography } from '@mui/material';
 import ClearIcon from '@mui/icons-material/Clear';
 
-// Complete list of all countries with phone prefixes
-const phonePrefixes = [
+// Shared list of countries with phone prefixes (used by SignUp and can be imported elsewhere)
+export const phonePrefixes = [
     { code: '+40', country: 'Romania', flag: '🇷🇴' },
     { code: '+373', country: 'Moldova', flag: '🇲🇩' },
     { code: '+33', country: 'France', flag: '🇫🇷' },

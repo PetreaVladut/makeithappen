@@ -1,41 +1,29 @@
-// 🛠️ FIXED: ProjectCard with uniform height, Pin, LocalStorage, and sort support + limited preview text + truncated title
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
-    Card, CardContent, Typography, Stack, Chip, Button,
-    Checkbox, FormControlLabel, Tooltip, Box, Popover, IconButton
+    Paper, Typography, Stack, Chip, Button, Checkbox, Box,
+    Tooltip, Popover, IconButton, useTheme, useMediaQuery
 } from '@mui/material';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import StarIcon from '@mui/icons-material/Star';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
-import SearchIcon from '@mui/icons-material/Search';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import { motion, AnimatePresence } from 'framer-motion';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-
-function extractFirstSentences(markdown, sentenceCount = 2, charLimit = 180) {
-    const html = marked(markdown || '');
-    const tempDiv = document.createElement("div");
-    tempDiv.innerHTML = html;
-    const text = tempDiv.textContent || tempDiv.innerText || "";
-    const trimmed = text.slice(0, charLimit);
-    const matches = trimmed.match(/(.*?[.?!])(?:\s|$)/g) || [];
-    return matches.slice(0, sentenceCount).join(' ').trim();
-}
-
-function renderSafeHtml(markdown, truncate = true) {
-    const content = truncate ? extractFirstSentences(markdown, 2, 180) : markdown;
-    const html = marked(content);
-    return DOMPurify.sanitize(html, {
-        ALLOWED_TAGS: ['b', 'strong', 'i', 'em', 'a'],
-        ALLOWED_ATTR: ['href', 'target'],
-    });
-}
 
 function stripHtml(html) {
     const tempDiv = document.createElement("div");
     tempDiv.innerHTML = html;
     return tempDiv.textContent || tempDiv.innerText || "";
+}
+
+function renderSafeHtml(markdown, truncate = true) {
+    const raw = marked(markdown || '');
+    const text = stripHtml(raw);
+    const content = truncate ? (text.slice(0, 120) + (text.length > 120 ? '…' : '')) : text;
+    const html = marked(content.replace(/\n/g, ' '));
+    return DOMPurify.sanitize(html, { ALLOWED_TAGS: ['b', 'strong', 'i', 'em'], ALLOWED_ATTR: [] });
 }
 
 export default function ProjectCard({
@@ -51,22 +39,20 @@ export default function ProjectCard({
     togglePinProject,
     showOnlyPinned = false
 }) {
-    const [expanded, setExpanded] = useState(false);
-    const [popoverOpen, setPopoverOpen] = useState(false);
-    const [anchorEl, setAnchorEl] = useState(null);
+    const [showDescription, setShowDescription] = useState(false);
+    const [popoverAnchor, setPopoverAnchor] = useState(null);
     const [applicantsCount, setApplicantsCount] = useState({ individual: 0, team: 0, pending: 0 });
 
-    const shortHtml = renderSafeHtml(project.descriere || '', true);
-    const fullHtml = renderSafeHtml(project.descriere || '', false);
-    const isShort = stripHtml(project.descriere || '').split(' ').length <= 15;
-    const shouldAutoExpand = isShort && !expanded;
+    const theme = useTheme();
+    const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
     const isPinned = pinnedProjects.includes(project.id);
+    const statusColor = project.enable_disable ? 'success' : project.isPending ? 'warning' : 'error';
+    const statusLabel = project.enable_disable ? 'Accepted' : project.isPending ? 'Pending' : 'Rejected';
 
-    // Fetch applicants count
-    React.useEffect(() => {
-        const fetchApplicantsCount = async () => {
+    useEffect(() => {
+        const fetchCount = async () => {
             try {
-                const [individualsRes, teamsRes] = await Promise.all([
+                const [indRes, teamRes] = await Promise.all([
                     fetch(`/api/applications/posts/applicants/${project.id}/`, {
                         headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` }
                     }),
@@ -74,245 +60,185 @@ export default function ProjectCard({
                         headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` }
                     })
                 ]);
-
-                if (individualsRes.ok && teamsRes.ok) {
-                    const individuals = await individualsRes.json();
-                    const teams = await teamsRes.json();
-
-                    const pendingCount =
-                        individuals.filter(a => a.status === 'pending').length +
-                        teams.filter(t => t.status === 'pending').length;
-
-                    setApplicantsCount({
-                        individual: individuals.length,
-                        team: teams.length,
-                        pending: pendingCount
-                    });
+                if (indRes.ok && teamRes.ok) {
+                    const ind = await indRes.json();
+                    const teams = await teamRes.json();
+                    const pending = ind.filter(a => a.status === 'pending').length + teams.filter(t => t.status === 'pending').length;
+                    setApplicantsCount({ individual: ind.length, team: teams.length, pending });
                 }
-            } catch (err) {
-                console.error('Error fetching applicants count:', err);
+            } catch (e) {
+                console.error('Applicants count', e);
             }
         };
-
-        fetchApplicantsCount();
+        fetchCount();
     }, [project.id]);
-
-    const handleTogglePin = () => {
-        togglePinProject?.(project.id);
-    };
-
-    const motionVariants = {
-        initial: { opacity: 0, y: 10 },
-        animate: { opacity: 1, y: 0, transition: { delay: index * 0.1 } },
-        hover: { scale: 1.02, backgroundColor: '#f5f5f5' },
-    };
-
-    const handlePopoverClick = (event) => {
-        setAnchorEl(event.currentTarget);
-        setPopoverOpen(true);
-    };
-
-    const handlePopoverClose = () => {
-        setPopoverOpen(false);
-        setAnchorEl(null);
-    };
 
     if (showOnlyPinned && !isPinned) return null;
 
-    const truncatedTitle = (project.nume || '').length > 50
-        ? project.nume.slice(0, 47) + '...'
-        : project.nume;
+    const title = (project.nume || '').length > 55 ? project.nume.slice(0, 52) + '…' : (project.nume || 'Untitled');
+    const byLine = project.posted_by_delegate
+        ? `Posted by ${project.actual_poster_name || project.actual_poster_username} on behalf of ${project.posted_on_behalf_of_name || project.numePrenume || project.username}`
+        : `By ${project.numePrenume || project.username || 'Unknown'}`;
 
     return (
-        <motion.div variants={motionVariants} initial="initial" animate="animate" whileHover="hover">
-            <Card
-                elevation={3}
+        <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25, delay: index * 0.03 }}
+        >
+            <Paper
+                elevation={0}
                 sx={{
-                    transition: 'all 0.3s ease-in-out',
-                    border: isPinned ? '2px solid gold' : '1px solid transparent',
-                    position: 'relative',
-                    height: '100%',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    '&:hover': { borderColor: 'primary.main' },
-                    cursor: 'pointer',
+                    border: '1px solid',
+                    borderColor: isPinned ? 'warning.main' : 'divider',
+                    borderLeftWidth: 4,
+                    borderLeftColor: `${statusColor}.main`,
+                    borderRadius: 2,
+                    overflow: 'hidden',
+                    transition: 'all 0.2s ease',
+                    '&:hover': {
+                        borderColor: 'primary.main',
+                        boxShadow: 1,
+                    },
                 }}
             >
-                <CardContent sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                    <IconButton onClick={handleTogglePin} sx={{ position: 'absolute', top: 8, right: 8 }}>
-                        {isPinned ? <StarIcon color="warning" /> : <StarBorderIcon />}
-                    </IconButton>
-
-                    {/* Applicants Badge */}
-                    {(applicantsCount.individual > 0 || applicantsCount.team > 0) && (
-                        <Stack
-                            direction="row"
-                            spacing={0.5}
-                            sx={{ position: 'absolute', top: 8, left: 8, zIndex: 10 }}
-                        >
-                            {applicantsCount.pending > 0 && (
-                                <Chip
-                                    label={`${applicantsCount.pending} Pending`}
-                                    color="warning"
-                                    size="small"
-                                    sx={{ fontWeight: 'bold', animation: 'pulse 2s infinite' }}
-                                />
-                            )}
-                            <Tooltip title={`${applicantsCount.individual} individual, ${applicantsCount.team} team(s)`}>
-                                <Chip
-                                    label={`${applicantsCount.individual + applicantsCount.team} applicants`}
-                                    color="primary"
-                                    size="small"
-                                    variant="outlined"
-                                />
-                            </Tooltip>
-                        </Stack>
-                    )}
-
-                    <Stack spacing={1}>
-                        <motion.div whileHover={{ scale: 1.01 }}>
-                            <Tooltip title={project.nume}>
-                                <FormControlLabel
-                                    control={
-                                        <Checkbox
-                                            checked={selectedIds.includes(project.id)}
-                                            onChange={() => toggleProjectSelection(project.id)}
+                <Box
+                    sx={{
+                        display: 'flex',
+                        flexDirection: { xs: 'column', md: 'row' },
+                        alignItems: { xs: 'stretch', md: 'center' },
+                        gap: { xs: 1.5, md: 2 },
+                        p: 2,
+                        flexWrap: 'wrap',
+                    }}
+                >
+                    {/* Left: checkbox + main info */}
+                    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, flex: '1 1 280px', minWidth: 0 }}>
+                        <Checkbox
+                            checked={selectedIds.includes(project.id)}
+                            onChange={() => toggleProjectSelection(project.id)}
+                            size="small"
+                            sx={{ mt: 0.25 }}
+                        />
+                        <Box sx={{ minWidth: 0, flex: 1 }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                                <Tooltip title={project.nume}>
+                                    <Typography variant="subtitle1" fontWeight={600} noWrap sx={{ maxWidth: { xs: '100%', sm: 320 } }}>
+                                        {title}
+                                    </Typography>
+                                </Tooltip>
+                                {isPinned && (
+                                    <StarIcon fontSize="small" color="warning" />
+                                )}
+                                {(applicantsCount.individual > 0 || applicantsCount.team > 0) && (
+                                    <Tooltip title={`${applicantsCount.individual} individual, ${applicantsCount.team} team(s)`}>
+                                        <Chip
+                                            label={applicantsCount.pending > 0 ? `${applicantsCount.individual + applicantsCount.team} applicants (${applicantsCount.pending} pending)` : `${applicantsCount.individual + applicantsCount.team} applicants`}
+                                            size="small"
+                                            color={applicantsCount.pending > 0 ? 'warning' : 'default'}
+                                            variant="outlined"
                                         />
-                                    }
-                                    label={<Typography fontWeight={600}>{truncatedTitle}</Typography>}
-                                />
-                            </Tooltip>
-                        </motion.div>
-
-                        <Box>
-                            <AnimatePresence initial={false}>
-                                <motion.div
-                                    key={expanded || shouldAutoExpand ? 'expanded' : 'collapsed'}
-                                    initial={{ opacity: 0, y: -10 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    exit={{ opacity: 0, y: 10 }}
-                                    transition={{ duration: 0.3 }}
-                                >
-                                    <Box
-                                        onClick={handlePopoverClick}
-                                        sx={{
-                                            display: 'flex', alignItems: 'center', gap: 1,
-                                            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
-                                            backgroundColor: 'rgba(144,202,249,0.1)',
-                                            border: '1px dashed #90caf9',
-                                            p: 1, borderRadius: 2,
-                                            cursor: 'pointer', fontWeight: 500,
-                                            transition: 'all 0.3s ease-in-out',
-                                            '&:hover': { backgroundColor: 'rgba(144,202,249,0.15)', boxShadow: 2 },
-                                            '& a': { color: 'primary.main', textDecoration: 'underline' },
-                                            '& strong': { fontWeight: 600 },
-                                            '& em': { fontStyle: 'italic' },
-                                        }}
+                                    </Tooltip>
+                                )}
+                            </Box>
+                            <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 0.5 }} alignItems="center">
+                                <Typography variant="caption" color="text.secondary">
+                                    {getIndustryLabel(project.industrie)}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">•</Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                    {project.data_inceput} – {project.data_final}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">•</Typography>
+                                <Typography variant="caption" color="text.secondary">
+                                    Team {project.nr_de_utilizatori}/{project.nr_max_de_utilizatori}
+                                </Typography>
+                                <Typography variant="caption" color="text.secondary">•</Typography>
+                                <Typography variant="caption" color="text.secondary" title={byLine} sx={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {byLine}
+                                </Typography>
+                            </Stack>
+                            <AnimatePresence>
+                                {showDescription && (
+                                    <motion.div
+                                        initial={{ height: 0, opacity: 0 }}
+                                        animate={{ height: 'auto', opacity: 1 }}
+                                        exit={{ height: 0, opacity: 0 }}
+                                        transition={{ duration: 0.2 }}
+                                        style={{ overflow: 'hidden' }}
                                     >
                                         <Box
-                                            component="span"
                                             sx={{
-                                                overflow: 'hidden',
-                                                textOverflow: 'ellipsis',
-                                                whiteSpace: 'nowrap',
-                                                flex: 1,
-                                                display: '-webkit-box',
-                                                WebkitLineClamp: 2,
-                                                WebkitBoxOrient: 'vertical'
+                                                mt: 1,
+                                                py: 1,
+                                                px: 1.5,
+                                                bgcolor: 'action.hover',
+                                                borderRadius: 1,
+                                                fontSize: '0.8rem',
+                                                color: 'text.secondary',
+                                                '& p': { m: 0 },
                                             }}
-                                            dangerouslySetInnerHTML={{ __html: expanded || shouldAutoExpand ? fullHtml : shortHtml }}
+                                            dangerouslySetInnerHTML={{ __html: renderSafeHtml(project.descriere || '', false) }}
                                         />
-                                        <SearchIcon sx={{ fontSize: 18, color: 'primary.main' }} />
-                                    </Box>
-                                </motion.div>
+                                    </motion.div>
+                                )}
                             </AnimatePresence>
-
-                            <Popover
-                                open={popoverOpen}
-                                anchorEl={anchorEl}
-                                onClose={handlePopoverClose}
-                                anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-                                transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-                                slotProps={{ paper: { sx: { maxWidth: 300, p: 2 } } }}
+                            <Button
+                                size="small"
+                                startIcon={showDescription ? <ExpandLessIcon /> : <DescriptionOutlinedIcon />}
+                                onClick={() => setShowDescription((v) => !v)}
+                                sx={{ mt: 0.5, textTransform: 'none' }}
                             >
-                                <Box
-                                    sx={{ '& a': { color: 'primary.main' }, '& p': { m: 0 } }}
-                                    dangerouslySetInnerHTML={{ __html: fullHtml }}
-                                />
-                            </Popover>
+                                {showDescription ? 'Hide description' : 'Preview description'}
+                            </Button>
                         </Box>
+                    </Box>
 
-                        {!isShort && (
-                            <motion.div whileTap={{ scale: 0.97 }}>
-                                <Button
-                                    size="small"
-                                    onClick={() => setExpanded(!expanded)}
-                                    startIcon={expanded ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-                                >
-                                    {expanded ? 'Show less' : 'Show more'}
-                                </Button>
-                            </motion.div>
-                        )}
-
-                        <Typography variant="caption" display="block">
-                            By: {project.numePrenume || project.username || 'Unknown'}
-                        </Typography>
-                        <Typography variant="body2">Industry: {getIndustryLabel(project.industrie)}</Typography>
-                        <Typography variant="body2">Duration: {project.data_inceput} – {project.data_final}</Typography>
-                        <Typography variant="caption">
-                            Team: {project.nr_de_utilizatori}/{project.nr_max_de_utilizatori}
-                        </Typography>
-
+                    {/* Right: pin + status + actions */}
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
+                        <IconButton size="small" onClick={() => togglePinProject?.(project.id)}>
+                            {isPinned ? <StarIcon fontSize="small" color="warning" /> : <StarBorderIcon fontSize="small" />}
+                        </IconButton>
                         <Chip
-                            label={
-                                project.enable_disable ? 'Accepted' : project.isPending ? 'Pending' : 'Rejected'
-                            }
-                            color={
-                                project.enable_disable ? 'success' : project.isPending ? 'warning' : 'error'
-                            }
+                            label={statusLabel}
+                            color={statusColor}
                             size="small"
+                            sx={{ minWidth: 80, fontWeight: 600 }}
                         />
-
-                        <Stack direction="row" spacing={1}>
-                            <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
-                                <Button
-                                    size="small"
-                                    variant="contained"
-                                    color="success"
-                                    onClick={() => updateProjectStatus(project.id, 'accept')}
-                                    disabled={project.enable_disable === true}
-                                >
-                                    Accept
-                                </Button>
-                            </motion.div>
-                            <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
-                                <Button
-                                    size="small"
-                                    variant="outlined"
-                                    color="error"
-                                    onClick={() => updateProjectStatus(project.id, 'reject')}
-                                    disabled={project.enable_disable === false && project.isPending === false}
-                                >
-                                    Reject
-                                </Button>
-                            </motion.div>
-                            <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
-                                <Button size="small" onClick={() => handleOpenDetails(project)}>Details</Button>
-                            </motion.div>
-                            <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
-                                <Button
-                                    size="small"
-                                    color="error"
-                                    onClick={() => onRequestDelete?.(project.id)}
-                                    disabled={!onRequestDelete}
-                                >
-                                    Delete
-                                </Button>
-                            </motion.div>
+                        <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+                            <Button
+                                size="small"
+                                variant="contained"
+                                color="success"
+                                onClick={() => updateProjectStatus(project.id, 'accept')}
+                                disabled={project.enable_disable === true}
+                            >
+                                Accept
+                            </Button>
+                            <Button
+                                size="small"
+                                variant="outlined"
+                                color="error"
+                                onClick={() => updateProjectStatus(project.id, 'reject')}
+                                disabled={project.enable_disable === false && !project.isPending}
+                            >
+                                Reject
+                            </Button>
+                            <Button size="small" variant="outlined" onClick={() => handleOpenDetails(project)}>
+                                Details
+                            </Button>
+                            <Button
+                                size="small"
+                                color="error"
+                                variant="outlined"
+                                onClick={() => onRequestDelete?.(project.id)}
+                            >
+                                Delete
+                            </Button>
                         </Stack>
-                    </Stack>
-                </CardContent>
-            </Card>
+                    </Box>
+                </Box>
+            </Paper>
         </motion.div>
     );
 }

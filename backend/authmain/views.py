@@ -554,6 +554,20 @@ class MeView(APIView):
         phone = request.data.get('phone')
         position = request.data.get('position')
 
+        # Students with e-UVT imported data cannot change institution or position
+        is_student_with_euvt = (
+            profile.role == 'student'
+            and (
+                request.user.username.endswith('_euvt')
+                or profile.specialization
+                or profile.study_year
+                or profile.study_program
+            )
+        )
+        if is_student_with_euvt:
+            university = None
+            position = None
+
         if faculty is not None:
             profile.faculty = faculty
         if university is not None:
@@ -1122,18 +1136,17 @@ class ActivityLogsView(APIView):
 
 class GetInitiatorsListView(APIView):
     """
-    Get list of initiators and admins that a delegate can post on behalf of.
-    Only accessible by users with 'delegate' role.
+    Get list of initiators and admins that a delegate (or admin) can post on behalf of.
+    Accessible by users with 'delegate' or 'admin' role.
     """
     permission_classes = [IsAuthenticated]
     
     def get(self, request):
         user_profile = getattr(request.user, 'profile', None)
         
-        # Only delegates can access this endpoint
-        if not user_profile or user_profile.role != 'delegate':
+        if not user_profile or user_profile.role not in ['delegate', 'admin']:
             return Response(
-                {"detail": "Only users with 'delegate' role can access this endpoint."},
+                {"detail": "Only users with 'delegate' or 'admin' role can access this endpoint."},
                 status=status.HTTP_403_FORBIDDEN
             )
         

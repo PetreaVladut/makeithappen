@@ -88,6 +88,7 @@ const PostCardMUI = ({ onSubmit }) => {
                 open={isPreviewOpen}
                 data={formData}
                 onClose={() => setIsPreviewOpen(false)}
+                hideParticipantsTab={true}
             />
         </>
     );
