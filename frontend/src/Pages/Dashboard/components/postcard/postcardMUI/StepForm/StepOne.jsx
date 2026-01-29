@@ -246,15 +246,22 @@ const StepOne = ({ data, setData, errors, userRole }) => {
                                 size="small"
                                 checked={data.is_uvt_collective || false}
                                 onChange={(e) => setData({ ...data, is_uvt_collective: e.target.checked })}
-                                sx={{ p: 0, color: 'rgba(255,255,255,0.3)', '&.Mui-checked': { color: '#2196f3' } }}
+                                sx={{
+                                    p: 0,
+                                    color: 'rgba(255,255,255,0.7)',
+                                    '&.Mui-checked': {
+                                        color: '#3daa4a',
+                                    }
+                                }}
                             />
                             <Typography
                                 variant="body2"
                                 sx={{
-                                    color: data.is_uvt_collective ? '#2196f3' : 'rgba(255,255,255,0.4)',
-                                    fontStyle: 'italic',
+                                    color: 'white',
+                                    fontStyle: 'normal',
                                     fontSize: '0.85rem',
-                                    transition: 'color 0.2s ease',
+                                    fontWeight: 400,
+                                    ml: 0.5
                                 }}
                             >
                                 UVT Collective Project

@@ -119,7 +119,47 @@ def get_uvt_collective_posts(request):
         )
     
     posts = IdeaPost.objects.filter(enable_disable=True, is_uvt_collective=True).order_by("-created_at")
-    serializer = PublicPostSerializer(posts, many=True)
+
+    # If admin, return all
+    if is_admin:
+        serializer = PublicPostSerializer(posts, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    # Filter for students
+    filtered_posts = []
+    user_faculty = profile.faculty.strip().lower() if profile.faculty else ""
+    user_specialization = profile.specialization.strip().lower() if profile.specialization else ""
+
+    for post in posts:
+        # If no restrictions are defined, assume it's open to all UVT students
+        if not post.uvt_restrictions:
+            filtered_posts.append(post)
+            continue
+            
+        is_eligible = False
+        for restriction in post.uvt_restrictions:
+            res_faculty = restriction.get('faculty', '').strip().lower()
+            res_specs = [s.strip().lower() for s in restriction.get('specializations', [])]
+            
+            # Check Faculty Match
+            # We use 'in' to handle potential minor naming variations if necessary, 
+            # but usually exact match after normalization is preferred for strictness. 
+            # Here we assume exact match on normalized strings.
+            if res_faculty == user_faculty:
+                # If no specializations listed, it's open for the whole faculty
+                if not res_specs:
+                    is_eligible = True
+                    break
+                
+                # Check Specialization Match
+                if user_specialization in res_specs:
+                    is_eligible = True
+                    break
+        
+        if is_eligible:
+            filtered_posts.append(post)
+
+    serializer = PublicPostSerializer(filtered_posts, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 @api_view(['DELETE'])

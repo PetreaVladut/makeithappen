@@ -14,6 +14,7 @@ import {
     IconButton,
     OutlinedInput,
 } from "@mui/material";
+import InfoOutlined from '@mui/icons-material/InfoOutlined';
 import SchoolIcon from '@mui/icons-material/School';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -137,13 +138,26 @@ const StepFacultyRestrictions = ({ data, setData }) => {
     }, [setData]);
 
     const handleAddRestriction = () => {
-        if (selectedFaculty && selectedSpecs.length > 0) {
+        if (selectedFaculty) {
             const newRestrictions = [...(data.uvt_restrictions || [])];
             const existingIndex = newRestrictions.findIndex(r => r.faculty === selectedFaculty);
 
             if (existingIndex >= 0) {
-                const merged = [...new Set([...newRestrictions[existingIndex].specializations, ...selectedSpecs])];
-                newRestrictions[existingIndex].specializations = merged;
+                // If it already exists, merge specializations.
+                // If the new addition has NO specs (meaning ALL), we should probably clear the existing specs 
+                // to indicate it's now open to ALL, OR just append nothing.
+                // Let's adopt the strategy: if currently adding "All" (empty list), it overwrites to "All".
+                if (selectedSpecs.length === 0) {
+                    newRestrictions[existingIndex].specializations = [];
+                } else {
+                    // Logic: If existing was "All" (empty), and we add specific, it remains "All" unless we decide otherwise.
+                    // Usually "All" encompasses specific ones. So if existing is empty, do nothing.
+                    // If existing has specs, append new ones.
+                    if (newRestrictions[existingIndex].specializations.length > 0) {
+                        const merged = [...new Set([...newRestrictions[existingIndex].specializations, ...selectedSpecs])];
+                        newRestrictions[existingIndex].specializations = merged;
+                    }
+                }
             } else {
                 newRestrictions.push({ faculty: selectedFaculty, specializations: selectedSpecs });
             }
@@ -170,12 +184,15 @@ const StepFacultyRestrictions = ({ data, setData }) => {
 
     // Helper to get English label
     const getFacultyLabel = (roName) => UVT_FACULTIES_DATA[roName]?.en || roName;
-    const getSpecLabel = (facultyRo, specRo) => UVT_FACULTIES_DATA[facultyRo]?.specs[specRo] || specRo;
+    const getSpecLabel = (facultyRo, specRo) => UVT_FACULTIES_DATA[facultyRo]?.specs?.[specRo] || specRo;
 
     const inputStyles = {
         "& .MuiOutlinedInput-root": {
             backgroundColor: "#1e2a3a",
             borderRadius: 2,
+            flexWrap: "wrap",
+            height: "auto",
+            padding: "8px !important",
             "& .MuiOutlinedInput-notchedOutline": {
                 borderColor: "rgba(255,255,255,0.2) !important",
                 borderWidth: "1px !important",
@@ -262,10 +279,10 @@ const StepFacultyRestrictions = ({ data, setData }) => {
                     multiple
                     size="small"
                     disabled={!selectedFaculty}
-                    options={selectedFaculty ? Object.keys(UVT_FACULTIES_DATA[selectedFaculty].specs) : []}
+                    options={(selectedFaculty && UVT_FACULTIES_DATA[selectedFaculty]) ? Object.keys(UVT_FACULTIES_DATA[selectedFaculty].specs) : []}
                     getOptionLabel={(option) => {
                         // option is the RO key
-                        return selectedFaculty ? getSpecLabel(selectedFaculty, option) : option;
+                        return (selectedFaculty && UVT_FACULTIES_DATA[selectedFaculty]) ? getSpecLabel(selectedFaculty, option) : option;
                     }}
                     value={selectedSpecs}
                     onChange={(_, newValue) => setSelectedSpecs(newValue)}
@@ -287,11 +304,19 @@ const StepFacultyRestrictions = ({ data, setData }) => {
                     PaperComponent={({ children }) => <Paper sx={{ bgcolor: '#1e2a3a', color: 'white' }}>{children}</Paper>}
                 />
 
+                {/* Helper text for specializations */}
+                {selectedFaculty && selectedSpecs.length === 0 && (
+                    <Typography variant="caption" color="rgba(76, 175, 80, 0.8)" sx={{ display: 'block', mb: 1, pl: 1 }}>
+                        <InfoOutlined sx={{ fontSize: 14, verticalAlign: 'text-bottom', mr: 0.5 }} />
+                        No specializations selected: This will include <b>ALL specializations</b> from this faculty.
+                    </Typography>
+                )}
+
                 <Button
                     variant="outlined"
                     startIcon={<AddIcon />}
                     onClick={handleAddRestriction}
-                    disabled={!selectedFaculty || selectedSpecs.length === 0}
+                    disabled={!selectedFaculty}
                     sx={{
                         mb: 3,
                         color: '#2196f3',
@@ -317,15 +342,23 @@ const StepFacultyRestrictions = ({ data, setData }) => {
                                     </IconButton>
                                 </Box>
                                 <Box display="flex" gap={0.8} flexWrap="wrap">
-                                    {restriction.specializations.map((spec) => (
+                                    {restriction.specializations && restriction.specializations.length > 0 ? (
+                                        restriction.specializations.map((spec) => (
+                                            <Chip
+                                                key={spec}
+                                                label={getSpecLabel(restriction.faculty, spec)}
+                                                size="small"
+                                                onDelete={() => handleRemoveSpec(fIndex, spec)}
+                                                sx={{ bgcolor: 'rgba(33,150,243,0.15)', color: 'rgba(255,255,255,0.9)', border: '1px solid rgba(33,150,243,0.3)', '& .MuiChip-deleteIcon': { color: 'rgba(255,255,255,0.5)', '&:hover': { color: '#ef5350' } } }}
+                                            />
+                                        ))
+                                    ) : (
                                         <Chip
-                                            key={spec}
-                                            label={getSpecLabel(restriction.faculty, spec)}
+                                            label="All Specializations"
                                             size="small"
-                                            onDelete={() => handleRemoveSpec(fIndex, spec)}
-                                            sx={{ bgcolor: 'rgba(33,150,243,0.15)', color: 'rgba(255,255,255,0.9)', border: '1px solid rgba(33,150,243,0.3)', '& .MuiChip-deleteIcon': { color: 'rgba(255,255,255,0.5)', '&:hover': { color: '#ef5350' } } }}
+                                            sx={{ bgcolor: 'rgba(76, 175, 80, 0.15)', color: '#81c784', border: '1px solid rgba(76, 175, 80, 0.3)', fontStyle: 'italic' }}
                                         />
-                                    ))}
+                                    )}
                                 </Box>
                             </Paper>
                         ))}

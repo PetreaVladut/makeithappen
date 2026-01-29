@@ -4,8 +4,10 @@ import {
     Button,
     Typography,
     useTheme,
-    useMediaQuery
+    useMediaQuery,
+    CircularProgress
 } from "@mui/material";
+
 import CelebrationIcon from "@mui/icons-material/Celebration";
 import StepSideBarMUI from "../StepSideBarMUI.jsx";
 import StepTopBarMUI from "../StepTopBarMUI.jsx";
@@ -16,7 +18,6 @@ import StepQuestions from "./StepQuestions.jsx";
 import StepFacultyRestrictions from "./StepFacultyRestrictions.jsx";
 import { fetchIndustries, fetchUserInfo, createPost } from "../Services/api";
 
-// Define step objects for reuse and cleaner code
 const ALL_STEPS = {
     SHARE: { label: "Share Idea", tooltip: "Brief summary of your idea" },
     UVT: { label: "UVT Restrictions", tooltip: "Faculty eligibility rules" },
@@ -29,6 +30,7 @@ const ALL_STEPS = {
 const ProjectWizard = ({ onSubmit, onPreview }) => {
     const [currentStep, setCurrentStep] = useState(0);
     const [isSubmitted, setIsSubmitted] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const [formData, setFormData] = useState({
         industries: [],
         author: null,
@@ -40,7 +42,6 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
-    // Calculate active steps dynamically as objects (Success step is hidden from bar)
     const activeSteps = formData.is_uvt_collective
         ? [ALL_STEPS.SHARE, ALL_STEPS.UVT, ALL_STEPS.DESCRIPTION, ALL_STEPS.QUESTIONS, ALL_STEPS.FINAL]
         : [ALL_STEPS.SHARE, ALL_STEPS.DESCRIPTION, ALL_STEPS.QUESTIONS, ALL_STEPS.FINAL];
@@ -64,7 +65,6 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
     const validateStep = () => {
         const newErrors = {};
         const { projectName, domain, startDate, endDate, description, teamSize } = formData;
-        // Access label from the step object
         const currentStepLabel = activeSteps[currentStep].label;
 
         if (currentStepLabel === "Share Idea") {
@@ -97,6 +97,8 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
         if (!isFinalStep) {
             setCurrentStep(prev => prev + 1);
         } else {
+            if (isSubmitting) return;
+            setIsSubmitting(true);
             try {
                 const industry = formData.industries.find(i => i.code === formData.domain);
                 const hasDocuments = formData.documents && formData.documents.length > 0;
@@ -121,7 +123,6 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         payload.append("milestones", JSON.stringify(formData.milestones));
                     }
 
-                    // UVT Collective Project (admin only)
                     if (formData.is_uvt_collective) {
                         payload.append("is_uvt_collective", "true");
                         if (formData.uvt_restrictions && formData.uvt_restrictions.length > 0) {
@@ -150,8 +151,10 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                 }
 
                 const result = await createPost(payload);
-                setIsSubmitted(true); // Mark as submitted to show success screen
+                setIsSubmitted(true);
             } catch (err) {
+                console.error(err);
+                setIsSubmitting(false);
                 const data = err.response?.data;
                 if (data && data.code === "token_not_valid") {
                     setBackendErrors({ general: ["Session expired. Please log in again."] });
@@ -239,6 +242,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         <Button
                             variant="contained"
                             onClick={handleBack}
+                            disabled={isSubmitting}
                             sx={getBackButtonStyle()}
                         >
                             Back
@@ -247,9 +251,10 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                     <Button
                         variant="contained"
                         onClick={handleNext}
+                        disabled={isSubmitting}
                         sx={getNextButtonStyle()}
                     >
-                        {currentStep === activeSteps.length - 1 ? "Finish" : "Next"}
+                        {isSubmitting ? <CircularProgress size={24} color="inherit" /> : (currentStep === activeSteps.length - 1 ? "Finish" : "Next")}
                     </Button>
                 </Box>
 
@@ -267,7 +272,6 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
     );
 };
 
-// Back button: albastru → verde
 const getBackButtonStyle = () => ({
     background: "linear-gradient(90deg, #064b76 0%, #3daa4a 100%)",
     color: "rgba(255, 255, 255, 0.7)",
@@ -288,6 +292,12 @@ const getBackButtonStyle = () => ({
         color: "#fff",
         "& .MuiSvgIcon-root": { color: "#fff" },
     },
+    "&.Mui-disabled": {
+        background: "rgba(255, 255, 255, 0.12)",
+        color: "rgba(255, 255, 255, 0.3)",
+        boxShadow: "none",
+        cursor: "not-allowed"
+    },
     "&:focus": {
         outline: "none !important",
         border: "none !important",
@@ -304,7 +314,6 @@ const getBackButtonStyle = () => ({
     }
 });
 
-// Next button: verde → albastru
 const getNextButtonStyle = () => ({
     background: "linear-gradient(90deg, #3daa4a 0%, #064b76 100%)",
     color: "rgba(255, 255, 255, 0.7)",
@@ -324,6 +333,12 @@ const getNextButtonStyle = () => ({
         border: "none !important",
         color: "#fff",
         "& .MuiSvgIcon-root": { color: "#fff" },
+    },
+    "&.Mui-disabled": {
+        background: "rgba(255, 255, 255, 0.12)",
+        color: "rgba(255, 255, 255, 0.3)",
+        boxShadow: "none",
+        cursor: "not-allowed"
     },
     "&:focus": {
         outline: "none !important",

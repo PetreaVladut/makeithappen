@@ -496,6 +496,7 @@ function DashboardContent(props) {
                         initiator_institution: p.initiator_institution || null,
                         created_at: p.created_at || null,
                         is_uvt_collective: true,
+                        uvt_restrictions: p.uvt_restrictions || [],
                     }));
                 }
             } catch (uvtErr) {

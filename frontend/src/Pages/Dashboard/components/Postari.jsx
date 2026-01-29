@@ -508,7 +508,37 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                         <Paper sx={{ p: 2, ...glassStyle }}>Individual Applicants: {individuals}</Paper>
                         <Paper sx={{ p: 2, ...glassStyle }}>Team Applicants: {teams}</Paper>
                         <Paper sx={{ p: 2, ...glassStyle }}>Team Size: {post.size}</Paper>
+
                     </Box>
+
+                    {/* UVT Restrictions Display */}
+                    {post.is_uvt_collective && post.uvt_restrictions && post.uvt_restrictions.length > 0 && (
+                        <Box sx={{ mb: 3, p: 2, bgcolor: 'rgba(33, 150, 243, 0.1)', borderRadius: 2, border: '1px solid rgba(33, 150, 243, 0.3)', textAlign: 'left' }}>
+                            <Typography variant="subtitle1" fontWeight="bold" color="primary.light" mb={1} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                <School sx={{ fontSize: 20 }} />
+                                Eligibility Requirements
+                            </Typography>
+                            <Typography variant="body2" color="rgba(255,255,255,0.8)" mb={2}>
+                                This project is exclusively available for students from:
+                            </Typography>
+                            {post.uvt_restrictions.map((res, idx) => (
+                                <Box key={idx} sx={{ mb: 1.5, ml: 1 }}>
+                                    <Typography variant="body2" fontWeight="bold" color="white">
+                                        • {res.faculty}
+                                    </Typography>
+                                    {res.specializations && res.specializations.length > 0 ? (
+                                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 2, mt: 0.5 }}>
+                                            Specializations: {res.specializations.join(", ")}
+                                        </Typography>
+                                    ) : (
+                                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 2, mt: 0.5, fontStyle: 'italic' }}>
+                                            Open to all specializations
+                                        </Typography>
+                                    )}
+                                </Box>
+                            ))}
+                        </Box>
+                    )}
 
                     <Divider sx={{ my: 2, borderColor: "rgba(255,255,255,0.2)" }} />
 
