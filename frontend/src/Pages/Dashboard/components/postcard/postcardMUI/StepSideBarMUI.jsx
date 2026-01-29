@@ -15,7 +15,7 @@ import { motion } from "framer-motion";
 import CheckIcon from "@mui/icons-material/Check";
 
 
-const steps = [
+const defaultSteps = [
     { label: "Share Idea", tooltip: "Brief summary of your idea" },
     { label: "Add Description", tooltip: "Provide more details" },
     { label: "Add Questions", tooltip: "Setup application questions" },
@@ -92,7 +92,7 @@ function CustomStepIcon(props) {
 
 
 
-const StepSidebarMUI = ({ currentStep, onStepChange, onNext, onBack }) => {
+const StepSidebarMUI = ({ currentStep, steps = defaultSteps, onStepChange, onNext, onBack }) => {
     const theme = useTheme();
     const isSmall = useMediaQuery(theme.breakpoints.down("sm"));
     const progress = (currentStep / (steps.length)) * 100;
@@ -200,37 +200,42 @@ const StepSidebarMUI = ({ currentStep, onStepChange, onNext, onBack }) => {
                         }
                     }}
                 >
-                    {steps.map((step, index) => (
-                        <Step key={index}>
-                            <Tooltip
-                                title={step.tooltip}
-                                placement="right"
-                                arrow
-                                disableHoverListener={!isSmall}
-                                componentsProps={{
-                                    tooltip: {
-                                        sx: {
-                                            bgcolor: theme.palette.mode === "dark"
-                                                ? "grey.800"
-                                                : "grey.100",
-                                            color: theme.palette.text.primary,
-                                            fontSize: 13,
-                                            borderRadius: 1,
-                                            boxShadow: 2,
-                                        }
-                                    }
-                                }}
-                            >
+                    {steps.map((stepItem, index) => {
+                        const label = typeof stepItem === 'string' ? stepItem : stepItem.label;
+                        const tooltip = typeof stepItem === 'string' ? label : stepItem.tooltip;
 
-                                <StepLabel
-                                    StepIconComponent={CustomStepIcon}
-                                    onClick={() => onStepChange?.(index)}
+                        return (
+                            <Step key={index}>
+                                <Tooltip
+                                    title={tooltip}
+                                    placement="right"
+                                    arrow
+                                    disableHoverListener={!isSmall}
+                                    componentsProps={{
+                                        tooltip: {
+                                            sx: {
+                                                bgcolor: theme.palette.mode === "dark"
+                                                    ? "grey.800"
+                                                    : "grey.100",
+                                                color: theme.palette.text.primary,
+                                                fontSize: 13,
+                                                borderRadius: 1,
+                                                boxShadow: 2,
+                                            }
+                                        }
+                                    }}
                                 >
-                                    {step.label}
-                                </StepLabel>
-                            </Tooltip>
-                        </Step>
-                    ))}
+
+                                    <StepLabel
+                                        StepIconComponent={CustomStepIcon}
+                                        onClick={() => onStepChange?.(index)}
+                                    >
+                                        {label}
+                                    </StepLabel>
+                                </Tooltip>
+                            </Step>
+                        );
+                    })}
                 </Stepper>
 
                 {/* Navigation buttons for small screens */}

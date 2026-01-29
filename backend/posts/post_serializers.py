@@ -27,7 +27,7 @@ class PostSerializer(serializers.ModelSerializer):
             'id', 'user', 'nume', 'industrie', 'descriere',
             'data_inceput', 'data_final', 'nr_de_utilizatori',
             'nr_max_de_utilizatori', 'enable_disable',
-            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'created_at', 'initiator_institution'
+            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'created_at', 'initiator_institution'
         )
         read_only_fields = ['user', 'created_at']
 
@@ -141,7 +141,7 @@ class PublicPostSerializer(serializers.ModelSerializer):
         model = IdeaPost
         fields = ('id', 'user', 'nume', 'industrie', 'descriere',
                   'data_inceput', 'data_final', 'nr_de_utilizatori',
-                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'created_at', 'initiator_institution')
+                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'created_at', 'initiator_institution')
         read_only_fields = ['user', 'created_at']
 
     def get_username(self, obj):

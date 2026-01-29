@@ -24,6 +24,8 @@ class IdeaPost(models.Model):
     team_application_questions = JSONField(blank=True, null=True, default=list)  # For team applicants
     milestones = JSONField(blank=True, null=True, default=list)  # List of {title: str, date: str} between start and end
     partner_institution = models.CharField(max_length=255, blank=True, null=True)
+    is_uvt_collective = models.BooleanField(default=False)  # UVT-exclusive collective projects
+    uvt_restrictions = JSONField(blank=True, null=True, default=list)  # List of {faculty: str, specializations: [str]}
     created_at = models.DateTimeField(auto_now_add=True)
     last_edited_at = models.DateTimeField(blank=True, null=True)  # Track last edit for rate limiting
 

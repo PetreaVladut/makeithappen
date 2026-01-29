@@ -148,7 +148,14 @@ export default function SideMenu() {
     };
 
     const role = userData?.role || "";
-    const menuItems = getMenuItemsForRole(role);
+
+    // Check if user is from West University of Timisoara
+    const isUvtStudent = userData && (
+        (userData.university && userData.university.toLowerCase().includes('west university')) ||
+        (userData.email && userData.email.endsWith('@e-uvt.ro'))
+    );
+
+    const menuItems = getMenuItemsForRole(role, isUvtStudent);
     const fullName = userData
         ? getShortDisplayName(userData.first_name, userData.last_name)
         : "";

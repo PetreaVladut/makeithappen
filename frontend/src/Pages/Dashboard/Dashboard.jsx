@@ -338,6 +338,7 @@ function DashboardContent(props) {
         accepted: [],
         rejected: [],
         myIdeas: [],
+        uvtCollective: [],
     });
 
     useEffect(() => {
@@ -467,12 +468,47 @@ function DashboardContent(props) {
                 });
             }
 
+            // Fetch UVT collective posts
+            let uvtCollectivePosts = [];
+            try {
+                const uvtRes = await fetch("/api/posts/uvt-collective/", {
+                    headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
+                });
+                if (uvtRes.ok) {
+                    const uvtData = await uvtRes.json();
+                    uvtCollectivePosts = uvtData.map((p) => ({
+                        id: p.id,
+                        title: p.nume,
+                        description: p.descriere,
+                        domain: indMap[p.industrie] || "Unknown",
+                        individuals: p.nr_de_utilizatori,
+                        teams: 0,
+                        size: p.nr_max_de_utilizatori,
+                        start: p.data_inceput,
+                        end: p.data_final,
+                        username: p.username,
+                        numePrenume: p.numePrenume,
+                        documents: p.documents,
+                        application_questions: p.application_questions || [],
+                        team_application_questions: p.team_application_questions || [],
+                        milestones: p.milestones || [],
+                        partner_institution: p.partner_institution || null,
+                        initiator_institution: p.initiator_institution || null,
+                        created_at: p.created_at || null,
+                        is_uvt_collective: true,
+                    }));
+                }
+            } catch (uvtErr) {
+                console.log("UVT projects not available for this user");
+            }
+
             setPosts({
                 home: Object.values(postMap),
                 applied: grouped.applied,
                 accepted: grouped.accepted,
                 rejected: grouped.rejected,
                 myIdeas: myIdeasParsed,
+                uvtCollective: uvtCollectivePosts,
             });
         } catch (e) {
             console.error(e);
@@ -499,6 +535,8 @@ function DashboardContent(props) {
                 return "My Profile";
             case "/team":
                 return "Team";
+            case "/uvt-projects":
+                return "UVT Collective Projects";
             default:
                 return "Home";
         }
@@ -510,6 +548,7 @@ function DashboardContent(props) {
         else if (location.pathname === "/accepted-projects") list = posts.accepted;
         else if (location.pathname === "/rejected-projects") list = posts.rejected;
         else if (location.pathname === "/my-ideas") list = posts.myIdeas;
+        else if (location.pathname === "/uvt-projects") list = posts.uvtCollective;
         else list = posts.home;
 
         if (searchTerm) {

@@ -13,12 +13,22 @@ import StepOne from "./StepOne.jsx";
 import StepTwo from "./StepTwo.jsx";
 import StepThree from "./StepThree.jsx";
 import StepQuestions from "./StepQuestions.jsx";
+import StepFacultyRestrictions from "./StepFacultyRestrictions.jsx";
 import { fetchIndustries, fetchUserInfo, createPost } from "../Services/api";
 
-const steps = ["Share Idea", "Add Description", "Add Questions", "Final Step", "Success"];
+// Define step objects for reuse and cleaner code
+const ALL_STEPS = {
+    SHARE: { label: "Share Idea", tooltip: "Brief summary of your idea" },
+    UVT: { label: "UVT Restrictions", tooltip: "Faculty eligibility rules" },
+    DESCRIPTION: { label: "Add Description", tooltip: "Detailed project info" },
+    QUESTIONS: { label: "Add Questions", tooltip: "Setup application form" },
+    FINAL: { label: "Final Step", tooltip: "Team definition & Preview" },
+    SUCCESS: { label: "Success", tooltip: "Submission complete" }
+};
 
 const ProjectWizard = ({ onSubmit, onPreview }) => {
     const [currentStep, setCurrentStep] = useState(0);
+    const [isSubmitted, setIsSubmitted] = useState(false);
     const [formData, setFormData] = useState({
         industries: [],
         author: null,
@@ -30,6 +40,11 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
+    // Calculate active steps dynamically as objects (Success step is hidden from bar)
+    const activeSteps = formData.is_uvt_collective
+        ? [ALL_STEPS.SHARE, ALL_STEPS.UVT, ALL_STEPS.DESCRIPTION, ALL_STEPS.QUESTIONS, ALL_STEPS.FINAL]
+        : [ALL_STEPS.SHARE, ALL_STEPS.DESCRIPTION, ALL_STEPS.QUESTIONS, ALL_STEPS.FINAL];
+
     useEffect(() => {
         fetchIndustries()
             .then(data => setFormData(fd => ({ ...fd, industries: data })))
@@ -40,6 +55,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                 setFormData(fd => ({
                     ...fd,
                     author: `${user.first_name} ${user.last_name} (${user.username})`,
+                    userRole: user.role || "",
                 }))
             )
             .catch(console.error);
@@ -48,8 +64,10 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
     const validateStep = () => {
         const newErrors = {};
         const { projectName, domain, startDate, endDate, description, teamSize } = formData;
+        // Access label from the step object
+        const currentStepLabel = activeSteps[currentStep].label;
 
-        if (currentStep === 0) {
+        if (currentStepLabel === "Share Idea") {
             if (!projectName) newErrors.projectName = "Project name is required.";
             if (!domain) newErrors.domain = "Domain is required.";
             if (!startDate) newErrors.startDate = "Start date is required.";
@@ -59,11 +77,11 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
             }
         }
 
-        if (currentStep === 1 && !description) {
+        if (currentStepLabel === "Add Description" && !description) {
             newErrors.description = "Description is required.";
         }
 
-        if (currentStep === 3 && (!Number.isInteger(formData.teamSize) || formData.teamSize < 1)) {
+        if (currentStepLabel === "Final Step" && (!Number.isInteger(formData.teamSize) || formData.teamSize < 1)) {
             newErrors.teamSize = "Team size must be at least 1.";
         }
 
@@ -72,7 +90,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
     };
 
     const handleNext = async () => {
-        const isFinalStep = currentStep === steps.length - 2;
+        const isFinalStep = currentStep === activeSteps.length - 1;
 
         if (!validateStep()) return;
 
@@ -92,6 +110,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                     payload.append("data_inceput", formData.startDate);
                     payload.append("data_final", formData.endDate);
                     payload.append("nr_max_de_utilizatori", parseInt(formData.teamSize, 10));
+
                     if (formData.application_questions) {
                         payload.append("application_questions", JSON.stringify(formData.application_questions));
                     }
@@ -100,6 +119,14 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                     }
                     if (formData.milestones && formData.milestones.length > 0) {
                         payload.append("milestones", JSON.stringify(formData.milestones));
+                    }
+
+                    // UVT Collective Project (admin only)
+                    if (formData.is_uvt_collective) {
+                        payload.append("is_uvt_collective", "true");
+                        if (formData.uvt_restrictions && formData.uvt_restrictions.length > 0) {
+                            payload.append("uvt_restrictions", JSON.stringify(formData.uvt_restrictions));
+                        }
                     }
 
                     formData.documents.forEach((item) => {
@@ -117,11 +144,13 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         application_questions: formData.application_questions || [],
                         team_application_questions: formData.team_application_questions || [],
                         milestones: formData.milestones || [],
+                        is_uvt_collective: formData.is_uvt_collective || false,
+                        uvt_restrictions: formData.is_uvt_collective ? (formData.uvt_restrictions || []) : [],
                     };
                 }
 
                 const result = await createPost(payload);
-                setCurrentStep(steps.length - 1); // Success step
+                setIsSubmitted(true); // Mark as submitted to show success screen
             } catch (err) {
                 const data = err.response?.data;
                 if (data && data.code === "token_not_valid") {
@@ -134,7 +163,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
     };
 
     const handleBack = () => {
-        if (currentStep > 0 && currentStep < steps.length - 1) {
+        if (currentStep > 0) {
             setCurrentStep(prev => prev - 1);
         }
     };
@@ -143,10 +172,56 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
         if (onSubmit) onSubmit(null);
     };
 
+    if (isSubmitted) {
+        return (
+            <Box
+                sx={{
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    textAlign: 'center',
+                    px: 4,
+                    bgcolor: theme.palette.background.default
+                }}
+            >
+                <Typography variant="h4" color="success.main" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <CelebrationIcon sx={{ color: '#ffc107' }} />
+                    The post has been successfully submitted for review!
+                </Typography>
+                <Typography color="text.primary" mb={3}>
+                    Our team will verify your submission and approve it shortly.
+                </Typography>
+                <Button variant="contained" sx={getNextButtonStyle()} onClick={handleCloseWizard}>
+                    Close
+                </Button>
+            </Box>
+        );
+    }
+
+    const renderStepContent = (stepIndex) => {
+        const label = activeSteps[stepIndex].label;
+        switch (label) {
+            case "Share Idea":
+                return <StepOne data={formData} setData={setFormData} errors={errors} userRole={formData.userRole} />;
+            case "UVT Restrictions":
+                return <StepFacultyRestrictions data={formData} setData={setFormData} />;
+            case "Add Description":
+                return <StepTwo data={formData} setData={setFormData} errors={errors} />;
+            case "Add Questions":
+                return <StepQuestions data={formData} setData={setFormData} />;
+            case "Final Step":
+                return <StepThree data={formData} setData={setFormData} errors={errors} onPreview={() => onPreview(formData)} />;
+            default:
+                return null;
+        }
+    };
+
     return (
         <Box display="flex" flexDirection={{ xs: "column", sm: "row" }} height="100%">
             {!isMobile && (
-                <StepSideBarMUI currentStep={currentStep} steps={steps} />
+                <StepSideBarMUI currentStep={currentStep} steps={activeSteps} />
             )}
             {isMobile && (
                 <StepTopBarMUI currentStep={currentStep} />
@@ -157,71 +232,29 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                 p={isMobile ? 2 : 4}
                 sx={{ maxHeight: '100vh', overflowY: 'auto', pr: 1 }}
             >
-                {currentStep === 0 && (
-                    <StepOne data={formData} setData={setFormData} errors={errors} />
-                )}
-                {currentStep === 1 && (
-                    <StepTwo data={formData} setData={setFormData} errors={errors} />
-                )}
-                {currentStep === 2 && (
-                    <StepQuestions data={formData} setData={setFormData} />
-                )}
-                {currentStep === 3 && (
-                    <StepThree
-                        data={formData}
-                        setData={setFormData}
-                        errors={errors}
-                        onPreview={() => onPreview(formData)}
-                    />
-                )}
-                {currentStep === 4 && (
-                    <Box
-                        sx={{
-                            minHeight: '100%',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            textAlign: 'center',
-                            px: 4,
-                        }}
-                    >
-                        <Typography variant="h4" color="success.main" gutterBottom sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <CelebrationIcon sx={{ color: '#ffc107' }} />
-                            The post has been successfully submitted for review!
-                        </Typography>
-                        <Typography color="#fff" mb={3}>
-                            Our team will verify your submission and approve it shortly.
-                        </Typography>
-                        <Button variant="contained" sx={getNextButtonStyle()} onClick={handleCloseWizard}>
-                            Close
-                        </Button>
-                    </Box>
-                )}
+                {renderStepContent(currentStep)}
 
-                {currentStep < steps.length - 1 && (
-                    <Box mt={5} display="flex" justifyContent="center" gap={2}>
-                        {currentStep > 0 && (
-                            <Button
-                                variant="contained"
-                                onClick={handleBack}
-                                sx={getBackButtonStyle()}
-                            >
-                                Back
-                            </Button>
-                        )}
+                <Box mt={5} display="flex" justifyContent="center" gap={2}>
+                    {currentStep > 0 && (
                         <Button
                             variant="contained"
-                            onClick={handleNext}
-                            sx={getNextButtonStyle()}
+                            onClick={handleBack}
+                            sx={getBackButtonStyle()}
                         >
-                            {currentStep === steps.length - 2 ? "Finish" : "Next"}
+                            Back
                         </Button>
-                    </Box>
-                )}
+                    )}
+                    <Button
+                        variant="contained"
+                        onClick={handleNext}
+                        sx={getNextButtonStyle()}
+                    >
+                        {currentStep === activeSteps.length - 1 ? "Finish" : "Next"}
+                    </Button>
+                </Box>
 
                 {backendErrors && (
-                    <Box mt={2} sx={{ maxWidth: 400, textAlign: "center" }}>
+                    <Box mt={2} sx={{ maxWidth: 400, textAlign: "center", mx: 'auto' }}>
                         {Object.entries(backendErrors).map(([key, msgs]) => (
                             <Typography key={key} color="error">
                                 {Array.isArray(msgs) ? msgs.join(", ") : String(msgs)}

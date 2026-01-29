@@ -14,14 +14,16 @@ import {
     Checkbox,
     FormControlLabel,
     OutlinedInput,
+    Switch,
+    Tooltip,
 } from "@mui/material";
-import { Add, Delete, RocketLaunch as RocketLaunchIcon, Place } from "@mui/icons-material";
+import { Add, Delete, RocketLaunch as RocketLaunchIcon, Place, School as SchoolIcon } from "@mui/icons-material";
 import { getCategoryIcon } from "../utils/categoryIcons.jsx";
 import { LocalizationProvider, DatePicker } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs from "dayjs";
 
-const StepOne = ({ data, setData, errors }) => {
+const StepOne = ({ data, setData, errors, userRole }) => {
     const theme = useTheme();
     const isDark = theme.palette.mode === "dark";
 
@@ -221,18 +223,52 @@ const StepOne = ({ data, setData, errors }) => {
     return (
         <LocalizationProvider dateAdapter={AdapterDayjs}>
             <Box sx={{ width: "100%", maxWidth: 600, mx: "auto" }}>
-                <Box sx={{ mt: 4, mb: 3, textAlign: "center" }}>
+                <Box sx={{ mt: 2, mb: 1.5, textAlign: "center" }}>
                     <Typography variant="h4" sx={{ color: "white", fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }}>
                         Share Your Project Idea
                         <RocketLaunchIcon sx={{ color: '#ff5722' }} />
                     </Typography>
+
+                    {/* UVT Collective Toggle - Admin Only */}
+                    {userRole === "admin" && (
+                        <Box
+                            onClick={() => setData({ ...data, is_uvt_collective: !data.is_uvt_collective })}
+                            sx={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 0.5,
+                                mt: 1,
+                                cursor: 'pointer',
+                                transition: 'all 0.2s ease',
+                            }}
+                        >
+                            <Checkbox
+                                size="small"
+                                checked={data.is_uvt_collective || false}
+                                onChange={(e) => setData({ ...data, is_uvt_collective: e.target.checked })}
+                                sx={{ p: 0, color: 'rgba(255,255,255,0.3)', '&.Mui-checked': { color: '#2196f3' } }}
+                            />
+                            <Typography
+                                variant="body2"
+                                sx={{
+                                    color: data.is_uvt_collective ? '#2196f3' : 'rgba(255,255,255,0.4)',
+                                    fontStyle: 'italic',
+                                    fontSize: '0.85rem',
+                                    transition: 'color 0.2s ease',
+                                }}
+                            >
+                                UVT Collective Project
+                            </Typography>
+                        </Box>
+                    )}
                 </Box>
+
 
                 {/* Project Name */}
                 <TextField
                     placeholder="Project Name"
                     fullWidth
-                    margin="normal"
+                    margin="dense"
                     value={data.projectName || ""}
                     onChange={(e) =>
                         setData({ ...data, projectName: e.target.value.slice(0, 45) })
@@ -331,7 +367,8 @@ const StepOne = ({ data, setData, errors }) => {
                     display="flex"
                     flexDirection={{ xs: "column", sm: "row" }}
                     gap={2}
-                    mt={3}
+                    mt={2}
+                    alignItems="center"
                 >
                     {/* Start Date */}
                     <DatePicker
@@ -389,6 +426,7 @@ const StepOne = ({ data, setData, errors }) => {
                         }}
                     />
                 </Box>
+
 
                 {/* Milestones Section */}
                 <Box sx={{ mt: 4 }}>

@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
     Typography,
     Box,
@@ -16,7 +16,6 @@ import GpsFixed from '@mui/icons-material/GpsFixed';
 
 const StepThree = ({ data = {}, setData, errors = {}, onPreview }) => {
     const theme = useTheme();
-    const isDark = theme.palette.mode === "dark";
 
     useEffect(() => {
         if (!Number.isInteger(data.teamSize)) {
@@ -24,13 +23,12 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview }) => {
         }
     }, [data.teamSize, setData]);
 
-
     return (
-        <Box sx={{ width: "100%", maxWidth: 500, mx: "auto", px: 2, mt: 15 }}>
+        <Box sx={{ width: "100%", maxWidth: 550, mx: "auto", px: 2, mt: 15 }}>
             <Typography
                 variant="h5"
                 textAlign="center"
-                mb={3}
+                mb={2}
                 fontWeight={600}
                 color="#fff"
             >
@@ -47,7 +45,6 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview }) => {
                     const safeValue = typeof val === "number" && !isNaN(val) ? val : 1;
                     setData({ ...data, teamSize: safeValue });
                 }}
-
             />
 
             {errors.teamSize && (
@@ -56,7 +53,7 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview }) => {
                 </Typography>
             )}
 
-            <Stack direction="row" justifyContent="center" mt={4}>
+            <Stack direction="row" justifyContent="center" mt={3}>
                 <Button
                     variant="contained"
                     size="large"
@@ -67,15 +64,15 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview }) => {
                         fontWeight: 600,
                         color: "white !important",
                         border: "none !important",
-                        borderBottom: "none !important", // Specificație extra
+                        borderBottom: "none !important",
                         outline: "none !important",
                         backgroundImage: "linear-gradient(90deg, #064b76 0%, #3daa4a 50%, #064b76 100%) !important",
                         backgroundSize: "200% auto !important",
-                        boxShadow: "0 4px 12px rgba(6, 75, 118, 0.4) !important", // Forțare shadow
+                        boxShadow: "0 4px 12px rgba(6, 75, 118, 0.4) !important",
                         transition: "background-position 0.5s ease, box-shadow 0.3s ease",
                         "&:hover": {
                             backgroundPosition: "right center !important",
-                            boxShadow: "0 6px 16px rgba(61, 170, 74, 0.4) !important", // Forțare shadow la hover
+                            boxShadow: "0 6px 16px rgba(61, 170, 74, 0.4) !important",
                         }
                     }}
                 >
@@ -109,17 +106,6 @@ const NumberInput = React.forwardRef(function CustomNumberInput(props, ref) {
         />
     );
 });
-
-const blue = {
-    100: '#daecff',
-    200: '#b6daff',
-    300: '#66b2ff',
-    400: '#3399ff',
-    500: '#007fff',
-    600: '#0072e5',
-    700: '#0059B2',
-    800: '#004c99',
-};
 
 const grey = {
     50: '#F3F6F9',

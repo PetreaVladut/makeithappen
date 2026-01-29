@@ -42,12 +42,36 @@ def create_post(request):
     now = timezone.now()
     if role not in ['initiator', 'admin']:
         return Response({"error": "Permission denied."}, status=status.HTTP_403_FORBIDDEN)
-    serializer = PostSerializer(data=request.data, context={'request': request})
+    
+    
+    # Security: Only admins can create UVT collective projects
+    data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+    if role != 'admin':
+        # Force is_uvt_collective to False for non-admins
+        if 'is_uvt_collective' in data:
+            data['is_uvt_collective'] = False
+            
+    # Parse uvt_restrictions if it's a string (e.g. from FormData)
+    if 'uvt_restrictions' in data and isinstance(data['uvt_restrictions'], str):
+        try:
+            import json
+            data['uvt_restrictions'] = json.loads(data['uvt_restrictions'])
+        except ValueError:
+            pass # Let serializer handle the error or use default
+
+    
+    serializer = PostSerializer(data=data, context={'request': request})
     if serializer.is_valid():
         post = serializer.save(enable_disable=(role == "admin"), isPending=(role == "initiator"))
         profile.last_post_time = now
         profile.save()
-        mesaj = f"Your idea '{post.nume}' has been created successfully and has been submitted for processing! You will be able to see it in your projects list shortly!"
+        
+        # Custom message for UVT collective projects
+        if post.is_uvt_collective:
+            mesaj = f"Your UVT collective project '{post.nume}' has been created successfully! It will be visible only in the UVT Projects tab for West University of Timisoara students."
+        else:
+            mesaj = f"Your idea '{post.nume}' has been created successfully and has been submitted for processing! You will be able to see it in your projects list shortly!"
+        
         send_notification(request.user, mesaj)
         return Response({'message': 'Post created successfully!', 'post': PostSerializer(post).data}, status=status.HTTP_201_CREATED)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -63,7 +87,38 @@ def get_posts(request):
 
 @api_view(['GET'])
 def get_public_posts(request):
-    posts = IdeaPost.objects.filter(enable_disable=True).order_by("id")
+    posts = IdeaPost.objects.filter(enable_disable=True, is_uvt_collective=False).order_by("id")
+    serializer = PublicPostSerializer(posts, many=True)
+    return Response(serializer.data, status=status.HTTP_200_OK)
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_uvt_collective_posts(request):
+    """
+    Get UVT-exclusive collective projects.
+    Accessible to students from West University of Timisoara and admins.
+    """
+    user = request.user
+    profile = getattr(user, 'profile', None)
+    
+    # Admins can always access
+    is_admin = profile and profile.role == 'admin'
+    
+    # Check if user is from UVT
+    is_uvt_student = (
+        profile and 
+        profile.university and 
+        'west university' in profile.university.lower() or
+        (user.email and user.email.endswith('@e-uvt.ro'))
+    )
+    
+    if not is_uvt_student and not is_admin:
+        return Response(
+            {"error": "This section is exclusively for students from West University of Timisoara."},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    posts = IdeaPost.objects.filter(enable_disable=True, is_uvt_collective=True).order_by("-created_at")
     serializer = PublicPostSerializer(posts, many=True)
     return Response(serializer.data, status=status.HTTP_200_OK)
 

@@ -6,11 +6,18 @@ import EmojiObjectsIcon from '@mui/icons-material/EmojiObjects';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import InsightsIcon from '@mui/icons-material/Insights';
 import PersonIcon from "@mui/icons-material/Person";
+import SchoolIcon from "@mui/icons-material/School";
 
-export const getMenuItemsForRole = (role = "") => {
+export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
     const base = [
         { text: "Home", icon: HomeIcon, path: "/Dashboard" },
     ];
+
+    // UVT-exclusive menu item - show for UVT students AND admins
+    const showUvtMenu = isUvtStudent || role === "admin";
+    const uvtMenu = showUvtMenu ? [
+        { text: "UVT Projects", icon: SchoolIcon, path: "/uvt-projects" },
+    ] : [];
 
     const student = [
         { text: "Applied", icon: WorkspacesIcon, path: "/applied-projects" },
@@ -29,15 +36,15 @@ export const getMenuItemsForRole = (role = "") => {
     ];
 
     if (role === "admin") {
-        return [...base, ...adminOnly, ...student, ...initiator];
+        return [...base, ...uvtMenu, ...adminOnly, ...student, ...initiator];
     }
 
     if (role === "student") {
-        return [...base, ...student];
+        return [...base, ...uvtMenu, ...student];
     }
 
     if (role === "initiator") {
-        return [...base, ...student, ...initiator];
+        return [...base, ...uvtMenu, ...student, ...initiator];
     }
 
     return base;

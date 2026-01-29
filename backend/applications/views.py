@@ -79,6 +79,42 @@ def apply_to_idea(request, idea_id):
             "missing_fields": missing_fields,
             "message": "Please complete your profile before applying. Missing fields: " + ", ".join(missing_fields)
         }, status=status.HTTP_400_BAD_REQUEST)
+    
+    # Check if this is a UVT collective project - only UVT students can apply
+    if idea.is_uvt_collective:
+        profile = getattr(request.user, 'profile', None)
+        is_uvt_student = (
+            profile and 
+            profile.university and 
+            'west university' in profile.university.lower() or
+            (request.user.email and request.user.email.endswith('@e-uvt.ro'))
+        )
+        if not is_uvt_student:
+            return Response({
+                "error": "This project is exclusively for students from West University of Timisoara."
+            }, status=status.HTTP_403_FORBIDDEN)
+            
+        # Check faculty restrictions
+        if idea.uvt_restrictions:
+            user_faculty = profile.faculty
+            user_spec = profile.specialization
+            
+            allowed = False
+            for restriction in idea.uvt_restrictions:
+                # Check faculty match (case-insensitive)
+                r_faculty = restriction.get('faculty', '')
+                if user_faculty and r_faculty and user_faculty.lower() == r_faculty.lower():
+                    # If faculty matches, check specializations
+                    allowed_specs = [s.lower() for s in restriction.get('specializations', [])]
+                    if not allowed_specs or (user_spec and user_spec.lower() in allowed_specs):
+                        allowed = True
+                        break
+            
+            if not allowed:
+                 return Response({
+                    "error": "This project is restricted to specific faculties or specializations.",
+                    "details": f"Your faculty '{user_faculty}' or specialization '{user_spec}' is not eligible for this project."
+                }, status=status.HTTP_403_FORBIDDEN)
 
     # Check application deadline
     deadline = idea.data_final
@@ -232,6 +268,42 @@ def apply_team_to_idea(request, idea_id):
             "missing_fields": missing_fields,
             "message": "Please complete your profile before applying. Missing fields: " + ", ".join(missing_fields)
         }, status=status.HTTP_400_BAD_REQUEST)
+    
+    # Check if this is a UVT collective project - only UVT students can apply
+    if idea.is_uvt_collective:
+        profile = getattr(request.user, 'profile', None)
+        is_uvt_student = (
+            profile and 
+            profile.university and 
+            'west university' in profile.university.lower() or
+            (request.user.email and request.user.email.endswith('@e-uvt.ro'))
+        )
+        if not is_uvt_student:
+            return Response({
+                "error": "This project is exclusively for students from West University of Timisoara."
+            }, status=status.HTTP_403_FORBIDDEN)
+            
+        # Check faculty restrictions
+        if idea.uvt_restrictions:
+            user_faculty = profile.faculty
+            user_spec = profile.specialization
+            
+            allowed = False
+            for restriction in idea.uvt_restrictions:
+                # Check faculty match (case-insensitive)
+                r_faculty = restriction.get('faculty', '')
+                if user_faculty and r_faculty and user_faculty.lower() == r_faculty.lower():
+                    # If faculty matches, check specializations
+                    allowed_specs = [s.lower() for s in restriction.get('specializations', [])]
+                    if not allowed_specs or (user_spec and user_spec.lower() in allowed_specs):
+                        allowed = True
+                        break
+            
+            if not allowed:
+                 return Response({
+                    "error": "This project is restricted to specific faculties or specializations.",
+                    "details": f"Your faculty '{user_faculty}' or specialization '{user_spec}' is not eligible for this project."
+                }, status=status.HTTP_403_FORBIDDEN)
     
     # Check if team already applied
     if TeamApplication.objects.filter(team=team, idea_post=idea).exists():

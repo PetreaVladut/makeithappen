@@ -59,7 +59,7 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
 
   useEffect(() => {
     fetchUserData();
-    
+
     // Listen for role update events
     const handleRoleUpdate = (event) => {
       if (event.detail) {
@@ -69,16 +69,23 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
         fetchUserData();
       }
     };
-    
+
     window.addEventListener('userRoleUpdated', handleRoleUpdate);
-    
+
     return () => {
       window.removeEventListener('userRoleUpdated', handleRoleUpdate);
     };
   }, []);
 
   const role = userData?.role || "";
-  const menuItems = getMenuItemsForRole(role);
+
+  // Check if user is from West University of Timisoara
+  const isUvtStudent = userData && (
+    (userData.university && userData.university.toLowerCase().includes('west university')) ||
+    (userData.email && userData.email.endsWith('@e-uvt.ro'))
+  );
+
+  const menuItems = getMenuItemsForRole(role, isUvtStudent);
   const fullName = userData
     ? getShortDisplayName(userData.first_name, userData.last_name)
     : "Guest";
