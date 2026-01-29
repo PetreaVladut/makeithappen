@@ -1,5 +1,12 @@
 from django.urls import path
-from .views import RegisterView, LoginView, MeView, LogoutView, GoogleLoginView, UvtLoginView, MicrosoftLoginView, UploadCVView, UserPublicProfileView, AllUsersView, ActivityLogsView, SetRoleView, SendDeleteConfirmationCodeView, ConfirmDeleteUserView, ResetRoleSelectionView, GetUserDetailsView, GetInitiatorsListView
+from .views import (
+    RegisterView, LoginView, MeView, LogoutView, GoogleLoginView, 
+    UvtLoginView, MicrosoftLoginView, UploadCVView, UserPublicProfileView, 
+    AllUsersView, ActivityLogsView, SetRoleView, SendDeleteConfirmationCodeView, 
+    ConfirmDeleteUserView, ResetRoleSelectionView, GetUserDetailsView, 
+    GetInitiatorsListView, InstitutionListView, InstitutionDetailView, 
+    InstitutionImportCSVView, InstitutionTypesView
+)
 from rest_framework_simplejwt.views import TokenRefreshView
 
 urlpatterns = [
@@ -24,5 +31,11 @@ urlpatterns = [
     path('users/<int:user_id>/details/', GetUserDetailsView.as_view(), name='user-details'),
     path('activity-logs/', ActivityLogsView.as_view(), name='activity-logs'),
     path('set-role/', SetRoleView.as_view(), name='set-role'),
-    path('initiators/', GetInitiatorsListView.as_view(), name='initiators-list'),  # For delegat role
+    path('initiators/', GetInitiatorsListView.as_view(), name='initiators-list'),  # For delegate role
+    
+    # Institution management (Admin only)
+    path('institutions/', InstitutionListView.as_view(), name='institutions-list'),
+    path('institutions/<int:pk>/', InstitutionDetailView.as_view(), name='institution-detail'),
+    path('institutions/import/', InstitutionImportCSVView.as_view(), name='institutions-import'),
+    path('institutions/types/', InstitutionTypesView.as_view(), name='institution-types'),
 ]

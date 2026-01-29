@@ -1,7 +1,7 @@
 from django.contrib.auth import authenticate
 from rest_framework import serializers
 from django.contrib.auth.models import User
-from authmain.models import UserProfile
+from authmain.models import UserProfile, Institution
 
 # Pentru GET /me sau orice read-only user data
 class UserSerializer(serializers.ModelSerializer):
@@ -232,3 +232,30 @@ class LoginSerializer(serializers.Serializer):
         if user and user.is_active:
             return user
         raise serializers.ValidationError("Invalid credentials")
+
+
+class InstitutionSerializer(serializers.ModelSerializer):
+    """Serializer for Institution model - used in Admin Dashboard"""
+    
+    class Meta:
+        model = Institution
+        fields = ['id', 'name', 'short_name', 'institution_type', 'aliases', 'city', 'country', 'website', 'is_active', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'created_at', 'updated_at']
+    
+    def validate_name(self, value):
+        """Ensure name is unique (case-insensitive)"""
+        qs = Institution.objects.filter(name__iexact=value)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("An institution with this name already exists.")
+        return value
+    
+    def validate_aliases(self, value):
+        """Ensure aliases is a list of strings"""
+        if not isinstance(value, list):
+            raise serializers.ValidationError("Aliases must be a list.")
+        for alias in value:
+            if not isinstance(alias, str):
+                raise serializers.ValidationError("Each alias must be a string.")
+        return value
