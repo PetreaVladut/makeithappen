@@ -250,7 +250,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                 <StepSideBarMUI currentStep={currentStep} steps={activeSteps} />
             )}
             {isMobile && (
-                <StepTopBarMUI currentStep={currentStep} />
+                <StepTopBarMUI currentStep={currentStep} steps={activeSteps} />
             )}
 
             <Box

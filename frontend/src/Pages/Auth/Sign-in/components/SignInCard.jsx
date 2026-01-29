@@ -38,6 +38,7 @@ const GlassCard = styled(Box)(({ theme }) => ({
   boxShadow: '0 25px 50px rgba(0, 0, 0, 0.5)',
 
   [theme.breakpoints.down('sm')]: {
+    maxWidth: '100%',
     padding: '20px',
     borderRadius: '14px',
   },
@@ -217,6 +218,7 @@ export default function SignInCard() {
             sx={{
               height: 36,
               maxWidth: 120,
+              filter: 'brightness(0) invert(1)',
               transition: 'transform 0.3s ease',
               '&:hover': {
                 transform: 'scale(1.05)',

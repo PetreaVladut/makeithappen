@@ -455,13 +455,54 @@ function DashboardContent(props) {
                 actual_poster_name: p.actual_poster_name,
             }));
 
+            // Fetch UVT collective posts first so we can attach application status and include in Applied/Accepted/Rejected
+            let uvtCollectivePosts = [];
+            const uvtMapById = {};
+            try {
+                const uvtRes = await fetch("/api/posts/uvt-collective/", {
+                    headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
+                });
+                if (uvtRes.ok) {
+                    const uvtData = await uvtRes.json();
+                    uvtCollectivePosts = uvtData.map((p) => {
+                        const entry = {
+                            id: p.id,
+                            title: p.nume,
+                            description: p.descriere,
+                            domain: indMap[p.industrie] || "Unknown",
+                            individuals: p.nr_de_utilizatori,
+                            teams: 0,
+                            size: p.nr_max_de_utilizatori,
+                            start: p.data_inceput,
+                            end: p.data_final,
+                            username: p.username,
+                            numePrenume: p.numePrenume,
+                            documents: p.documents,
+                            application_questions: p.application_questions || [],
+                            team_application_questions: p.team_application_questions || [],
+                            milestones: p.milestones || [],
+                            partner_institution: p.partner_institution || null,
+                            initiator_institution: p.initiator_institution || null,
+                            created_at: p.created_at || null,
+                            is_uvt_collective: true,
+                            uvt_restrictions: p.uvt_restrictions || [],
+                        };
+                        uvtMapById[entry.id] = entry;
+                        return entry;
+                    });
+                }
+            } catch (uvtErr) {
+                console.log("UVT projects not available for this user");
+            }
+
             const grouped = { applied: [], accepted: [], rejected: [] };
             if (Array.isArray(appsData.applications)) {
                 appsData.applications.forEach((a) => {
-                    const base = postMap[a.idea_id];
+                    const base = postMap[a.idea_id] || uvtMapById[a.idea_id];
                     if (!base) return;
 
-                    postMap[a.idea_id].status = a.status;
+                    base.status = a.status;
+                    if (postMap[a.idea_id]) postMap[a.idea_id].status = a.status;
 
                     const entry = {
                         ...base,
@@ -474,41 +515,6 @@ function DashboardContent(props) {
                     else if (a.status === "accepted") grouped.accepted.push(entry);
                     else if (a.status === "rejected") grouped.rejected.push(entry);
                 });
-            }
-
-            // Fetch UVT collective posts
-            let uvtCollectivePosts = [];
-            try {
-                const uvtRes = await fetch("/api/posts/uvt-collective/", {
-                    headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
-                });
-                if (uvtRes.ok) {
-                    const uvtData = await uvtRes.json();
-                    uvtCollectivePosts = uvtData.map((p) => ({
-                        id: p.id,
-                        title: p.nume,
-                        description: p.descriere,
-                        domain: indMap[p.industrie] || "Unknown",
-                        individuals: p.nr_de_utilizatori,
-                        teams: 0,
-                        size: p.nr_max_de_utilizatori,
-                        start: p.data_inceput,
-                        end: p.data_final,
-                        username: p.username,
-                        numePrenume: p.numePrenume,
-                        documents: p.documents,
-                        application_questions: p.application_questions || [],
-                        team_application_questions: p.team_application_questions || [],
-                        milestones: p.milestones || [],
-                        partner_institution: p.partner_institution || null,
-                        initiator_institution: p.initiator_institution || null,
-                        created_at: p.created_at || null,
-                        is_uvt_collective: true,
-                        uvt_restrictions: p.uvt_restrictions || [],
-                    }));
-                }
-            } catch (uvtErr) {
-                console.log("UVT projects not available for this user");
             }
 
             setPosts({
@@ -613,7 +619,7 @@ function DashboardContent(props) {
                     <SideMenu />
                 )}
 
-                <AppNavbar />
+                <AppNavbar title={getPageTitle()} />
                 <Box
                     component="main"
                     sx={(theme) => ({

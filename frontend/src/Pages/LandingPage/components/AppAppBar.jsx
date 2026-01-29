@@ -8,6 +8,7 @@ import {
     Divider,
     IconButton,
     Menu,
+    Stack,
     Toolbar,
     Drawer,
     MenuItem,
@@ -500,74 +501,93 @@ export default function AppAppBar() {
                                     disableDiscovery={false}
                                     transitionDuration={{ enter: 300, exit: 200 }}
                                     BackdropProps={{
-                                        sx: {
-                                            backgroundColor: 'rgba(0, 0, 0, 0.4)',
-                                        },
+                                        sx: { backgroundColor: 'rgba(0, 0, 0, 0.6)' },
                                     }}
                                     PaperProps={{
-                                        sx: (theme) => ({
-                                            width: '80%',
-                                            maxWidth: 300,
+                                        sx: {
+                                            width: 280,
+                                            maxWidth: '85vw',
                                             display: 'flex',
                                             flexDirection: 'column',
                                             justifyContent: 'space-between',
-                                            borderRadius: '0px 12px 12px 0px',
-                                            boxShadow: '0 0 12px 8px hsla(220, 25%, 80%, 0.2)',
-                                            outline: '6px solid',
-                                            outlineColor: 'hsla(220, 25%, 80%, 0.2)',
-                                            border: '1px solid',
-                                            borderColor: (theme.vars || theme).palette.grey[200],
-                                            backgroundImage: 'radial-gradient(ellipse 80% 50% at 50% -20%, hsl(210, 100%, 90%), transparent)',
-                                            backgroundRepeat: 'no-repeat',
-                                            backgroundSize: 'cover',
-                                            color: 'text.primary',
-
-                                            ...theme.applyStyles?.('dark', {
-                                                backgroundImage: 'radial-gradient(ellipse 80% 50% at 50% -20%, hsl(210, 100%, 16%), transparent)',
-                                                boxShadow: '0 0 24px 12px hsla(210, 100%, 25%, 0.2)',
-                                                borderColor: (theme.vars || theme).palette.grey[700],
-                                                outlineColor: 'hsla(220, 20%, 42%, 0.1)',
-                                            }),
-                                        }),
+                                            borderRadius: '0 12px 12px 0',
+                                            boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
+                                            backgroundColor: '#0a0f1e',
+                                            background: 'linear-gradient(180deg, #0a0f1e 0%, #0f172a 100%)',
+                                            borderRight: '1px solid rgba(51, 167, 73, 0.2)',
+                                        },
                                     }}
                                 >
-                                    {/* Header */}
+                                    {/* Header – same gradient as dashboard, matches homepage brand */}
                                     <Box
                                         sx={{
-                                            display: 'flex',
-                                            justifyContent: 'space-between',
-                                            alignItems: 'center',
+                                            background: 'linear-gradient(90deg, #064b76 0%, #3daa4a 100%)',
                                             p: 2,
-                                            borderBottom: '1px solid',
-                                            borderColor: 'divider',
-                                            position: 'sticky',
-                                            top: 0,
-                                            zIndex: 1,
-                                            backgroundColor: 'background.default',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            minHeight: 70,
                                         }}
                                     >
-                                        <Sitemark width={100} />
-                                        <IconButton onClick={toggleDrawer(false)}>
+                                        <Box
+                                            onClick={() => { window.location.href = '/'; toggleDrawer(false)(); }}
+                                            sx={{ cursor: 'pointer', display: 'flex', alignItems: 'center', flex: 1, minWidth: 0 }}
+                                        >
+                                            <Box sx={{ filter: 'brightness(0) invert(1)', width: 100 }}>
+                                                <Sitemark width={100} />
+                                            </Box>
+                                        </Box>
+                                        <IconButton
+                                            onClick={toggleDrawer(false)}
+                                            sx={{
+                                                color: 'white',
+                                                bgcolor: 'rgba(0,0,0,0.2)',
+                                                border: '1px solid rgba(255,255,255,0.2)',
+                                                '&:hover': { bgcolor: 'rgba(0,0,0,0.3)' },
+                                            }}
+                                        >
                                             <CloseRoundedIcon />
                                         </IconButton>
                                     </Box>
 
-                                    {/* Scrollable Nav Links */}
-                                    <Box sx={{ flexGrow: 1, overflowY: 'auto', px: 2, pt: 2 }}>
+                                    {/* Navigation label – same as dashboard */}
+                                    <Box sx={{ px: 3, pt: 3, pb: 1 }}>
+                                        <Typography
+                                            variant="overline"
+                                            sx={{
+                                                color: 'rgba(255,255,255,0.4)',
+                                                letterSpacing: 2,
+                                                fontSize: '0.7rem',
+                                                fontWeight: 600,
+                                            }}
+                                        >
+                                            Menu
+                                        </Typography>
+                                    </Box>
+
+                                    {/* Nav links – homepage sections, modern style */}
+                                    <Box sx={{ flexGrow: 1, overflowY: 'auto', py: 1 }}>
                                         {navItems.map((item) => (
                                             <Button
                                                 key={item.label}
                                                 component="a"
                                                 href={item.href}
                                                 variant="text"
-                                                color="info"
                                                 fullWidth
                                                 onClick={toggleDrawer(false)}
                                                 sx={{
                                                     justifyContent: 'flex-start',
                                                     textTransform: 'none',
                                                     fontWeight: 500,
-                                                    py: 1.25,
+                                                    py: 1.5,
+                                                    px: 2,
+                                                    my: 0.5,
+                                                    borderRadius: 2,
+                                                    color: 'rgba(255,255,255,0.85)',
+                                                    '&:hover': {
+                                                        backgroundColor: 'rgba(51, 167, 73, 0.08)',
+                                                        color: '#fff',
+                                                    },
                                                 }}
                                             >
                                                 {item.label}
@@ -575,14 +595,13 @@ export default function AppAppBar() {
                                         ))}
                                     </Box>
 
-                                    {/* Footer Actions */}
-                                    <Box
-                                        sx={{
-                                            p: 2,
-                                            borderTop: '1px solid',
-                                            borderColor: 'divider',
-                                        }}
-                                    >
+                                    {/* Divider */}
+                                    <Box sx={{ px: 2 }}>
+                                        <Divider sx={{ borderColor: 'rgba(51, 167, 73, 0.2)' }} />
+                                    </Box>
+
+                                    {/* Footer – auth block, same style as dashboard drawer */}
+                                    <Stack spacing={1.5} sx={{ p: 2 }}>
                                         {!isLoadingAuth && isAuthenticated && userData ? (
                                             <>
                                                 <Box
@@ -590,19 +609,21 @@ export default function AppAppBar() {
                                                         display: 'flex',
                                                         alignItems: 'center',
                                                         gap: 1.5,
-                                                        mb: 2,
                                                         p: 1.5,
                                                         borderRadius: 2,
-                                                        backgroundColor: alpha(theme.palette.primary.main, 0.08),
+                                                        bgcolor: 'rgba(30, 42, 58, 0.5)',
+                                                        border: '1px solid rgba(51, 167, 73, 0.15)',
                                                     }}
                                                 >
                                                     <Avatar
                                                         sx={{
-                                                            width: 40,
-                                                            height: 40,
-                                                            bgcolor: theme.palette.primary.main,
+                                                            width: 42,
+                                                            height: 42,
+                                                            bgcolor: 'primary.main',
                                                             fontSize: '0.875rem',
                                                             fontWeight: 600,
+                                                            border: '2px solid',
+                                                            borderColor: '#33A749',
                                                         }}
                                                     >
                                                         {getUserInitials()}
@@ -612,7 +633,7 @@ export default function AppAppBar() {
                                                             variant="body2"
                                                             sx={{
                                                                 fontWeight: 600,
-                                                                color: 'text.primary',
+                                                                color: '#fff',
                                                                 overflow: 'hidden',
                                                                 textOverflow: 'ellipsis',
                                                                 whiteSpace: 'nowrap',
@@ -623,7 +644,7 @@ export default function AppAppBar() {
                                                         <Typography
                                                             variant="caption"
                                                             sx={{
-                                                                color: 'text.secondary',
+                                                                color: 'rgba(255,255,255,0.5)',
                                                                 overflow: 'hidden',
                                                                 textOverflow: 'ellipsis',
                                                                 whiteSpace: 'nowrap',
@@ -637,12 +658,15 @@ export default function AppAppBar() {
                                                     component={RouterLink}
                                                     to="/dashboard"
                                                     size="medium"
-                                                    color="primary"
-                                                    variant="outlined"
                                                     fullWidth
                                                     startIcon={<DashboardIcon />}
                                                     onClick={toggleDrawer(false)}
-                                                    sx={{ mb: 1 }}
+                                                    sx={{
+                                                        borderColor: 'rgba(51, 167, 73, 0.5)',
+                                                        color: 'rgba(255,255,255,0.9)',
+                                                        '&:hover': { borderColor: '#33A749', bgcolor: 'rgba(51, 167, 73, 0.1)' },
+                                                    }}
+                                                    variant="outlined"
                                                 >
                                                     Dashboard
                                                 </Button>
@@ -650,30 +674,29 @@ export default function AppAppBar() {
                                                     component={RouterLink}
                                                     to="/profile"
                                                     size="medium"
-                                                    color="primary"
-                                                    variant="outlined"
                                                     fullWidth
                                                     startIcon={<PersonIcon />}
                                                     onClick={toggleDrawer(false)}
-                                                    sx={{ mb: 1 }}
+                                                    sx={{
+                                                        borderColor: 'rgba(51, 167, 73, 0.5)',
+                                                        color: 'rgba(255,255,255,0.9)',
+                                                        '&:hover': { borderColor: '#33A749', bgcolor: 'rgba(51, 167, 73, 0.1)' },
+                                                    }}
+                                                    variant="outlined"
                                                 >
                                                     Profile
                                                 </Button>
                                                 <Button
                                                     size="medium"
-                                                    variant="text"
                                                     fullWidth
                                                     startIcon={<LogoutRoundedIcon />}
-                                                    onClick={() => {
-                                                        toggleDrawer(false)();
-                                                        handleLogout();
-                                                    }}
+                                                    onClick={() => { toggleDrawer(false)(); handleLogout(); }}
                                                     sx={{
-                                                        color: '#ff6b6b',
-                                                        '&:hover': {
-                                                            backgroundColor: 'rgba(255, 107, 107, 0.1)',
-                                                        },
+                                                        borderColor: 'rgba(239, 68, 68, 0.5)',
+                                                        color: 'rgba(255,255,255,0.9)',
+                                                        '&:hover': { borderColor: '#ef4444', bgcolor: 'rgba(239, 68, 68, 0.15)' },
                                                     }}
+                                                    variant="outlined"
                                                 >
                                                     Sign out
                                                 </Button>
@@ -684,11 +707,13 @@ export default function AppAppBar() {
                                                     component={RouterLink}
                                                     to="/signin"
                                                     size="medium"
-                                                    color="primary"
-                                                    variant="text"
                                                     fullWidth
                                                     onClick={toggleDrawer(false)}
-                                                    sx={{ mb: 1 }}
+                                                    sx={{
+                                                        color: 'rgba(255,255,255,0.9)',
+                                                        '&:hover': { bgcolor: 'rgba(51, 167, 73, 0.08)' },
+                                                    }}
+                                                    variant="text"
                                                 >
                                                     Sign in
                                                 </Button>
@@ -696,16 +721,20 @@ export default function AppAppBar() {
                                                     component={RouterLink}
                                                     to="/signup"
                                                     size="medium"
-                                                    color="primary"
-                                                    variant="contained"
                                                     fullWidth
                                                     onClick={toggleDrawer(false)}
+                                                    sx={{
+                                                        bgcolor: 'rgba(51, 167, 73, 0.9)',
+                                                        color: '#fff',
+                                                        '&:hover': { bgcolor: 'rgba(51, 167, 73, 1)' },
+                                                    }}
+                                                    variant="contained"
                                                 >
                                                     Sign up
                                                 </Button>
                                             </>
                                         ) : null}
-                                    </Box>
+                                    </Stack>
                                 </SwipeableDrawer>
 
                             </Box>

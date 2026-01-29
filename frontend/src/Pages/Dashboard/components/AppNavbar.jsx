@@ -1,12 +1,11 @@
 import * as React from 'react';
-import { styled, alpha } from '@mui/material/styles';
+import { styled } from '@mui/material/styles';
 import AppBar from '@mui/material/AppBar';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import MuiToolbar from '@mui/material/Toolbar';
 import { tabsClasses } from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
-import IconButton from '@mui/material/IconButton';
 import Badge from '@mui/material/Badge';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
@@ -14,22 +13,21 @@ import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import Fade from '@mui/material/Fade';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
-import DashboardRoundedIcon from '@mui/icons-material/DashboardRounded';
 import NotificationsRoundedIcon from '@mui/icons-material/NotificationsRounded';
 import SideMenuMobile from './SideMenuMobile.jsx';
-import MenuButton from './MenuButton.jsx';
-
+import SelectContent from './SelectContent.jsx';
+import { useNavigate } from 'react-router-dom';
 import { useNotifications } from './NotificationContext.jsx';
 
 const Toolbar = styled(MuiToolbar)({
   width: '100%',
-  padding: '12px',
+  padding: '12px 16px',
   display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'start',
+  flexDirection: 'row',
+  alignItems: 'center',
   justifyContent: 'center',
-  gap: '12px',
   flexShrink: 0,
+  minHeight: 56,
   [`& ${tabsClasses.flexContainer}`]: {
     gap: '8px',
     p: '8px',
@@ -37,7 +35,26 @@ const Toolbar = styled(MuiToolbar)({
   },
 });
 
-export default function AppNavbar() {
+const desktopButtonStyle = {
+  width: 42,
+  height: 42,
+  borderRadius: '50%',
+  backgroundColor: '#1e2a3a',
+  border: '1px solid rgba(255,255,255,0.2)',
+  color: 'rgba(255,255,255,0.8)',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  cursor: 'pointer',
+  transition: 'all 0.3s ease',
+  '&:hover': {
+    backgroundColor: '#2a3a4a',
+    borderColor: 'rgba(255,255,255,0.4)',
+  },
+};
+
+export default function AppNavbar({ title = 'Dashboard' }) {
+  const navigate = useNavigate();
   const [open, setOpen] = React.useState(false);
   const [anchorEl, setAnchorEl] = React.useState(null);
   const notificationOpen = Boolean(anchorEl);
@@ -79,10 +96,9 @@ export default function AppNavbar() {
       sx={{
         display: { xs: 'auto', md: 'none' },
         boxShadow: 0,
-        bgcolor: 'background.paper',
-        backgroundImage: 'none',
-        borderBottom: '1px solid',
-        borderColor: 'divider',
+        background: 'linear-gradient(90deg, #064b76 0%, #3daa4a 100%)',
+        backgroundImage: 'linear-gradient(90deg, #064b76 0%, #3daa4a 100%)',
+        borderBottom: '1px solid rgba(255,255,255,0.15)',
         top: 'var(--template-frame-height, 0px)',
       }}
     >
@@ -94,156 +110,169 @@ export default function AppNavbar() {
             flexGrow: 1,
             width: '100%',
             gap: 1,
+            minWidth: 0,
           }}
         >
-          <Stack
-            direction="row"
-            spacing={1}
-            sx={{ justifyContent: 'center', mr: 'auto' }}
-          >
-            <CustomIcon />
-            <Typography variant="h4" component="h1" sx={{ color: 'text.primary' }}>
-              Dashboard
-            </Typography>
-          </Stack>
-
-          {/* Notification Icon */}
-          <IconButton color="inherit" size="small" onClick={handleOpenNotifications}>
-            <Badge badgeContent={unreadCount} color="error">
-              <NotificationsRoundedIcon />
-            </Badge>
-          </IconButton>
-
-          {/* Notifications Menu */}
-          <Menu
-            anchorEl={anchorEl}
-            open={notificationOpen}
-            onClose={handleCloseNotifications}
-            anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-            transformOrigin={{ vertical: "top", horizontal: "right" }}
-            PaperProps={{
-              sx: {
-                width: 320,
-                p: 1.5,
-                maxHeight: 400,
-                bgcolor: "background.paper",
-                borderRadius: 3,
-                boxShadow: 4,
-              },
+          {/* Left: logo + page title – same as desktop sidebar header */}
+          <Box
+            onClick={() => navigate('/')}
+            sx={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1.5,
+              flex: 1,
+              minWidth: 0,
+              cursor: 'pointer',
             }}
           >
-            <Box
+            <Box sx={{ width: 100, flexShrink: 0 }}>
+              <SelectContent />
+            </Box>
+            <Typography
+              variant="h6"
+              component="h1"
               sx={{
-                px: 2,
-                py: 1,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                borderBottom: (theme) => `1px solid ${theme.palette.divider}`,
+                color: 'white',
+                fontWeight: 600,
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
               }}
             >
-              <Typography variant="h6" fontWeight="bold">
-                Notifications
-              </Typography>
+              {title}
+            </Typography>
+          </Box>
 
-              {notifications.length > 0 && (
-                <Button
-                  onClick={handleFadeOutAll}
-                  size="small"
-                  sx={{ textTransform: "none", fontSize: 12 }}
-                >
-                  Mark all as read
-                </Button>
-              )}
+          {/* Right: notification + menu – desktop-style dark circle buttons */}
+          <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
+            <Box
+              onClick={handleOpenNotifications}
+              component="button"
+              sx={desktopButtonStyle}
+            >
+              <Badge badgeContent={unreadCount} color="error">
+                <NotificationsRoundedIcon sx={{ fontSize: 22 }} />
+              </Badge>
             </Box>
 
-            {loading ? (
-              <Box display="flex" justifyContent="center" py={2}>
-                <CircularProgress size={25} />
-              </Box>
-            ) : localNotifications.length === 0 ? (
-              <Typography color="text.secondary" align="center" sx={{ py: 2 }}>
-                No notifications
-              </Typography>
-            ) : (
-              localNotifications.map((n) => (
-                <Fade
-                  in={!n.fadingOut}
-                  timeout={300}
-                  key={n.id}
-                  unmountOnExit
-                >
-                  <MenuItem
-                    onClick={() => handleFadeOutAndMarkAsRead(n.id)}
-                    sx={(theme) => ({
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "flex-start",
-                      gap: 0.5,
-                      p: 1.2,
-                      mb: 0.8,
-                      borderRadius: 2,
-                      whiteSpace: "normal",
-                      wordBreak: "break-word",
-                      bgcolor: alpha(theme.palette.primary.main, 0.15),
-                      "&:hover": {
-                        bgcolor: alpha(theme.palette.primary.main, 0.25),
-                        transform: "scale(1.01)",
-                      },
-                      transition: "all 0.3s ease",
-                    })}
-                  >
-                    <Typography
-                      variant="body2"
-                      sx={{ color: "text.primary", fontWeight: 500 }}
-                    >
-                      {n.message}
-                    </Typography>
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      sx={{ alignSelf: "flex-end" }}
-                    >
-                      {new Date(n.created_at).toLocaleString()}
-                    </Typography>
-                  </MenuItem>
-                </Fade>
-              ))
-            )}
-          </Menu>
+            <Box
+              component="button"
+              onClick={toggleDrawer(true)}
+              aria-label="menu"
+              sx={desktopButtonStyle}
+            >
+              <MenuRoundedIcon sx={{ fontSize: 22 }} />
+            </Box>
+          </Stack>
 
-
-          <MenuButton aria-label="menu" onClick={toggleDrawer(true)}>
-            <MenuRoundedIcon />
-          </MenuButton>
           <SideMenuMobile open={open} toggleDrawer={toggleDrawer} />
         </Stack>
       </Toolbar>
-    </AppBar>
-  );
-}
 
-export function CustomIcon() {
-  return (
-    <Box
-      sx={{
-        width: '1.5rem',
-        height: '1.5rem',
-        bgcolor: 'black',
-        borderRadius: '999px',
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center',
-        alignSelf: 'center',
-        backgroundImage:
-          'linear-gradient(135deg, hsl(210, 98%, 60%) 0%, hsl(210, 100%, 35%) 100%)',
-        color: 'hsla(210, 100%, 95%, 0.9)',
-        border: '1px solid',
-        borderColor: 'hsl(210, 100%, 55%)',
-        boxShadow: 'inset 0 2px 5px rgba(255, 255, 255, 0.3)',
-      }}
-    >
-      <DashboardRoundedIcon color="inherit" sx={{ fontSize: '1rem' }} />
-    </Box>
+      {/* Notifications Menu – dark theme like desktop Header */}
+      <Menu
+        anchorEl={anchorEl}
+        open={notificationOpen}
+        onClose={handleCloseNotifications}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+        PaperProps={{
+          sx: {
+            width: 320,
+            p: 1.5,
+            maxHeight: 400,
+            bgcolor: "#1e2a3a !important",
+            border: "1px solid rgba(255,255,255,0.2)",
+            borderRadius: 3,
+            boxShadow: '0 8px 32px rgba(0,0,0,0.4)',
+            marginTop: 1,
+          },
+        }}
+      >
+        <Box
+          sx={{
+            px: 2,
+            py: 1,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            borderBottom: "1px solid rgba(255,255,255,0.1)",
+          }}
+        >
+          <Typography variant="h6" fontWeight="bold" sx={{ color: '#fff' }}>
+            Notifications
+          </Typography>
+
+          {notifications.length > 0 && (
+            <Button
+              onClick={handleFadeOutAll}
+              size="small"
+              sx={{
+                textTransform: "none",
+                fontSize: 13,
+                color: '#2196f3',
+                '&:hover': { backgroundColor: 'rgba(33, 150, 243, 0.1)' },
+              }}
+            >
+              Mark all as read
+            </Button>
+          )}
+        </Box>
+
+        {loading ? (
+          <Box display="flex" justifyContent="center" py={2}>
+            <CircularProgress size={25} sx={{ color: '#2196f3' }} />
+          </Box>
+        ) : localNotifications.length === 0 ? (
+          <Typography align="center" sx={{ py: 2, color: 'rgba(255,255,255,0.5)' }}>
+            No notifications
+          </Typography>
+        ) : (
+          localNotifications.map((n) => (
+            <Fade
+              in={!n.fadingOut}
+              timeout={300}
+              key={n.id}
+              unmountOnExit
+            >
+              <MenuItem
+                onClick={() => handleFadeOutAndMarkAsRead(n.id)}
+                sx={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "flex-start",
+                  gap: 0.5,
+                  p: 1.2,
+                  mb: 0.8,
+                  borderRadius: 2,
+                  whiteSpace: "normal",
+                  wordBreak: "break-word",
+                  bgcolor: 'rgba(33, 150, 243, 0.15)',
+                  border: '1px solid rgba(255,255,255,0.08)',
+                  "&:hover": {
+                    bgcolor: 'rgba(33, 150, 243, 0.25)',
+                    transform: "scale(1.01)",
+                  },
+                  transition: "all 0.3s ease",
+                }}
+              >
+                <Typography
+                  variant="body2"
+                  sx={{ color: "#fff", fontWeight: 500 }}
+                >
+                  {n.message}
+                </Typography>
+                <Typography
+                  variant="caption"
+                  sx={{ alignSelf: "flex-end", color: 'rgba(255,255,255,0.5)' }}
+                >
+                  {new Date(n.created_at).toLocaleString()}
+                </Typography>
+              </MenuItem>
+            </Fade>
+          ))
+        )}
+      </Menu>
+    </AppBar>
   );
 }

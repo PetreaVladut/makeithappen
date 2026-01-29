@@ -5,25 +5,40 @@ import {
 import { GoogleIcon, MicrosoftIcon, SiglaUVT } from './Sign-in/components/CustomIcons.jsx';
 import useGooglePopup from "./Utilities/useGooglePopup.js";
 
-// Styled social button matching the reference design
+// Styled social button; on mobile full width, icon smaller so "e-uvt.ro" etc. fit
 const socialButtonStyles = {
-    flex: 1,
+    flex: { xs: 'none', sm: 1 },
+    width: { xs: '100%', sm: 'auto' },
+    minWidth: 0,
     backgroundColor: 'rgba(30, 41, 59, 0.5)',
     border: '1px solid rgba(255, 255, 255, 0.1)',
     borderRadius: '12px',
-    padding: '10px 16px',
+    padding: { xs: '10px 12px', sm: '10px 16px' },
     color: 'rgba(255, 255, 255, 0.7)',
-    fontSize: '14px',
+    fontSize: { xs: '13px', sm: '14px' },
     fontWeight: 500,
     textTransform: 'none',
+    whiteSpace: 'nowrap',
+    justifyContent: 'center',
     transition: 'all 0.2s ease',
     '&:hover': {
         backgroundColor: 'rgba(30, 41, 59, 0.8)',
         borderColor: 'rgba(255, 255, 255, 0.2)',
     },
     '& .MuiButton-startIcon': {
-        marginRight: '8px',
-        '& svg, & img': {
+        marginRight: { xs: '6px', sm: '8px' },
+        flexShrink: 0,
+        width: { xs: 24, sm: 'auto' },
+        height: { xs: 24, sm: 'auto' },
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        '& svg': {
+            width: { xs: 24, sm: '1em' },
+            height: { xs: 24, sm: '1em' },
+            transition: 'transform 0.2s ease',
+        },
+        '& img': {
             transition: 'transform 0.2s ease',
         },
     },
@@ -74,10 +89,10 @@ export default function SocialLogins({
     });
 
     return (
-        <Box sx={{ display: 'flex', flexDirection: 'row', gap: 2, width: '100%' }}>
+        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 2, width: '100%' }}>
             <Button
                 variant="outlined"
-                startIcon={loadingUVT ? <CircularProgress size={18} sx={{ color: 'white' }} /> : <SiglaUVT />}
+                startIcon={loadingUVT ? <CircularProgress size={18} sx={{ color: 'white' }} /> : <SiglaUVT sx={{ fontSize: { xs: 24, sm: 'inherit' } }} />}
                 onClick={loginWithUVT}
                 disabled={loadingUVT}
                 sx={socialButtonStyles}

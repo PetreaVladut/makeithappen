@@ -438,12 +438,12 @@ export default function SignUp() {
       <AppTheme>
         <CssBaseline enableColorScheme />
 
-        <AnimatedBackground direction="column" alignItems="center" sx={{ minHeight: '100vh', justifyContent: 'center', p: 2 }}>
+        <AnimatedBackground direction="column" alignItems="center" sx={{ minHeight: '100vh', justifyContent: 'center', p: 2, pt: { xs: 3, md: 2 }, pb: { xs: 3, md: 2 } }}>
           <GlassCard>
             {/* Header */}
             <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mb: 3 }}>
               <Box component={RouterLink} to="/" sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2, textDecoration: 'none' }}>
-                <Box component="img" src={logo} alt="Make it happen" sx={{ height: 36 }} />
+                <Box component="img" src={logo} alt="Make it happen" sx={{ height: 36, filter: 'brightness(0) invert(1)' }} />
               </Box>
               <Typography
                 variant="h5"
@@ -460,7 +460,7 @@ export default function SignUp() {
 
             {/* Form */}
             <Box component="form" onSubmit={handleSubmit}>
-              {/* First Name Row - Full Width on Both Columns */}
+              {/* First row: desktop = First | Role; mobile = First, Last, Role */}
               <FormGrid>
                 <InputContainer>
                   <LabelRow>
@@ -476,7 +476,23 @@ export default function SignUp() {
                   {showError('first_name') && <Typography sx={{ fontSize: '12px', color: '#ef5350', mt: 0.5 }}>{errors.first_name}</Typography>}
                 </InputContainer>
 
-                <InputContainer>
+                {/* Last Name: only on mobile here (before Role) */}
+                <InputContainer sx={{ display: { xs: 'flex', md: 'none' }, flexDirection: 'column', gap: '4px' }}>
+                  <LabelRow>
+                    <LabelText>Last Name</LabelText>
+                  </LabelRow>
+                  <StyledInput
+                    type="text"
+                    placeholder="Doe"
+                    value={form.last_name}
+                    onChange={e => setForm(prev => ({ ...prev, last_name: e.target.value }))}
+                    onBlur={() => setTouched(prev => ({ ...prev, last_name: true }))}
+                  />
+                  {showError('last_name') && <Typography sx={{ fontSize: '12px', color: '#ef5350', mt: 0.5 }}>{errors.last_name}</Typography>}
+                </InputContainer>
+
+                {/* Role: desktop only in first row; on mobile shown after Confirm Password */}
+                <InputContainer sx={{ display: { xs: 'none', md: 'flex' } }}>
                   <LabelRow>
                     <LabelText>Select your role</LabelText>
                   </LabelRow>
@@ -498,10 +514,10 @@ export default function SignUp() {
 
               {/* Main Content Row - Left: Fields, Right: Role Card */}
               <FormGrid sx={{ alignItems: 'stretch', mt: 2 }}>
-                {/* Left Column - All Input Fields */}
+                {/* Left Column - All Input Fields (Last Name only on desktop here) */}
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  {/* Last Name */}
-                  <InputContainer>
+                  {/* Last Name - desktop only (on mobile shown above before Role) */}
+                  <InputContainer sx={{ display: { xs: 'none', md: 'flex' } }}>
                     <LabelRow>
                       <LabelText>Last Name</LabelText>
                     </LabelRow>
@@ -611,8 +627,28 @@ export default function SignUp() {
                   </InputContainer>
                 </Box>
 
-                {/* Right Column - Role Info Card + Institution + Position */}
+                {/* Right Column - Role Info Card + Institution + Position; on mobile Role select first (after Confirm Password) */}
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, height: '100%' }}>
+                  {/* Role select: only on mobile, after Confirm Password */}
+                  <InputContainer sx={{ display: { xs: 'flex', md: 'none' }, flexDirection: 'column', gap: '4px' }}>
+                    <LabelRow>
+                      <LabelText>Select your role</LabelText>
+                    </LabelRow>
+                    <SelectWrapper>
+                      <StyledSelect
+                        value={form.role}
+                        onChange={e => setForm(prev => ({ ...prev, role: e.target.value }))}
+                        onBlur={() => setTouched(prev => ({ ...prev, role: true }))}
+                      >
+                        <option value="" disabled style={{ color: 'rgba(255,255,255,0.3)' }}>Select an option</option>
+                        <option value="student">Student</option>
+                        <option value="initiator">Initiator</option>
+                      </StyledSelect>
+                      <KeyboardArrowDownIcon />
+                    </SelectWrapper>
+                    {showError('role') && <Typography sx={{ fontSize: '12px', color: '#ef5350', mt: 0.5 }}>{errors.role}</Typography>}
+                  </InputContainer>
+
                   {/* Role Info Card - Flexible, fills remaining space */}
                   <RoleDetailsCard sx={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                     {form.role && rolesData[form.role] ? (

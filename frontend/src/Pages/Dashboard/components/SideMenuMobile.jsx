@@ -6,41 +6,56 @@ import {
   Button,
   Divider,
   Drawer,
+  IconButton,
   List,
   ListItemButton,
   ListItemIcon,
   ListItemText,
   Stack,
-  Tooltip,
   Typography,
   drawerClasses,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import SchoolIcon from "@mui/icons-material/School";
 import EmojiObjectsIcon from "@mui/icons-material/EmojiObjects";
 import PersonIcon from "@mui/icons-material/Person";
 import PeopleIcon from "@mui/icons-material/People";
+import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 
 import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { authFetch } from "../../Auth/Utilities/authFetch.jsx";
+import keycloak from "../../Auth/Utilities/keycloak.js";
 import { getMenuItemsForRole } from "./menuConfig.jsx";
 import { getShortDisplayName } from "../../../utils/nameUtils.js";
-import OptionsMenu from "./OptionsMenu.jsx";
+import SelectContent from "./SelectContent.jsx";
 import { useCreateDialog } from "../CreateDialogContext.jsx";
+
+const drawerWidth = 260;
 
 const getRoleIcon = (role) => {
   switch (role) {
     case "student":
-      return <SchoolIcon fontSize="small" color="primary" />;
+      return <SchoolIcon fontSize="small" sx={{ color: "#33A749" }} />;
     case "initiator":
-      return <EmojiObjectsIcon fontSize="small" sx={{ color: "warning.main" }} />;
+      return <EmojiObjectsIcon fontSize="small" sx={{ color: "#C7DA2C" }} />;
     case "delegate":
       return <PeopleIcon fontSize="small" sx={{ color: "#9c27b0" }} />;
     case "admin":
-      return <PersonIcon fontSize="small" color="success" />;
+      return <PersonIcon fontSize="small" sx={{ color: "#33A749" }} />;
     default:
       return <PersonIcon fontSize="small" color="disabled" />;
+  }
+};
+
+const getRoleBadgeColor = (role) => {
+  switch (role) {
+    case "student": return "#33A749";
+    case "initiator": return "#C7DA2C";
+    case "delegate": return "#9c27b0";
+    case "admin": return "#33A749";
+    default: return "#666";
   }
 };
 
@@ -63,31 +78,39 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
   useEffect(() => {
     fetchUserData();
 
-    // Listen for role update events
     const handleRoleUpdate = (event) => {
       if (event.detail) {
         setUserData(event.detail);
       } else {
-        // If no data in event, refresh from server
         fetchUserData();
       }
     };
 
     window.addEventListener('userRoleUpdated', handleRoleUpdate);
-
-    return () => {
-      window.removeEventListener('userRoleUpdated', handleRoleUpdate);
-    };
+    return () => window.removeEventListener('userRoleUpdated', handleRoleUpdate);
   }, []);
 
-  const role = userData?.role || "";
+  const handleLogout = () => {
+    const username = userData?.username;
+    if (username && username.endsWith("_euvt")) {
+      keycloak.logout({
+        redirectUri: `${window.location.origin}/login`,
+      });
+      localStorage.removeItem("accessToken");
+      localStorage.removeItem("refreshToken");
+    } else {
+      localStorage.removeItem("accessToken");
+      localStorage.removeItem("refreshToken");
+      navigate("/login");
+    }
+    toggleDrawer(false)();
+  };
 
-  // Check if user is from West University of Timisoara
+  const role = userData?.role || "";
   const isUvtStudent = userData && (
     (userData.university && userData.university.toLowerCase().includes('west university')) ||
     (userData.email && userData.email.endsWith('@e-uvt.ro'))
   );
-
   const menuItems = getMenuItemsForRole(role, isUvtStudent);
   const fullName = userData
     ? getShortDisplayName(userData.first_name, userData.last_name)
@@ -101,66 +124,159 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
       sx={{
         zIndex: (theme) => theme.zIndex.drawer + 1,
         [`& .${drawerClasses.paper}`]: {
-          backgroundColor: "background.paper",
-          backgroundImage: "none",
+          width: drawerWidth,
+          maxWidth: "85vw",
+          backgroundColor: '#0a0f1e',
+          background: 'linear-gradient(180deg, #0a0f1e 0%, #0f172a 100%)',
+          backgroundImage: 'none',
+          borderLeft: '1px solid rgba(51, 167, 73, 0.2)',
+          opacity: 1,
+        },
+      }}
+      slotProps={{
+        backdrop: {
+          sx: {
+            backgroundColor: 'rgba(0, 0, 0, 0.6)',
+          },
         },
       }}
     >
-      <Stack sx={{ maxWidth: "70dvw", height: "100%" }}>
-        {/* Header */}
-        <Stack direction="row" alignItems="center" sx={{ p: 2, pb: 0, gap: 1 }}>
-          <Avatar
-            alt={fullName}
-            src="/static/images/avatar/7.jpg"
-            sx={{ width: 28, height: 28 }}
-          />
-          <Stack>
-            <Typography variant="h6">{fullName}</Typography>
-            <Stack direction="row" spacing={0.5} alignItems="center">
-              {getRoleIcon(role)}
-              <Typography variant="caption" sx={{ textTransform: "capitalize" }}>
-                {role || "guest"}
-              </Typography>
-            </Stack>
-          </Stack>
-        </Stack>
+      <Box
+        display="flex"
+        flexDirection="column"
+        height="100%"
+        sx={{
+          backgroundColor: '#0a0f1e',
+          background: 'linear-gradient(180deg, #0a0f1e 0%, #0f172a 100%)',
+          minHeight: '100%',
+        }}
+      >
+        {/* Header – same gradient as desktop */}
+        <Box
+          sx={{
+            background: 'linear-gradient(90deg, #064b76 0%, #3daa4a 100%)',
+            p: 2,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            minHeight: 70,
+          }}
+        >
+          <Box
+            onClick={() => {
+              navigate("/");
+              toggleDrawer(false)();
+            }}
+            sx={{ cursor: 'pointer', display: 'flex', alignItems: 'center', flex: 1, minWidth: 0 }}
+          >
+            <SelectContent />
+          </Box>
+          <IconButton
+            onClick={toggleDrawer(false)}
+            sx={{
+              color: 'white',
+              bgcolor: 'rgba(0,0,0,0.2)',
+              border: '1px solid rgba(255,255,255,0.2)',
+              '&:hover': { bgcolor: 'rgba(0,0,0,0.3)' },
+            }}
+          >
+            <CloseRoundedIcon />
+          </IconButton>
+        </Box>
 
-        <Divider />
+        {/* Navigation label – same as desktop */}
+        <Box sx={{ px: 3, pt: 3, pb: 1 }}>
+          <Typography
+            variant="overline"
+            sx={{
+              color: 'rgba(255,255,255,0.4)',
+              letterSpacing: 2,
+              fontSize: '0.7rem',
+              fontWeight: 600,
+            }}
+          >
+            Navigation
+          </Typography>
+        </Box>
 
-        {/* Menu Items */}
-        <Stack sx={{ flexGrow: 1 }}>
-          <List dense sx={{ px: 1, py: 0.5 }}>
-            {menuItems.map((item, i) => {
+        {/* Menu items – same style as desktop */}
+        <Box flexGrow={1} sx={{ py: 1, overflow: 'auto' }}>
+          <List component="nav" sx={{ px: 1.5, py: 1 }}>
+            {menuItems.map((item, index) => {
               const isAdvanced = item.path === "/admin/dashboard";
+              const isActive = location.pathname === item.path;
               return (
-                <React.Fragment key={i}>
-                  {isAdvanced && <Divider sx={{ my: 1 }} />}
-                  <Tooltip title={item.text} placement="right">
-                    <ListItemButton
-                      selected={location.pathname === item.path}
-                      onClick={() => {
-                        navigate(item.path);
-                        toggleDrawer(false)();
+                <React.Fragment key={index}>
+                  {isAdvanced && (
+                    <Box sx={{ px: 2, py: 0.5 }}>
+                      <Divider sx={{ borderColor: 'rgba(51, 167, 73, 0.2)' }} />
+                    </Box>
+                  )}
+                  <ListItemButton
+                    selected={isActive}
+                    onClick={() => {
+                      navigate(item.path);
+                      toggleDrawer(false)();
+                    }}
+                    sx={{
+                      justifyContent: 'initial',
+                      px: 2,
+                      py: 1.5,
+                      my: 0.5,
+                      borderRadius: 2,
+                      position: 'relative',
+                      overflow: 'hidden',
+                      backgroundColor: isActive ? 'rgba(51, 167, 73, 0.15)' : 'transparent',
+                      '&::before': isActive ? {
+                        content: '""',
+                        position: 'absolute',
+                        left: 0,
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        width: 4,
+                        height: '60%',
+                        borderRadius: '0 4px 4px 0',
+                        background: 'linear-gradient(180deg, #C7DA2C 0%, #33A749 100%)',
+                      } : {},
+                      '&:hover': {
+                        backgroundColor: isActive ? 'rgba(51, 167, 73, 0.2)' : 'rgba(51, 167, 73, 0.08)',
+                      },
+                    }}
+                  >
+                    <ListItemIcon
+                      sx={{
+                        minWidth: 0,
+                        mr: 2,
+                        justifyContent: 'center',
+                        color: isActive ? '#33A749' : 'rgba(255,255,255,0.6)',
                       }}
-                      sx={{ borderRadius: 1, my: 0.25, minHeight: 42 }}
                     >
-                      <ListItemIcon sx={{ minWidth: 32 }}>
-                        {item.icon && React.createElement(item.icon)}
-                      </ListItemIcon>
-                      <ListItemText
-                        primary={item.text}
-                        primaryTypographyProps={{ variant: "body2" }}
-                      />
-                    </ListItemButton>
-                  </Tooltip>
+                      {item.icon && React.createElement(item.icon, { sx: { fontSize: 22 } })}
+                    </ListItemIcon>
+                    <ListItemText
+                      primary={item.text}
+                      primaryTypographyProps={{
+                        fontSize: '0.9rem',
+                        fontWeight: isActive ? 600 : 400,
+                        color: isActive ? '#fff' : 'rgba(255,255,255,0.8)',
+                      }}
+                    />
+                  </ListItemButton>
                 </React.Fragment>
               );
             })}
           </List>
-          <Divider />
-        </Stack>
+        </Box>
 
-        {/* Footer Actions */}
+        {/* Divider – same as desktop */}
+        <Box sx={{ px: 2 }}>
+          <Divider sx={{
+            borderColor: 'rgba(51, 167, 73, 0.2)',
+            '&::before, &::after': { borderColor: 'rgba(51, 167, 73, 0.2)' },
+          }} />
+        </Box>
+
+        {/* Footer – Profile + Logout directly (no 3-dots menu) */}
         <Stack spacing={1} sx={{ p: 2 }}>
           {(role === "admin" || role === "initiator" || role === "delegate") && (
             <Button
@@ -172,16 +288,83 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
                 toggleDrawer(false)();
                 setTimeout(openDialog, 300);
               }}
+              sx={{
+                bgcolor: 'rgba(51, 167, 73, 0.9)',
+                '&:hover': { bgcolor: 'rgba(51, 167, 73, 1)' },
+              }}
             >
               Add Project
             </Button>
           )}
 
-          <Box mt={2} pt={1} borderTop="1px solid" borderColor="divider">
-            <OptionsMenu />
-          </Box>
+          <Stack
+            direction="row"
+            alignItems="center"
+            sx={{
+              p: 1.5,
+              borderRadius: 2,
+              bgcolor: 'rgba(30, 42, 58, 0.5)',
+              border: '1px solid rgba(51, 167, 73, 0.15)',
+            }}
+          >
+            <Avatar
+              alt={fullName}
+              src="/static/images/avatar/7.jpg"
+              sx={{
+                width: 42,
+                height: 42,
+                border: '3px solid',
+                borderColor: getRoleBadgeColor(role),
+                boxShadow: `0 0 12px ${getRoleBadgeColor(role)}40`,
+              }}
+            />
+            <Box sx={{ flex: 1, minWidth: 0, ml: 1.5, overflow: 'hidden' }}>
+              <Typography variant="body2" fontWeight={600} sx={{ color: 'white', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {fullName || userData?.username}
+              </Typography>
+              <Stack direction="row" alignItems="center" spacing={0.5}>
+                {getRoleIcon(role)}
+                <Typography variant="caption" sx={{ color: getRoleBadgeColor(role), textTransform: 'capitalize', fontWeight: 500 }}>
+                  {role || "Guest"}
+                </Typography>
+              </Stack>
+            </Box>
+          </Stack>
+
+          <Stack direction="row" spacing={1}>
+            <Button
+              fullWidth
+              variant="outlined"
+              size="small"
+              onClick={() => {
+                navigate('/profile');
+                toggleDrawer(false)();
+              }}
+              sx={{
+                borderColor: 'rgba(51, 167, 73, 0.5)',
+                color: 'rgba(255,255,255,0.9)',
+                '&:hover': { borderColor: '#33A749', bgcolor: 'rgba(51, 167, 73, 0.1)' },
+              }}
+            >
+              Profile
+            </Button>
+            <Button
+              fullWidth
+              variant="outlined"
+              size="small"
+              startIcon={<LogoutRoundedIcon />}
+              onClick={handleLogout}
+              sx={{
+                borderColor: 'rgba(239, 68, 68, 0.5)',
+                color: 'rgba(255,255,255,0.9)',
+                '&:hover': { borderColor: '#ef4444', bgcolor: 'rgba(239, 68, 68, 0.15)' },
+              }}
+            >
+              Logout
+            </Button>
+          </Stack>
         </Stack>
-      </Stack>
+      </Box>
     </Drawer>
   );
 }
