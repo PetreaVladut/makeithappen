@@ -11,7 +11,6 @@ import {
   Link,
   useTheme,
   CircularProgress,
-  IconButton,
   Button,
   Snackbar,
   Alert,
@@ -126,7 +125,7 @@ function PhoneFieldProfile({ value, onChange, disabled }) {
           <TextField
             {...params}
             placeholder="+40"
-            sx={{ minWidth: 180 }}
+            sx={{ minWidth: { xs: 145, sm: 180 } }}
             size="small"
           />
         )}
@@ -183,13 +182,15 @@ export default function ProfilePage() {
   const [cvUrl, setCvUrl] = React.useState(null);
 
 
-  const canEdit = !profileData.username?.endsWith("_euvt");
+  const isEuvtUser = profileData.username?.endsWith("_euvt");
   // Students with e-UVT imported data (specialization, year, program) cannot edit Institution/Company or Position
   const isStudentWithEuvtData =
     profileData.role === "student" &&
     (profileData.username?.endsWith("_euvt") ||
       !!(profileData.specialization || profileData.study_year || profileData.study_program));
   const lockInstitutionAndPosition = isStudentWithEuvtData;
+  // e-UVT users can only edit Phone number
+  const onlyPhoneEditable = isEuvtUser;
 
   const handleEdit = () => {
     setEditedData({
@@ -213,14 +214,13 @@ export default function ProfilePage() {
 
   const handleSave = async () => {
     try {
-      const payload = {
-        faculty: editedData.faculty,
-        phone: editedData.phone,
-      };
-      if (!lockInstitutionAndPosition) {
-        payload.university = editedData.university;
-        payload.position = editedData.position;
-      }
+      const payload = onlyPhoneEditable
+        ? { phone: editedData.phone }
+        : {
+            faculty: editedData.faculty,
+            phone: editedData.phone,
+            ...(lockInstitutionAndPosition ? {} : { university: editedData.university, position: editedData.position }),
+          };
       const response = await axios.patch(
         "/api/auth/me/",
         payload,
@@ -233,9 +233,11 @@ export default function ProfilePage() {
       );
       setProfileData(prev => ({
         ...prev,
-        faculty: editedData.faculty,
-        phone: editedData.phone,
-        ...(lockInstitutionAndPosition ? {} : { university: editedData.university, position: editedData.position }),
+        ...(onlyPhoneEditable ? { phone: editedData.phone } : {
+          faculty: editedData.faculty,
+          phone: editedData.phone,
+          ...(lockInstitutionAndPosition ? {} : { university: editedData.university, position: editedData.position }),
+        }),
       }));
       setIsEditing(false);
       setSaveStatus({
@@ -363,21 +365,25 @@ export default function ProfilePage() {
                 : 'background.default',
           }}>
           <Stack
-            direction={{ xs: 'column', sm: 'row' }}
+            direction="row"
             justifyContent="space-between"
-            alignItems={{ xs: 'flex-start', sm: 'center' }}
+            alignItems="center"
             mb={2}
+            sx={{ flexWrap: 'nowrap', gap: 1 }}
           >
-            <Typography variant="h6" color="text.primary">
+            <Typography variant="h6" color="text.primary" sx={{ minWidth: 0, flexShrink: 0 }}>
               Personal Info
             </Typography>
-            {canEdit && (
-              <IconButton
-                onClick={isEditing ? handleSave : handleEdit}
-                color={isEditing ? 'success' : 'primary'}>
-                {isEditing ? <SaveIcon /> : <EditIcon />}
-              </IconButton>
-            )}
+            <Button
+              onClick={isEditing ? handleSave : handleEdit}
+              variant={isEditing ? "contained" : "outlined"}
+              color={isEditing ? "success" : "primary"}
+              startIcon={isEditing ? <SaveIcon /> : <EditIcon />}
+              size="small"
+              sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+            >
+              {isEditing ? "Save changes" : "Edit profile"}
+            </Button>
           </Stack>
           <Divider sx={{ mb: 3 }} />
 
@@ -452,7 +458,7 @@ export default function ProfilePage() {
                     onChange={e =>
                       setEditedData(prev => ({ ...prev, university: e.target.value }))
                     }
-                    disabled={!isEditing || lockInstitutionAndPosition}
+                    disabled={!isEditing || lockInstitutionAndPosition || onlyPhoneEditable}
                   />
                   <TextField
                     label="Faculty"
@@ -462,7 +468,7 @@ export default function ProfilePage() {
                     onChange={e =>
                       setEditedData(prev => ({ ...prev, faculty: e.target.value }))
                     }
-                    disabled={!isEditing}
+                    disabled={!isEditing || onlyPhoneEditable}
                   />
                 </Stack>
               ) : (
@@ -476,9 +482,22 @@ export default function ProfilePage() {
                   onChange={e =>
                     setEditedData(prev => ({ ...prev, university: e.target.value }))
                   }
-                  disabled={!isEditing || lockInstitutionAndPosition}
+                  disabled={!isEditing || lockInstitutionAndPosition || onlyPhoneEditable}
                 />
               )}
+
+              <TextField
+                label="Position"
+                fullWidth
+                size="small"
+                value={isEditing ? editedData.position : profileData.position}
+                onChange={e =>
+                  setEditedData(prev => ({ ...prev, position: e.target.value }))
+                }
+                disabled={!isEditing || lockInstitutionAndPosition || onlyPhoneEditable}
+                placeholder="e.g., Software Engineer, Student, Manager, etc."
+                sx={{ mb: 2 }}
+              />
 
               <Box sx={{ mb: 2 }}>
                 <Typography variant="caption" sx={{ mb: 0.5, display: 'block' }}>
@@ -490,19 +509,6 @@ export default function ProfilePage() {
                   disabled={!isEditing}
                 />
               </Box>
-
-              <TextField
-                label="Position"
-                fullWidth
-                size="small"
-                value={isEditing ? editedData.position : profileData.position}
-                onChange={e =>
-                  setEditedData(prev => ({ ...prev, position: e.target.value }))
-                }
-                disabled={!isEditing || lockInstitutionAndPosition}
-                placeholder="e.g., Software Engineer, Student, Manager, etc."
-                sx={{ mb: 2 }}
-              />
 
               {/* Academic Information (e-UVT students only) */}
               {(profileData.faculty || profileData.study_type || profileData.study_program || profileData.specialization || profileData.study_year) && (
@@ -518,33 +524,37 @@ export default function ProfilePage() {
                     backdropFilter: 'blur(10px)',
                   }}
                 >
-                  <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2 }}>
+                  <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 2, flexWrap: 'wrap', gap: 0.75 }}>
                     <Box
                       sx={{
-                        width: 32,
-                        height: 32,
+                        width: { xs: 36, sm: 32 },
+                        height: { xs: 36, sm: 32 },
+                        minWidth: { xs: 36, sm: 32 },
+                        minHeight: { xs: 36, sm: 32 },
                         borderRadius: '50%',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         background: 'linear-gradient(135deg, #1976d2 0%, #9c27b0 100%)',
+                        flexShrink: 0,
                       }}
                     >
-                      <SchoolIcon sx={{ fontSize: '1.1rem', color: '#fff' }} />
+                      <SchoolIcon sx={{ fontSize: { xs: '1.25rem', sm: '1.1rem' }, color: '#fff' }} />
                     </Box>
-                    <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 700, color: 'text.primary', flex: 1, minWidth: 0 }}>
                       Academic Information
                     </Typography>
                     <Box
                       sx={{
-                        px: 1,
-                        py: 0.25,
+                        px: 1.25,
+                        py: 0.35,
                         borderRadius: 1,
                         bgcolor: theme.palette.mode === 'dark' ? 'rgba(0, 200, 83, 0.2)' : 'rgba(0, 200, 83, 0.1)',
                         border: '1px solid rgba(0, 200, 83, 0.3)',
+                        flexShrink: 0,
                       }}
                     >
-                      <Typography variant="caption" sx={{ color: '#00c853', fontWeight: 600, fontSize: '0.65rem' }}>
+                      <Typography variant="caption" sx={{ color: '#00c853', fontWeight: 600, fontSize: '0.65rem', whiteSpace: 'nowrap' }}>
                         e-UVT
                       </Typography>
                     </Box>

@@ -613,6 +613,11 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                                 <Box key={idx} sx={{ mb: 1.5, ml: 1 }}>
                                     <Typography variant="body2" fontWeight="bold" color="white">
                                         • {getFacultyLabel(res.faculty)}
+                                        {res.study_type && (
+                                            <Typography component="span" variant="caption" sx={{ ml: 0.5, color: 'text.secondary' }}>
+                                                ({res.study_type})
+                                            </Typography>
+                                        )}
                                     </Typography>
                                     {res.specializations && res.specializations.length > 0 ? (
                                         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 2, mt: 0.5 }}>

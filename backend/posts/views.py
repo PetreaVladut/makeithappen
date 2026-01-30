@@ -159,33 +159,34 @@ def get_uvt_collective_posts(request):
     filtered_posts = []
     user_faculty = profile.faculty.strip().lower() if profile.faculty else ""
     user_specialization = profile.specialization.strip().lower() if profile.specialization else ""
+    user_study_type = (profile.study_type or '').strip().lower()
+    user_year = (profile.study_year or '').strip() if getattr(profile, 'study_year', None) else ''
 
     for post in posts:
         # If no restrictions are defined, assume it's open to all UVT students
         if not post.uvt_restrictions:
             filtered_posts.append(post)
             continue
-            
+
         is_eligible = False
         for restriction in post.uvt_restrictions:
             res_faculty = restriction.get('faculty', '').strip().lower()
+            if not res_faculty or user_faculty != res_faculty:
+                continue
+            res_study_type = (restriction.get('study_type') or '').strip().lower()
+            if res_study_type and user_study_type != res_study_type:
+                continue
+            res_years = restriction.get('years') or []
+            if res_years and (not user_year or str(user_year).strip() not in [str(y).strip() for y in res_years]):
+                continue
             res_specs = [s.strip().lower() for s in restriction.get('specializations', [])]
-            
-            # Check Faculty Match
-            # We use 'in' to handle potential minor naming variations if necessary, 
-            # but usually exact match after normalization is preferred for strictness. 
-            # Here we assume exact match on normalized strings.
-            if res_faculty == user_faculty:
-                # If no specializations listed, it's open for the whole faculty
-                if not res_specs:
-                    is_eligible = True
-                    break
-                
-                # Check Specialization Match
-                if user_specialization in res_specs:
-                    is_eligible = True
-                    break
-        
+            if not res_specs:
+                is_eligible = True
+                break
+            if user_specialization in res_specs:
+                is_eligible = True
+                break
+
         if is_eligible:
             filtered_posts.append(post)
 

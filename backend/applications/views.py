@@ -291,33 +291,34 @@ def apply_team_to_idea(request, idea_id):
                 "error": "This project is exclusively for students from West University of Timisoara."
             }, status=status.HTTP_403_FORBIDDEN)
             
-        # Check faculty restrictions (and year when present)
+        # Check faculty restrictions (faculty, study_type/TIPSTUDII, specializations, years)
         if idea.uvt_restrictions:
-            user_faculty = profile.faculty
-            user_spec = profile.specialization
+            user_faculty = (profile.faculty or '').strip()
+            user_spec = (profile.specialization or '').strip()
+            user_study_type = (profile.study_type or '').strip()
             user_year = (profile.study_year or '').strip() if getattr(profile, 'study_year', None) else ''
             
             allowed = False
             for restriction in idea.uvt_restrictions:
-                # Check faculty match (case-insensitive)
-                r_faculty = restriction.get('faculty', '')
-                if user_faculty and r_faculty and user_faculty.lower() == r_faculty.lower():
-                    # If faculty matches, check specializations
-                    allowed_specs = [s.lower() for s in restriction.get('specializations', [])]
-                    if not allowed_specs or (user_spec and user_spec.lower() in allowed_specs):
-                        # If restriction has years, user's study_year must be in the list
-                        allowed_years = restriction.get('years') or []
-                        if not allowed_years:
-                            allowed = True
-                            break
-                        if user_year and str(user_year) in [str(y).strip() for y in allowed_years]:
-                            allowed = True
-                            break
+                r_faculty = (restriction.get('faculty') or '').strip()
+                if not user_faculty or not r_faculty or user_faculty.lower() != r_faculty.lower():
+                    continue
+                r_study_type = (restriction.get('study_type') or '').strip()
+                if r_study_type and user_study_type.lower() != r_study_type.lower():
+                    continue
+                allowed_specs = [s.strip().lower() for s in restriction.get('specializations', [])]
+                if allowed_specs and (not user_spec or user_spec.lower() not in allowed_specs):
+                    continue
+                allowed_years = restriction.get('years') or []
+                if allowed_years and (not user_year or str(user_year) not in [str(y).strip() for y in allowed_years]):
+                    continue
+                allowed = True
+                break
             
             if not allowed:
                  return Response({
-                    "error": "This project is restricted to specific faculties, specializations or years.",
-                    "details": f"Your faculty '{user_faculty}', specialization '{user_spec}' or year '{user_year}' is not eligible for this project."
+                    "error": "This project is restricted to specific faculties, study types, specializations or years.",
+                    "details": f"Your faculty '{user_faculty}', study type '{user_study_type}', specialization '{user_spec}' or year '{user_year}' is not eligible for this project."
                 }, status=status.HTTP_403_FORBIDDEN)
     
     # Check if team already applied

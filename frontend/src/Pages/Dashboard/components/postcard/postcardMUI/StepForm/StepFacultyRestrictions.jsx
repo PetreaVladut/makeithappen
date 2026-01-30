@@ -21,15 +21,34 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
 import PolicyIcon from '@mui/icons-material/Policy';
 
-import { UVT_FACULTIES_DATA, UVT_FACULTY_YEARS, getFacultyLabel as getFacultyLabelUtil, getSpecLabel as getSpecLabelUtil } from "../utils/uvtFacultiesData.js";
+import { UVT_FACULTIES_DATA, UVT_FACULTY_STUDY_YEARS, getYearsForFacultyAndStudyType, getSpecsForFacultyAndStudyType, getFacultyLabel as getFacultyLabelUtil, getSpecLabel as getSpecLabelUtil } from "../utils/uvtFacultiesData.js";
+
+// Ordinea tipurilor de studii în UI: licență → masterat → doctorat
+const STUDY_TYPE_ORDER = ["licenţă", "licență", "masterat", "doctorat"];
+function sortStudyTypes(types) {
+  return [...types].sort((a, b) => {
+    const ai = STUDY_TYPE_ORDER.findIndex((k) => a.toLowerCase().includes(k));
+    const bi = STUDY_TYPE_ORDER.findIndex((k) => b.toLowerCase().includes(k));
+    if (ai === -1 && bi === -1) return (a || "").localeCompare(b || "");
+    if (ai === -1) return 1;
+    if (bi === -1) return -1;
+    return ai - bi;
+  });
+}
 
 const StepFacultyRestrictions = ({ data, setData }) => {
     const [selectedFaculty, setSelectedFaculty] = useState("");
+    const [selectedStudyType, setSelectedStudyType] = useState("");
     const [selectedSpecs, setSelectedSpecs] = useState([]);
     const [selectedYears, setSelectedYears] = useState([]);
     const [editingIndex, setEditingIndex] = useState(null);
 
-    const availableYears = selectedFaculty ? (UVT_FACULTY_YEARS[selectedFaculty] || []) : [];
+    const studyTypesForFaculty = selectedFaculty && UVT_FACULTY_STUDY_YEARS[selectedFaculty]
+        ? sortStudyTypes(Object.keys(UVT_FACULTY_STUDY_YEARS[selectedFaculty]))
+        : [];
+    const availableYears = getYearsForFacultyAndStudyType(selectedFaculty, selectedStudyType || null);
+    const availableSpecs = getSpecsForFacultyAndStudyType(selectedFaculty, selectedStudyType || null);
+    const availableSpecKeys = Object.keys(availableSpecs);
     const isEditing = editingIndex !== null;
 
     useEffect(() => {
@@ -40,13 +59,22 @@ const StepFacultyRestrictions = ({ data, setData }) => {
 
     useEffect(() => {
         if (!isEditing) setSelectedYears([]);
+        setSelectedStudyType("");
     }, [selectedFaculty, isEditing]);
+
+    // La schimbarea tipului de studii, păstrează doar specializările care există pentru noul tip
+    useEffect(() => {
+        if (!selectedFaculty) return;
+        const keys = Object.keys(getSpecsForFacultyAndStudyType(selectedFaculty, selectedStudyType || null));
+        setSelectedSpecs(prev => prev.filter(s => keys.includes(s)));
+    }, [selectedFaculty, selectedStudyType]);
 
     const handleStartEdit = (fIndex) => {
         const restriction = data.uvt_restrictions[fIndex];
         if (!restriction) return;
         setEditingIndex(fIndex);
         setSelectedFaculty(restriction.faculty || "");
+        setSelectedStudyType(restriction.study_type || "");
         setSelectedSpecs(restriction.specializations || []);
         setSelectedYears(restriction.years || []);
     };
@@ -54,15 +82,19 @@ const StepFacultyRestrictions = ({ data, setData }) => {
     const handleCancelEdit = () => {
         setEditingIndex(null);
         setSelectedFaculty("");
+        setSelectedStudyType("");
         setSelectedSpecs([]);
         setSelectedYears([]);
     };
+
+    const matchRestriction = (r) => r.faculty === selectedFaculty && (r.study_type || "") === (selectedStudyType || "");
 
     const handleAddOrUpdateRestriction = () => {
         if (!selectedFaculty) return;
         const newRestrictions = [...(data.uvt_restrictions || [])];
         const yearsToAdd = availableYears.length > 0 ? selectedYears : [];
         const entry = { faculty: selectedFaculty, specializations: selectedSpecs };
+        if (selectedStudyType) entry.study_type = selectedStudyType;
         if (yearsToAdd.length > 0) entry.years = yearsToAdd;
 
         if (isEditing) {
@@ -72,7 +104,7 @@ const StepFacultyRestrictions = ({ data, setData }) => {
             return;
         }
 
-        const existingIndex = newRestrictions.findIndex(r => r.faculty === selectedFaculty);
+        const existingIndex = newRestrictions.findIndex(matchRestriction);
         if (existingIndex >= 0) {
             if (selectedSpecs.length === 0) {
                 newRestrictions[existingIndex].specializations = [];
@@ -92,6 +124,7 @@ const StepFacultyRestrictions = ({ data, setData }) => {
 
         setData({ ...data, uvt_restrictions: newRestrictions });
         setSelectedFaculty("");
+        setSelectedStudyType("");
         setSelectedSpecs([]);
         setSelectedYears([]);
     };
@@ -193,7 +226,7 @@ const StepFacultyRestrictions = ({ data, setData }) => {
                     <SchoolIcon fontSize="small" /> Define Eligibility Rules
                 </Typography>
 
-                {/* Faculty selector */}
+                {/* 1. Faculty */}
                 <FormControl fullWidth size="small" sx={{ ...inputStyles, mb: 2 }}>
                     <InputLabel>Select Faculty</InputLabel>
                     <Select
@@ -210,20 +243,40 @@ const StepFacultyRestrictions = ({ data, setData }) => {
                     </Select>
                 </FormControl>
 
-                {/* Specialization multi-select */}
+                {/* 2. Study type (TIPSTUDII) – apoi specializările sunt filtrate după tip */}
+                {selectedFaculty && (
+                    <FormControl fullWidth size="small" sx={{ mb: 2, ...inputStyles }}>
+                        <InputLabel id="study-type-label">Study type</InputLabel>
+                        <Select
+                            labelId="study-type-label"
+                            value={selectedStudyType}
+                            label="Study type (TIPSTUDII)"
+                            onChange={(e) => setSelectedStudyType(e.target.value)}
+                            MenuProps={{ PaperProps: { sx: { bgcolor: '#1e2a3a', color: 'white' } } }}
+                        >
+                            <MenuItem value="">All types of studies</MenuItem>
+                            {studyTypesForFaculty.map((st) => (
+                                <MenuItem key={st} value={st}>{st}</MenuItem>
+                            ))}
+                        </Select>
+                    </FormControl>
+                )}
+
+                {/* 3. Specializations – filtrate după facultate + tip studii (Toate tipurile = toate specializările) */}
                 <Autocomplete
                     multiple
                     size="small"
                     disabled={!selectedFaculty}
-                    options={(selectedFaculty && UVT_FACULTIES_DATA[selectedFaculty]) ? Object.keys(UVT_FACULTIES_DATA[selectedFaculty].specs) : []}
-                    getOptionLabel={(option) => {
-                        // option is the RO key
-                        return (selectedFaculty && UVT_FACULTIES_DATA[selectedFaculty]) ? getSpecLabel(selectedFaculty, option) : option;
-                    }}
+                    options={availableSpecKeys}
+                    getOptionLabel={(option) => (selectedFaculty ? getSpecLabel(selectedFaculty, option) : option)}
                     value={selectedSpecs}
                     onChange={(_, newValue) => setSelectedSpecs(newValue)}
                     renderInput={(params) => (
-                        <TextField {...params} label={selectedFaculty ? "Select Specializations" : "First select a faculty"} sx={inputStyles} />
+                        <TextField
+                            {...params}
+                            label={!selectedFaculty ? "Selectează mai întâi facultatea" : selectedStudyType ? `Specializări (${selectedStudyType})` : "Select Specializations"}
+                            sx={inputStyles}
+                        />
                     )}
                     renderTags={(value, getTagProps) =>
                         value.map((option, index) => (
@@ -324,6 +377,11 @@ const StepFacultyRestrictions = ({ data, setData }) => {
                                 <Box display="flex" justifyContent="space-between" alignItems="center" mb={1}>
                                     <Typography variant="body2" color="#90caf9" fontWeight={600}>
                                         {getFacultyLabel(restriction.faculty)}
+                                        {restriction.study_type && (
+                                            <Typography component="span" variant="caption" sx={{ ml: 1, color: 'rgba(255,255,255,0.7)' }}>
+                                                ({restriction.study_type})
+                                            </Typography>
+                                        )}
                                         {editingIndex === fIndex && (
                                             <Typography component="span" variant="caption" color="#3daa4a" sx={{ ml: 1, fontStyle: 'italic' }}>
                                                 (editing)
