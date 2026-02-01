@@ -167,7 +167,9 @@ export default function SideMenu() {
     const renderMenuItems = (items) => (
         <List component="nav" sx={{ px: 1.5, py: 1 }}>
             {items.map((item, index) => {
-                const isActive = location.pathname === item.path;
+                const isActive =
+                    location.pathname === item.path ||
+                    (item.path === "/uvt-projects" && location.pathname.startsWith("/uvt-projects"));
                 const isHovered = hoveredItem === index;
 
                 return (

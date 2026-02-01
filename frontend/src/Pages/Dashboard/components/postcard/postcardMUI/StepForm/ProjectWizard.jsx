@@ -141,6 +141,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         if (formData.uvt_restrictions && formData.uvt_restrictions.length > 0) {
                             payload.append("uvt_restrictions", JSON.stringify(formData.uvt_restrictions));
                         }
+                        payload.append("uvt_category", formData.uvt_category || "uncategorized");
                     }
 
                     // Include posted_on_behalf_of for delegate or admin when selected
@@ -165,6 +166,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         milestones: formData.milestones || [],
                         is_uvt_collective: formData.is_uvt_collective || false,
                         uvt_restrictions: formData.is_uvt_collective ? (formData.uvt_restrictions || []) : [],
+                        uvt_category: formData.is_uvt_collective ? (formData.uvt_category || null) : null,
                     };
 
                     // Include posted_on_behalf_of for delegate or admin when selected

@@ -35,6 +35,7 @@ const STEP_UVT = { label: "UVT Restrictions", icon: <PolicyIcon /> };
 const STEP_DESCRIPTION = { label: "Description", icon: <DescriptionIcon /> };
 const STEP_QUESTIONS = { label: "Questions", icon: <HelpIcon /> };
 const STEP_TEAM = { label: "Team & Final", icon: <GroupIcon /> };
+const STEP_FINAL = { label: "Final", icon: <GroupIcon /> }; // UVT Collective: no team applications
 
 const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
     const [currentStep, setCurrentStep] = useState(0);
@@ -52,7 +53,8 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
         team_application_questions: [],
         milestones: [],
         is_uvt_collective: false,
-        uvt_restrictions: []
+        uvt_restrictions: [],
+        uvt_category: null,
     });
     const [errors, setErrors] = useState({});
     const [backendErrors, setBackendErrors] = useState(null);
@@ -102,6 +104,23 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                 industryCode = found ? found.code : project.domain;
             }
 
+            const baseUrl = (typeof window !== "undefined" && window.location?.origin) ? window.location.origin : "";
+            const existingDocs = (project.documents || []).map((path) => ({
+                path,
+                name: path.split("/").pop() || path,
+                isExisting: true,
+                previewUrl: `${baseUrl}/media/${path}`,
+            }));
+            // Normalize questions to [{ text: "..." }] (StepQuestions expects .text); single object -> wrap in array
+            const toList = (v) => Array.isArray(v) ? v : v && typeof v === "object" && v !== null ? [v] : [];
+            const norm = (arr) => toList(arr).map((q) =>
+                typeof q === "string" ? { text: q } : { text: q?.text ?? q?.question ?? "" }
+            );
+            const application_questions = norm(project.application_questions);
+            const team_application_questions = norm(project.team_application_questions);
+            const milestones = toList(project.milestones).filter((m) => m && typeof m === "object" && m.date != null && m.title != null);
+            const rawUvt = project.uvt_restrictions;
+            const uvt_restrictions = Array.isArray(rawUvt) ? rawUvt : (rawUvt && typeof rawUvt === "object" ? [rawUvt] : []);
             setFormData(prev => ({
                 ...prev,
                 projectName: project.nume || project.title,
@@ -110,17 +129,19 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                 endDate: project.data_final || project.end,
                 description: project.descriere || project.description,
                 teamSize: project.nr_max_de_utilizatori ?? project.size ?? project.team_size ?? project.post?.size ?? 1,
-                application_questions: project.application_questions || [],
-                team_application_questions: project.team_application_questions || [],
-                milestones: project.milestones || [],
+                application_questions,
+                team_application_questions,
+                milestones,
+                documents: existingDocs,
                 is_uvt_collective: project.is_uvt_collective || false,
-                uvt_restrictions: project.uvt_restrictions || [],
+                uvt_restrictions,
+                uvt_category: (project.uvt_category_details && project.uvt_category_details.slug) || (project.uvt_category && typeof project.uvt_category === 'object' && project.uvt_category.slug) || (typeof project.uvt_category === 'number' ? null : project.uvt_category) || null,
             }));
         }
     }, [project, formData.industries]);
 
     const steps = formData.is_uvt_collective
-        ? [STEP_GENERAL, STEP_UVT, STEP_DESCRIPTION, STEP_QUESTIONS, STEP_TEAM]
+        ? [STEP_GENERAL, STEP_UVT, STEP_DESCRIPTION, STEP_QUESTIONS, STEP_FINAL]
         : [STEP_GENERAL, STEP_DESCRIPTION, STEP_QUESTIONS, STEP_TEAM];
 
     const getCurrentIndustryId = () => {
@@ -158,8 +179,16 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
 
         try {
             const industryId = getCurrentIndustryId();
-
-            const hasFiles = formData.documents && formData.documents.some(d => d instanceof File || d.file instanceof File);
+            const initialPaths = project.documents || [];
+            const keptExistingPaths = (formData.documents || [])
+                .filter((d) => d.isExisting && d.path)
+                .map((d) => d.path);
+            const documents_to_remove = initialPaths.filter((p) => !keptExistingPaths.includes(p));
+            const newFileItems = (formData.documents || []).filter(
+                (d) => d instanceof File || (d && d.file instanceof File)
+            );
+            const hasFiles = newFileItems.length > 0;
+            const hasDocumentsToRemove = documents_to_remove.length > 0;
 
             let payload;
 
@@ -181,12 +210,16 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                     if (formData.uvt_restrictions && formData.uvt_restrictions.length > 0) {
                         payload.append("uvt_restrictions", JSON.stringify(formData.uvt_restrictions));
                     }
+                    payload.append("uvt_category", formData.uvt_category || "uncategorized");
                 } else {
                     payload.append("is_uvt_collective", "false");
                     payload.append("uvt_restrictions", JSON.stringify([]));
                 }
 
-                formData.documents.forEach((item) => {
+                if (hasDocumentsToRemove) {
+                    payload.append("documents_to_remove", JSON.stringify(documents_to_remove));
+                }
+                newFileItems.forEach((item) => {
                     const file = item instanceof File ? item : item.file;
                     if (file) payload.append("documents", file);
                 });
@@ -202,8 +235,12 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                     team_application_questions: formData.team_application_questions || [],
                     milestones: formData.milestones || [],
                     is_uvt_collective: formData.is_uvt_collective || false,
-                    uvt_restrictions: formData.is_uvt_collective ? (formData.uvt_restrictions || []) : []
+                    uvt_restrictions: formData.is_uvt_collective ? (formData.uvt_restrictions || []) : [],
+                    uvt_category: formData.is_uvt_collective ? (formData.uvt_category || null) : null,
                 };
+                if (hasDocumentsToRemove) {
+                    payload.documents_to_remove = documents_to_remove;
+                }
             }
 
             const updated = await updatePost(project.id, payload);

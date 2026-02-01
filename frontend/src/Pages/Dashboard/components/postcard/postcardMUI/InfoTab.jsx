@@ -21,7 +21,7 @@ const industryList = [
 ];
 
 const InfoTab = ({ data, authorName }) => {
-    const { projectName, domain, teamSize, startDate, endDate } = data;
+    const { projectName, domain, teamSize, startDate, endDate, is_uvt_collective } = data;
     const [isLiked, setIsLiked] = useState(false);
     const [isFavorite, setIsFavorite] = useState(false);
     const [individualApplicants, setIndividualApplicants] = useState(0);
@@ -72,10 +72,12 @@ const InfoTab = ({ data, authorName }) => {
             <Divider sx={{ my: isMobile ? 1.5 : 2 }} />
 
             <Box display="flex" flexWrap="wrap" gap={2} justifyContent="center" mb={3}>
-                {[`Category: ${domainLabel}`,
+                {[
+                    `Category: ${domainLabel}`,
                     `Individual Applicants: ${individualApplicants}`,
-                    `Team Applicants: ${teamApplicants}`,
-                    `Team Size: ${teamSize}`].map((text, idx) => (
+                    ...(!is_uvt_collective ? [`Team Applicants: ${teamApplicants}`] : []),
+                    `Team Size: ${teamSize}`,
+                ].map((text, idx) => (
                     <Paper
                         key={idx}
                         sx={{ p: 2, ...glassStyle }}

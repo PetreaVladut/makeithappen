@@ -204,7 +204,9 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
           <List component="nav" sx={{ px: 1.5, py: 1 }}>
             {menuItems.map((item, index) => {
               const isAdvanced = item.path === "/admin/dashboard";
-              const isActive = location.pathname === item.path;
+              const isActive =
+                  location.pathname === item.path ||
+                  (item.path === "/uvt-projects" && location.pathname.startsWith("/uvt-projects"));
               return (
                 <React.Fragment key={index}>
                   {isAdvanced && (

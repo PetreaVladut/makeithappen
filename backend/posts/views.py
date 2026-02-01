@@ -1,9 +1,11 @@
+import json
 import os
 import random
 import string
 from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.db.models import Max
 from django.shortcuts import render, get_object_or_404
 from django.utils import timezone
 from django.core.mail import send_mail
@@ -12,8 +14,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from applications.models import Notification, IdeaApplication, TeamApplication
-from .models import IdeaPost, Industry, TeamMember, Team
-from .post_serializers import PostSerializer, IndustrySerializer, TeamSerializer, PublicPostSerializer
+from .models import IdeaPost, Industry, TeamMember, Team, UVTProjectCategory
+from .post_serializers import PostSerializer, IndustrySerializer, TeamSerializer, PublicPostSerializer, UVTProjectCategorySerializer
 
 def send_notification(user, message, subject="New notification - MakeItHappen"):
     Notification.objects.create(user=user, message=message)
@@ -46,13 +48,39 @@ def create_post(request):
         return Response({"error": "Permission denied."}, status=status.HTTP_403_FORBIDDEN)
     
     
-    # Security: Only admins can create UVT collective projects
-    data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
-    if role != 'admin':
-        # Force is_uvt_collective to False for non-admins
-        if 'is_uvt_collective' in data:
-            data['is_uvt_collective'] = False
-    
+    # Initiators and delegates can create UVT collective projects; they go to pending (admin approval).
+    # Admins create UVT collective projects as published immediately.
+    # Build plain dict from request.data; multipart often gives list per key (e.g. ["test"]), so unpack single-element lists.
+    raw = request.data
+    data = {}
+    if hasattr(raw, 'items'):
+        for k, v in raw.items():
+            if k == 'documents':
+                continue  # Handled via request.FILES in serializer create()
+            if isinstance(v, list):
+                data[k] = v[0] if len(v) == 1 else v
+            else:
+                data[k] = v
+    elif isinstance(raw, dict):
+        data = {k: v for k, v in raw.items() if k != 'documents'}
+    else:
+        data = {}
+
+    # Unpack single-element lists (multipart parsers sometimes send each value as a list)
+    for k in list(data.keys()):
+        if isinstance(data[k], list) and len(data[k]) == 1:
+            data[k] = data[k][0]
+
+    # Coerce string booleans and numbers from FormData for serializer
+    if isinstance(data.get('is_uvt_collective'), str):
+        data['is_uvt_collective'] = data['is_uvt_collective'].lower() in ('true', '1', 'yes')
+    if isinstance(data.get('industrie'), str) and data.get('industrie').isdigit():
+        data['industrie'] = int(data['industrie'])
+    if isinstance(data.get('nr_max_de_utilizatori'), str) and data.get('nr_max_de_utilizatori').isdigit():
+        data['nr_max_de_utilizatori'] = int(data['nr_max_de_utilizatori'])
+    if isinstance(data.get('posted_on_behalf_of'), str) and data.get('posted_on_behalf_of').isdigit():
+        data['posted_on_behalf_of'] = int(data['posted_on_behalf_of'])
+
     # For delegate role: validate that they specified who they're posting on behalf of
     if role == 'delegate':
         posted_on_behalf_of_id = data.get('posted_on_behalf_of')
@@ -68,15 +96,32 @@ def create_post(request):
         except User.DoesNotExist:
             return Response({"error": "The specified user does not exist."}, status=status.HTTP_404_NOT_FOUND)
             
-    # Parse uvt_restrictions if it's a string (e.g. from FormData)
-    if 'uvt_restrictions' in data and isinstance(data['uvt_restrictions'], str):
-        try:
-            import json
-            data['uvt_restrictions'] = json.loads(data['uvt_restrictions'])
-        except ValueError:
-            pass # Let serializer handle the error or use default
+    # Parse JSON fields when sent as strings (FormData sends everything as string)
+    for key in ('uvt_restrictions', 'application_questions', 'team_application_questions', 'milestones'):
+        if key in data and isinstance(data.get(key), str):
+            try:
+                data[key] = json.loads(data[key])
+            except (ValueError, TypeError):
+                if key == 'uvt_restrictions':
+                    data[key] = []
+                else:
+                    data[key] = []
 
-    
+    # Parse uvt_category: accept id (int) or slug (str); slug "uncategorized" or null => no category
+    if 'uvt_category' in data and data['uvt_category'] is not None:
+        ucat = data['uvt_category']
+        if isinstance(ucat, str) and ucat.strip().lower() in ('', 'uncategorized'):
+            data['uvt_category'] = None
+        elif isinstance(ucat, str):
+            try:
+                cat = UVTProjectCategory.objects.get(slug=ucat.strip())
+                data['uvt_category'] = cat.id
+            except UVTProjectCategory.DoesNotExist:
+                data['uvt_category'] = None
+        # int already valid for serializer
+    elif data.get('is_uvt_collective'):
+        data['uvt_category'] = None  # default to Uncategorized (null)
+
     serializer = PostSerializer(data=data, context={'request': request})
     if serializer.is_valid():
         # Determine pending status: delegate behaves like initiator (posts need approval)
@@ -91,7 +136,10 @@ def create_post(request):
         
         # Custom message for UVT collective projects
         if post.is_uvt_collective:
-            mesaj = f"Your UVT collective project '{post.nume}' has been created successfully! It will be visible only in the UVT Projects tab for West University of Timisoara students."
+            if role == 'admin':
+                mesaj = f"Your UVT collective project '{post.nume}' has been created successfully! It will be visible in the UVT Projects tab for West University of Timisoara students."
+            else:
+                mesaj = f"Your UVT collective project '{post.nume}' has been submitted for processing. An administrator will review it; once approved, it will be visible in the UVT Projects tab."
         else:
             mesaj = f"Your idea '{post.nume}' has been created successfully and has been submitted for processing! You will be able to see it in your projects list shortly!"
         
@@ -131,10 +179,11 @@ def get_uvt_collective_posts(request):
     user = request.user
     profile = getattr(user, 'profile', None)
     
-    # Admins can always access
+    # Admins can always access; initiators can see UVT projects (but cannot apply)
     is_admin = profile and profile.role == 'admin'
+    is_initiator = profile and profile.role == 'initiator'
     
-    # Check if user is from UVT
+    # Check if user is from UVT (for applying; initiators only view)
     is_uvt_student = (
         profile and 
         profile.university and 
@@ -142,16 +191,24 @@ def get_uvt_collective_posts(request):
         (user.email and user.email.endswith('@e-uvt.ro'))
     )
     
-    if not is_uvt_student and not is_admin:
+    if not is_uvt_student and not is_admin and not is_initiator:
         return Response(
             {"error": "This section is exclusively for students from West University of Timisoara."},
             status=status.HTTP_403_FORBIDDEN
         )
-    
+
     posts = IdeaPost.objects.filter(enable_disable=True, is_uvt_collective=True).order_by("-created_at")
 
-    # If admin, return all
-    if is_admin:
+    # Optional filter by category slug (query param: category=slug)
+    category_slug = request.query_params.get('category', '').strip()
+    if category_slug:
+        if category_slug.lower() == 'uncategorized':
+            posts = posts.filter(uvt_category__isnull=True)
+        else:
+            posts = posts.filter(uvt_category__slug=category_slug)
+
+    # If admin or initiator, return all (initiators can see but not apply)
+    if is_admin or is_initiator:
         serializer = PublicPostSerializer(posts, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -269,6 +326,39 @@ def delete_post(request, post_id):
     """Legacy; use send_post_delete_code + confirm_delete_post with email verification."""
     return Response({"error": "Use send-delete-code and confirm-delete endpoints with email verification."}, status=status.HTTP_410_GONE)
 
+def _parse_documents_to_remove(request):
+    """Parse documents_to_remove from request (JSON string or list)."""
+    raw = request.data.get('documents_to_remove') if hasattr(request.data, 'get') else None
+    if raw is None:
+        return []
+    if isinstance(raw, list):
+        return [str(p).strip() for p in raw if p]
+    if isinstance(raw, str):
+        try:
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, list) else []
+        except (ValueError, TypeError):
+            return []
+    return []
+
+
+def _save_uploaded_document(f) -> str:
+    """Save one uploaded file to MEDIA_ROOT/documents/ and return relative path."""
+    import uuid as uuid_mod
+    name = getattr(f, 'name', '') or 'document.pdf'
+    if not name.lower().endswith('.pdf'):
+        ext = '.pdf'
+    else:
+        ext = os.path.splitext(name)[1] or '.pdf'
+    fname = f"documents/{uuid_mod.uuid4()}{ext}"
+    full_path = os.path.join(settings.MEDIA_ROOT, fname)
+    os.makedirs(os.path.dirname(full_path), exist_ok=True)
+    with open(full_path, 'wb+') as dest:
+        for chunk in f.chunks():
+            dest.write(chunk)
+    return fname
+
+
 @api_view(['PUT'])
 @permission_classes([IsAuthenticated])
 def update_post(request, post_id):
@@ -290,24 +380,96 @@ def update_post(request, post_id):
                 "hours_remaining": hours_remaining
             }, status=status.HTTP_429_TOO_MANY_REQUESTS)
     
-    # Allow editing is_uvt_collective and uvt_restrictions when post is already UVT collective or user is admin
+    # Document handling: remove requested files from disk and build new list
+    documents_to_remove = _parse_documents_to_remove(request)
+    current_docs = list(post.documents or [])
+    for path in documents_to_remove:
+        path = path.strip()
+        if not path:
+            continue
+        full_path = os.path.join(settings.MEDIA_ROOT, path)
+        if os.path.isfile(full_path):
+            try:
+                os.remove(full_path)
+            except Exception as e:
+                print(f"⚠️ Could not delete file {full_path}: {e}")
+        if path in current_docs:
+            current_docs.remove(path)
+    new_files = request.FILES.getlist('documents') if request.FILES else []
+    for f in new_files:
+        fname = getattr(f, 'name', '') or ''
+        if not fname.lower().endswith('.pdf'):
+            return Response({"error": "Only .pdf files are accepted."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            current_docs.append(_save_uploaded_document(f))
+        except Exception as e:
+            return Response({"error": f"Failed to save document: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    
+    # Build request data for serializer (exclude document-related keys; serializer does not write documents)
     data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+    data.pop('documents_to_remove', None)
+    data.pop('documents', None)
+    # Unpack single-element lists from FormData
+    for k in list(data.keys()):
+        if isinstance(data.get(k), list) and len(data[k]) == 1 and k != 'uvt_restrictions':
+            data[k] = data[k][0]
+    if isinstance(data.get('is_uvt_collective'), str):
+        data['is_uvt_collective'] = data['is_uvt_collective'].lower() in ('true', '1', 'yes')
+    if isinstance(data.get('industrie'), str) and str(data.get('industrie')).isdigit():
+        data['industrie'] = int(data['industrie'])
+    if isinstance(data.get('nr_max_de_utilizatori'), str) and str(data.get('nr_max_de_utilizatori')).isdigit():
+        data['nr_max_de_utilizatori'] = int(data['nr_max_de_utilizatori'])
+    for key in ('application_questions', 'team_application_questions', 'milestones'):
+        if key in data and isinstance(data[key], str):
+            try:
+                data[key] = json.loads(data[key])
+            except (ValueError, TypeError):
+                pass
     if not is_admin and not post.is_uvt_collective:
         # Non-admin cannot turn a non-UVT post into UVT collective
         if data.get('is_uvt_collective'):
             data['is_uvt_collective'] = False
             if 'uvt_restrictions' in data:
                 data['uvt_restrictions'] = []
-    # Parse uvt_restrictions if sent as string (e.g. FormData)
-    if 'uvt_restrictions' in data and isinstance(data.get('uvt_restrictions'), str):
+    # Parse uvt_restrictions: FormData sends list with one JSON string; normalize then parse
+    if 'uvt_restrictions' in data:
+        raw = data['uvt_restrictions']
+        if isinstance(raw, list) and len(raw) == 1:
+            raw = raw[0]
+        if isinstance(raw, str):
+            try:
+                data['uvt_restrictions'] = json.loads(raw)
+            except (ValueError, TypeError):
+                data['uvt_restrictions'] = []
+    # Parse uvt_category (id or slug)
+    if 'uvt_category' in data:
+        ucat = data['uvt_category']
+        if ucat is None or (isinstance(ucat, str) and ucat.strip().lower() in ('', 'uncategorized')):
+            data['uvt_category'] = None
+        elif isinstance(ucat, str):
+            try:
+                cat = UVTProjectCategory.objects.get(slug=ucat.strip())
+                data['uvt_category'] = cat.id
+            except UVTProjectCategory.DoesNotExist:
+                data['uvt_category'] = None
+
+    # Convert to plain dict preserving values (dict(QueryDict) would iterate keys only and break data)
+    data = {k: data[k] for k in data}
+    # Ensure uvt_restrictions is never a string when passed to serializer (JSONField expects list/dict)
+    if 'uvt_restrictions' in data and isinstance(data['uvt_restrictions'], str):
         try:
-            import json
             data['uvt_restrictions'] = json.loads(data['uvt_restrictions'])
         except (ValueError, TypeError):
-            pass
+            data['uvt_restrictions'] = []
+    if 'uvt_restrictions' in data and not isinstance(data['uvt_restrictions'], (list, dict)):
+        data['uvt_restrictions'] = []
+
     serializer = PostSerializer(post, data=data, partial=True)
     if serializer.is_valid():
         serializer.save()
+        # Apply document list (removed + new files already handled above)
+        post.documents = current_docs
+        post.save(update_fields=['documents'])
         # Update last_edited_at for non-admins
         if not is_admin:
             post.last_edited_at = timezone.now()
@@ -536,3 +698,94 @@ def reject_post(request, post_id):
     mesaj = f"We regret to inform you that your project '{post.nume}' was not approved at this time. Please review your submission and consider resubmitting with the necessary revisions."
     send_notification(post.user, mesaj)
     return Response({"message": "Project rejected successfully."}, status=status.HTTP_200_OK)
+
+
+# ---------- UVT Project Categories ----------
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def list_uvt_categories(request):
+    """List UVT project categories (ordered). Accessible to UVT students, admins, initiators, and delegates."""
+    user = request.user
+    profile = getattr(user, 'profile', None)
+    is_admin = profile and profile.role == 'admin'
+    is_initiator = profile and profile.role == 'initiator'
+    is_delegate = profile and profile.role == 'delegate'
+    is_uvt_student = (
+        profile and profile.university and 'west university' in profile.university.lower()
+    ) or (user.email and user.email.endswith('@e-uvt.ro'))
+    if not is_uvt_student and not is_admin and not is_initiator and not is_delegate:
+        return Response(
+            {"error": "This section is for West University of Timisoara students and admins."},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    categories = UVTProjectCategory.objects.all().order_by('order', 'name')
+    serializer = UVTProjectCategorySerializer(categories, many=True)
+    return Response(serializer.data)
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def admin_uvt_categories(request):
+    """Admin only: list (GET) or create (POST) UVT project categories."""
+    if not getattr(request.user, 'profile', None) or request.user.profile.role != 'admin':
+        return Response({"error": "Only administrators can manage categories."}, status=status.HTTP_403_FORBIDDEN)
+    if request.method == 'GET':
+        categories = UVTProjectCategory.objects.all().order_by('order', 'name')
+        return Response(UVTProjectCategorySerializer(categories, many=True).data)
+    # POST
+    name = request.data.get('name')
+    slug = request.data.get('slug') or (name and name.lower().replace(' ', '-').replace('/', '-')[:100])
+    if not name or not slug:
+        return Response({"error": "Name is required."}, status=status.HTTP_400_BAD_REQUEST)
+    slug = slug.strip().lower()
+    if UVTProjectCategory.objects.filter(slug=slug).exists():
+        return Response({"error": "A category with this slug already exists."}, status=status.HTTP_400_BAD_REQUEST)
+    max_order = UVTProjectCategory.objects.aggregate(Max('order'))['order__max'] or 0
+    cat = UVTProjectCategory.objects.create(name=name.strip(), slug=slug, order=max_order + 1)
+    return Response(UVTProjectCategorySerializer(cat).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['PUT', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def admin_uvt_category_detail(request, category_id):
+    """Admin only: update (PUT) or delete (DELETE) a UVT project category."""
+    if not getattr(request.user, 'profile', None) or request.user.profile.role != 'admin':
+        return Response({"error": "Only administrators can manage categories."}, status=status.HTTP_403_FORBIDDEN)
+    cat = get_object_or_404(UVTProjectCategory, id=category_id)
+    if cat.slug == 'uncategorized':
+        return Response({"error": "The Uncategorized category cannot be modified or deleted."}, status=status.HTTP_400_BAD_REQUEST)
+    if request.method == 'DELETE':
+        # Move posts in this category to null (Uncategorized)
+        IdeaPost.objects.filter(uvt_category=cat).update(uvt_category=None)
+        cat.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+    # PUT
+    name = request.data.get('name')
+    slug = request.data.get('slug')
+    order = request.data.get('order')
+    if name is not None:
+        cat.name = name.strip()
+    if slug is not None:
+        cat.slug = slug.strip().lower()
+        if UVTProjectCategory.objects.filter(slug=cat.slug).exclude(id=cat.id).exists():
+            return Response({"error": "A category with this slug already exists."}, status=status.HTTP_400_BAD_REQUEST)
+    if order is not None:
+        cat.order = int(order)
+    cat.save()
+    return Response(UVTProjectCategorySerializer(cat).data)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def admin_uvt_categories_reorder(request):
+    """Admin only: reorder categories. Body: { "order": [id1, id2, ...] }."""
+    if not getattr(request.user, 'profile', None) or request.user.profile.role != 'admin':
+        return Response({"error": "Only administrators can reorder categories."}, status=status.HTTP_403_FORBIDDEN)
+    order_ids = request.data.get('order')
+    if not isinstance(order_ids, list):
+        return Response({"error": "Body must contain 'order' as a list of category ids."}, status=status.HTTP_400_BAD_REQUEST)
+    for idx, cat_id in enumerate(order_ids):
+        UVTProjectCategory.objects.filter(id=cat_id).update(order=idx)
+    categories = UVTProjectCategory.objects.all().order_by('order', 'name')
+    return Response(UVTProjectCategorySerializer(categories, many=True).data)

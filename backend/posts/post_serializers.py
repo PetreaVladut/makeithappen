@@ -7,7 +7,13 @@ from rest_framework import serializers
 from django.conf import settings
 from rest_framework.exceptions import ValidationError
 
-from posts.models import IdeaPost, Industry, Team, TeamMember
+from posts.models import IdeaPost, Industry, Team, TeamMember, UVTProjectCategory
+
+
+class UVTProjectCategorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = UVTProjectCategory
+        fields = ['id', 'name', 'slug', 'order']
 
 
 class PostSerializer(serializers.ModelSerializer):
@@ -31,13 +37,20 @@ class PostSerializer(serializers.ModelSerializer):
     actual_poster_name = serializers.SerializerMethodField()
     actual_poster_username = serializers.SerializerMethodField()
 
+    uvt_category = serializers.PrimaryKeyRelatedField(
+        queryset=UVTProjectCategory.objects.all(),
+        required=False,
+        allow_null=True
+    )
+    uvt_category_details = UVTProjectCategorySerializer(source='uvt_category', read_only=True)
+
     class Meta:
         model = IdeaPost
         fields = (
             'id', 'user', 'nume', 'industrie', 'descriere',
             'data_inceput', 'data_final', 'nr_de_utilizatori',
             'nr_max_de_utilizatori', 'enable_disable',
-            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name', 'actual_poster_username'
+            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'uvt_category', 'uvt_category_details', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name', 'actual_poster_username'
         )
         read_only_fields = ['user', 'created_at']
     
@@ -110,14 +123,29 @@ class PostSerializer(serializers.ModelSerializer):
                     "data_final": "End date must be after start date."
                 })
         
-        # Validate milestones
+        # Normalize JSON list fields: ensure lists (single dict from FormData/encoding -> wrap in list)
+        for key in ('application_questions', 'team_application_questions', 'milestones'):
+            val = data.get(key)
+            if val is None:
+                continue
+            if isinstance(val, dict) and not isinstance(val, list):
+                data[key] = [val]
+            elif not isinstance(val, list):
+                data[key] = []
+
+        # Validate milestones (each item must be a dict with title and date)
         milestones = data.get('milestones', [])
+        if not isinstance(milestones, list):
+            milestones = []
         start_date = data.get('data_inceput')
         end_date = data.get('data_final')
         
         if milestones and start_date and end_date:
             from datetime import datetime
+            valid_milestones = []
             for idx, milestone in enumerate(milestones):
+                if not isinstance(milestone, dict):
+                    continue  # skip non-dict items (e.g. string from malformed payload)
                 if not milestone.get('title') or not milestone.get('date'):
                     raise serializers.ValidationError({"milestones": f"Milestone {idx + 1} must have both title and date."})
                 try:
@@ -126,8 +154,10 @@ class PostSerializer(serializers.ModelSerializer):
                         raise serializers.ValidationError({
                             "milestones": f"Milestone '{milestone['title']}' date must be between start date and end date."
                         })
-                except ValueError:
+                except (ValueError, TypeError):
                     raise serializers.ValidationError({"milestones": f"Milestone {idx + 1} has invalid date format."})
+                valid_milestones.append(milestone)
+            data['milestones'] = valid_milestones
         
         return data
 
@@ -180,6 +210,7 @@ class TeamMemberSerializer(serializers.ModelSerializer):
         model = TeamMember
         fields = ['user', 'is_leader', 'is_founder']
 
+
 class PublicPostSerializer(serializers.ModelSerializer):
     industrie = serializers.PrimaryKeyRelatedField(
         queryset=Industry.objects.all(),
@@ -194,12 +225,13 @@ class PublicPostSerializer(serializers.ModelSerializer):
     posted_on_behalf_of_name = serializers.SerializerMethodField()
     actual_poster_name = serializers.SerializerMethodField()
     actual_poster_username = serializers.SerializerMethodField()
+    uvt_category = UVTProjectCategorySerializer(read_only=True)
 
     class Meta:
         model = IdeaPost
         fields = ('id', 'user', 'nume', 'industrie', 'descriere',
                   'data_inceput', 'data_final', 'nr_de_utilizatori',
-                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'created_at', 'initiator_institution', 'posted_by_delegate', 'posted_on_behalf_of_name', 'actual_poster_name', 'actual_poster_username')
+                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'uvt_category', 'created_at', 'initiator_institution', 'posted_by_delegate', 'posted_on_behalf_of_name', 'actual_poster_name', 'actual_poster_username')
         read_only_fields = ['user', 'created_at']
 
     def get_username(self, obj):

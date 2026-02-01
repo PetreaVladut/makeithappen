@@ -139,6 +139,16 @@ const AppRoutes = () => (
         </PrivateRoute>
       }
     />
+    <Route
+      path="/uvt-projects/category/:categorySlug"
+      element={
+        <PrivateRoute>
+          <NotificationProvider>
+            <Dashboard />
+          </NotificationProvider>
+        </PrivateRoute>
+      }
+    />
 
     {/* Catch-all route for 404 - Must be last */}
     <Route path="*" element={<NotFound />} />

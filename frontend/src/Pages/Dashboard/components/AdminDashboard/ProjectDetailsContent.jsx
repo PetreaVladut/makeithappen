@@ -62,6 +62,31 @@ export default function ProjectDetailsContent({ project, onRelatedClick }) {
                 {renderFormattedHTML(project.descriere)}
 
                 <DetailRow label="Industry" value={project.industrie?.label} />
+                {project.is_uvt_collective && (
+                    <DetailRow label="UVT category" value={project.uvt_category_details?.name ?? 'Uncategorized'} />
+                )}
+                {project.is_uvt_collective && (() => {
+                    const restrictions = Array.isArray(project.uvt_restrictions) ? project.uvt_restrictions : (project.uvt_restrictions && typeof project.uvt_restrictions === 'object' ? [project.uvt_restrictions] : []);
+                    if (restrictions.length === 0) return <DetailRow label="UVT eligibility" value="All UVT students" />;
+                    return (
+                        <Box sx={{ mt: 1 }}>
+                            <Typography variant="subtitle2" color="text.secondary" gutterBottom>UVT eligibility (set by initiator)</Typography>
+                            <Stack spacing={1}>
+                                {restrictions.map((r, i) => (
+                                    <Box key={i} sx={{ pl: 1, borderLeft: 2, borderColor: 'divider' }}>
+                                        <Typography variant="body2"><strong>{r.faculty || '—'}</strong>{r.study_type ? ` • ${r.study_type}` : ''}</Typography>
+                                        {r.specializations?.length > 0 && (
+                                            <Typography variant="caption" display="block" color="text.secondary">Specializations: {r.specializations.join(', ')}</Typography>
+                                        )}
+                                        {r.years?.length > 0 && (
+                                            <Typography variant="caption" display="block" color="text.secondary">Years: {r.years.join(', ')}</Typography>
+                                        )}
+                                    </Box>
+                                ))}
+                            </Stack>
+                        </Box>
+                    );
+                })()}
                 <DetailRow label="Date" value={`${project.data_inceput} – ${project.data_final}`} />
                 <DetailRow label="Team Size" value={`${project.nr_de_utilizatori}/${project.nr_max_de_utilizatori}`} />
                 {project.posted_by_delegate && (

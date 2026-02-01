@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import {
     Box, Typography, CircularProgress, Snackbar, Alert,
     DialogTitle, DialogActions, DialogContent, Button, Dialog,
-    AppBar, Toolbar, IconButton, Tabs, Tab
+    AppBar, Toolbar, IconButton, Tabs, Tab,
+    List, ListItem, ListItemText, TextField,
+    ToggleButtonGroup, ToggleButton,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import HomeIcon from '@mui/icons-material/Home';
@@ -11,13 +13,17 @@ import PeopleIcon from '@mui/icons-material/People';
 import BarChart from '@mui/icons-material/BarChart';
 import FolderSpecialIcon from '@mui/icons-material/FolderSpecial';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
+import CategoryIcon from '@mui/icons-material/Category';
+import AddIcon from '@mui/icons-material/Add';
+import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { useNavigate } from 'react-router-dom';
 import {
     ChartSection, FilterBar, ProjectGrid, ProjectDetailsDialog
 } from '.';
 import useProjectStats from './useProjectStats';
 import { authFetch } from '../../../Auth/Utilities/authFetch';
-import TextField from "@mui/material/TextField";
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import UsersManagement from './UsersManagement';
@@ -48,6 +54,12 @@ export default function AdminDashboard() {
     const [teamSizeRange, setTeamSizeRange] = useState([0, 10]);
     const [sortOption, setSortOption] = useState("recent");
     const [collectiveExportLoading, setCollectiveExportLoading] = useState(false);
+    const [uvtCategories, setUvtCategories] = useState([]);
+    const [uvtCategoriesLoading, setUvtCategoriesLoading] = useState(false);
+    const [uvtCategoryDialog, setUvtCategoryDialog] = useState({ open: false, name: '', slug: '' });
+    const [uvtCategorySaving, setUvtCategorySaving] = useState(false);
+    const [categoryProjectsDialog, setCategoryProjectsDialog] = useState({ open: false, category: null });
+    const [collectiveStatusFilter, setCollectiveStatusFilter] = useState('all');
 
     // Call useProjectStats hook BEFORE conditional returns
     const { pieData, industryChartData, lineChartData } = useProjectStats(projects, industryMap);
@@ -146,6 +158,37 @@ export default function AdminDashboard() {
     }, [projects, filter, searchQuery, industryFilter, dateRange, teamSizeRange, sortOption, isAdmin]);
 
     const collectiveProjects = (isAdmin === true ? projects : []).filter(p => p.is_uvt_collective === true);
+    const filteredCollectiveProjects = React.useMemo(() => {
+        if (collectiveStatusFilter === 'all') return collectiveProjects;
+        if (collectiveStatusFilter === 'accepted') return collectiveProjects.filter(p => p.enable_disable === true);
+        if (collectiveStatusFilter === 'pending') return collectiveProjects.filter(p => p.isPending === true);
+        if (collectiveStatusFilter === 'rejected') return collectiveProjects.filter(p => p.enable_disable === false && !p.isPending);
+        return collectiveProjects;
+    }, [collectiveProjects, collectiveStatusFilter]);
+    const approvedCollectiveProjects = collectiveProjects.filter(p => p.enable_disable === true);
+
+    // Count of approved UVT collective projects per category (for UVT Categories tab)
+    const categoryProjectCount = React.useMemo(() => {
+        const count = {};
+        approvedCollectiveProjects.forEach(p => {
+            const id = p.uvt_category ?? p.uvt_category_details?.id;
+            if (id == null) count.uncategorized = (count.uncategorized || 0) + 1;
+            else count[id] = (count[id] || 0) + 1;
+        });
+        return count;
+    }, [approvedCollectiveProjects]);
+
+    const getProjectsForCategory = (cat) => {
+        if (!cat) return [];
+        if (cat.slug === 'uncategorized') {
+            return approvedCollectiveProjects.filter(
+                p => p.uvt_category == null && (p.uvt_category_details == null || p.uvt_category_details.id == null)
+            );
+        }
+        return approvedCollectiveProjects.filter(
+            p => (p.uvt_category === cat.id || p.uvt_category_details?.id === cat.id)
+        );
+    };
 
     const handleCollectiveExport = async () => {
         setCollectiveExportLoading(true);
@@ -176,6 +219,95 @@ export default function AdminDashboard() {
 
     const handleTabChange = (event, newValue) => {
         setActiveTab(newValue);
+        if (newValue === 2) fetchUvtCategories();
+    };
+
+    const fetchUvtCategories = async () => {
+        setUvtCategoriesLoading(true);
+        try {
+            const res = await authFetch('/posts/uvt-categories/admin/', { method: 'GET' });
+            if (res.ok) {
+                const data = await res.json();
+                setUvtCategories(Array.isArray(data) ? data : []);
+            }
+        } catch (e) {
+            console.error('UVT categories fetch error:', e);
+            setSnackbar({ open: true, message: 'Failed to load categories.', severity: 'error' });
+        } finally {
+            setUvtCategoriesLoading(false);
+        }
+    };
+
+    const handleCreateUvtCategory = async () => {
+        const name = (uvtCategoryDialog.name || '').trim();
+        if (!name) {
+            setSnackbar({ open: true, message: 'Name is required.', severity: 'warning' });
+            return;
+        }
+        setUvtCategorySaving(true);
+        try {
+            const res = await authFetch('/posts/uvt-categories/admin/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name,
+                    slug: (uvtCategoryDialog.slug || '').trim() || name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''),
+                }),
+            });
+            if (res.ok) {
+                const created = await res.json();
+                setUvtCategories(prev => [...prev.filter(c => c.id !== created.id), created].sort((a, b) => a.order - b.order));
+                setUvtCategoryDialog({ open: false, name: '', slug: '' });
+                setSnackbar({ open: true, message: 'Category created.', severity: 'success' });
+            } else {
+                const err = await res.json().catch(() => ({}));
+                setSnackbar({ open: true, message: err.error || 'Failed to create category.', severity: 'error' });
+            }
+        } catch (e) {
+            setSnackbar({ open: true, message: 'Failed to create category.', severity: 'error' });
+        } finally {
+            setUvtCategorySaving(false);
+        }
+    };
+
+    const handleReorderUvtCategory = async (index, direction) => {
+        const list = [...uvtCategories].sort((a, b) => a.order - b.order);
+        const swap = direction === 'up' ? index - 1 : index + 1;
+        if (swap < 0 || swap >= list.length) return;
+        [list[index].order, list[swap].order] = [list[swap].order, list[index].order];
+        const orderIds = list.map(c => c.id);
+        [orderIds[index], orderIds[swap]] = [orderIds[swap], orderIds[index]];
+        try {
+            const res = await authFetch('/posts/uvt-categories/admin/reorder/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ order: orderIds }),
+            });
+            if (res.ok) {
+                const data = await res.json();
+                setUvtCategories(Array.isArray(data) ? data : []);
+                setSnackbar({ open: true, message: 'Order updated.', severity: 'success' });
+            }
+        } catch (e) {
+            setSnackbar({ open: true, message: 'Failed to reorder.', severity: 'error' });
+        }
+    };
+
+    const handleDeleteUvtCategory = async (cat) => {
+        if (cat.slug === 'uncategorized') return;
+        if (!window.confirm(`Delete category "${cat.name}"? Projects in this category will move to Uncategorized.`)) return;
+        try {
+            const res = await authFetch(`/posts/uvt-categories/admin/${cat.id}/`, { method: 'DELETE' });
+            if (res.ok) {
+                setUvtCategories(prev => prev.filter(c => c.id !== cat.id));
+                setSnackbar({ open: true, message: 'Category deleted.', severity: 'success' });
+            } else {
+                const err = await res.json().catch(() => ({}));
+                setSnackbar({ open: true, message: err.error || 'Failed to delete.', severity: 'error' });
+            }
+        } catch (e) {
+            setSnackbar({ open: true, message: 'Failed to delete.', severity: 'error' });
+        }
     };
 
     const fetchProjects = async () => {
@@ -381,6 +513,7 @@ export default function AdminDashboard() {
                 >
                     <Tab icon={<FolderIcon />} iconPosition="start" label="Projects" />
                     <Tab icon={<FolderSpecialIcon />} iconPosition="start" label="Collective projects" />
+                    <Tab icon={<CategoryIcon />} iconPosition="start" label="UVT Categories" />
                     <Tab icon={<PeopleIcon />} iconPosition="start" label="Users" />
                     <Tab icon={<BusinessIcon />} iconPosition="start" label="Institutions" />
                     <Tab icon={<BarChart />} iconPosition="start" label="Logs" />
@@ -402,14 +535,34 @@ export default function AdminDashboard() {
                                 {collectiveExportLoading ? 'Downloading...' : 'Download Excel (all collective projects)'}
                             </Button>
                         </Box>
+                        <Box sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                            <Typography variant="body2" color="text.secondary">Status:</Typography>
+                            <ToggleButtonGroup
+                                value={collectiveStatusFilter}
+                                exclusive
+                                onChange={(e, v) => v != null && setCollectiveStatusFilter(v)}
+                                size="small"
+                                sx={{ '& .MuiToggleButton-root': { textTransform: 'none', py: 0.5 } }}
+                            >
+                                <ToggleButton value="all">ALL</ToggleButton>
+                                <ToggleButton value="accepted">ACCEPTED</ToggleButton>
+                                <ToggleButton value="pending">PENDING</ToggleButton>
+                                <ToggleButton value="rejected">REJECTED</ToggleButton>
+                            </ToggleButtonGroup>
+                            <Typography variant="caption" color="text.secondary">
+                                ({filteredCollectiveProjects.length} project{filteredCollectiveProjects.length !== 1 ? 's' : ''})
+                            </Typography>
+                        </Box>
                         {loading ? (
                             <CircularProgress />
                         ) : collectiveProjects.length === 0 ? (
                             <Typography color="text.secondary">No collective projects.</Typography>
+                        ) : filteredCollectiveProjects.length === 0 ? (
+                            <Typography color="text.secondary">No collective projects in this status.</Typography>
                         ) : (
                             <Box id="project-list-collective">
                                 <ProjectGrid
-                                    projects={collectiveProjects}
+                                    projects={filteredCollectiveProjects}
                                     updateProjectStatus={updateProjectStatus}
                                     toggleProjectSelection={toggleProjectSelection}
                                     selectedIds={selectedIds}
@@ -428,10 +581,142 @@ export default function AdminDashboard() {
                         />
                     </>
                 ) : activeTab === 2 ? (
-                    <UsersManagement />
+                    <Box>
+                        <Typography variant="h5" fontWeight={600} sx={{ mb: 2 }}>UVT Project Categories</Typography>
+                        <Typography color="text.secondary" sx={{ mb: 2 }}>Manage categories shown on the UVT Projects page. Order determines display order.</Typography>
+                        <Button variant="contained" startIcon={<AddIcon />} onClick={() => setUvtCategoryDialog({ open: true, name: '', slug: '' })} sx={{ mb: 2 }}>
+                            Add category
+                        </Button>
+                        {uvtCategoriesLoading ? (
+                            <CircularProgress />
+                        ) : (
+                            <List sx={{ bgcolor: 'background.paper', borderRadius: 2, maxWidth: 500 }}>
+                                {[...uvtCategories].sort((a, b) => a.order - b.order).map((cat, index) => (
+                                    <ListItem
+                                        key={cat.id}
+                                        secondaryAction={
+                                            <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                                                <Button
+                                                    size="small"
+                                                    variant="outlined"
+                                                    onClick={() => setCategoryProjectsDialog({ open: true, category: cat })}
+                                                    sx={{ textTransform: 'none' }}
+                                                >
+                                                    View projects
+                                                </Button>
+                                                <IconButton size="small" onClick={() => handleReorderUvtCategory(index, 'up')} disabled={index === 0} aria-label="Move up">
+                                                    <ArrowUpwardIcon fontSize="small" />
+                                                </IconButton>
+                                                <IconButton size="small" onClick={() => handleReorderUvtCategory(index, 'down')} disabled={index === uvtCategories.length - 1} aria-label="Move down">
+                                                    <ArrowDownwardIcon fontSize="small" />
+                                                </IconButton>
+                                                {cat.slug !== 'uncategorized' && (
+                                                    <IconButton size="small" color="error" onClick={() => handleDeleteUvtCategory(cat)} aria-label="Delete">
+                                                        <DeleteOutlineIcon fontSize="small" />
+                                                    </IconButton>
+                                                )}
+                                            </Box>
+                                        }
+                                    >
+                                        <ListItemText
+                                            primary={cat.name}
+                                            secondary={`${cat.slug} • ${cat.slug === 'uncategorized' ? (categoryProjectCount.uncategorized ?? 0) : (categoryProjectCount[cat.id] ?? 0)} approved project(s)`}
+                                        />
+                                    </ListItem>
+                                ))}
+                            </List>
+                        )}
+                        <Dialog open={uvtCategoryDialog.open} onClose={() => setUvtCategoryDialog({ ...uvtCategoryDialog, open: false })} maxWidth="xs" fullWidth>
+                            <DialogTitle>New UVT category</DialogTitle>
+                            <DialogContent>
+                                <TextField fullWidth label="Name" value={uvtCategoryDialog.name} onChange={(e) => setUvtCategoryDialog({ ...uvtCategoryDialog, name: e.target.value })} sx={{ mt: 1 }} />
+                                <TextField fullWidth label="Slug (optional)" value={uvtCategoryDialog.slug} onChange={(e) => setUvtCategoryDialog({ ...uvtCategoryDialog, slug: e.target.value })} placeholder="auto from name" sx={{ mt: 2 }} />
+                            </DialogContent>
+                            <DialogActions>
+                                <Button onClick={() => setUvtCategoryDialog({ ...uvtCategoryDialog, open: false })}>Cancel</Button>
+                                <Button variant="contained" onClick={handleCreateUvtCategory} disabled={uvtCategorySaving}>{uvtCategorySaving ? 'Creating...' : 'Create'}</Button>
+                            </DialogActions>
+                        </Dialog>
+
+                        {/* Dialog: approved projects in selected category */}
+                        <Dialog
+                            open={categoryProjectsDialog.open}
+                            onClose={() => setCategoryProjectsDialog({ open: false, category: null })}
+                            maxWidth="sm"
+                            fullWidth
+                            PaperProps={{ sx: { borderRadius: 2 } }}
+                        >
+                            <DialogTitle>
+                                Approved projects in {categoryProjectsDialog.category?.name ?? 'category'}
+                            </DialogTitle>
+                            <DialogContent dividers>
+                                {(() => {
+                                    const cat = categoryProjectsDialog.category;
+                                    const list = cat ? getProjectsForCategory(cat) : [];
+                                    if (list.length === 0) {
+                                        return (
+                                            <Typography color="text.secondary">No approved projects in this category.</Typography>
+                                        );
+                                    }
+                                    return (
+                                        <List disablePadding>
+                                            {list.map((project) => (
+                                                <ListItem
+                                                    key={project.id}
+                                                    alignItems="flex-start"
+                                                    sx={{
+                                                        border: '1px solid',
+                                                        borderColor: 'divider',
+                                                        borderRadius: 1,
+                                                        mb: 1,
+                                                        flexDirection: 'column',
+                                                        alignItems: 'stretch',
+                                                    }}
+                                                >
+                                                    <Typography variant="subtitle1" fontWeight={600}>
+                                                        {project.nume}
+                                                    </Typography>
+                                                    <Typography variant="body2" color="text.secondary">
+                                                        {getIndustryLabel(project.industrie)} • {project.data_inceput} – {project.data_final} • Team {project.nr_de_utilizatori}/{project.nr_max_de_utilizatori}
+                                                    </Typography>
+                                                    {project.numePrenume && (
+                                                        <Typography variant="caption" color="text.secondary" display="block">
+                                                            By {project.numePrenume}
+                                                        </Typography>
+                                                    )}
+                                                    <Button
+                                                        size="small"
+                                                        variant="outlined"
+                                                        sx={{ mt: 1, alignSelf: 'flex-start', textTransform: 'none' }}
+                                                        onClick={() => {
+                                                            setCategoryProjectsDialog({ open: false, category: null });
+                                                            setSelectedProject(project);
+                                                        }}
+                                                    >
+                                                        View full details
+                                                    </Button>
+                                                </ListItem>
+                                            ))}
+                                        </List>
+                                    );
+                                })()}
+                            </DialogContent>
+                            <DialogActions>
+                                <Button onClick={() => setCategoryProjectsDialog({ open: false, category: null })}>Close</Button>
+                            </DialogActions>
+                        </Dialog>
+
+                        <ProjectDetailsDialog
+                            selectedProject={selectedProject}
+                            handleCloseDetails={() => setSelectedProject(null)}
+                            handleOpenDetails={setSelectedProject}
+                        />
+                    </Box>
                 ) : activeTab === 3 ? (
-                    <InstitutionsManagement />
+                    <UsersManagement />
                 ) : activeTab === 4 ? (
+                    <InstitutionsManagement />
+                ) : activeTab === 5 ? (
                     <LogsView />
                 ) : (
                     <>

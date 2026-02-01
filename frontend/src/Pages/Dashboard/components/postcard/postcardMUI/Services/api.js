@@ -64,3 +64,13 @@ export const fetchInitiators = async () => {
     });
     return res.data;
 };
+
+// Fetch UVT project categories (for UVT collective project form)
+export const fetchUvtCategories = async () => {
+    const token = localStorage.getItem("accessToken");
+    const res = await fetch("/api/posts/uvt-categories/", {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new Error("Failed to fetch UVT categories");
+    return await res.json();
+};

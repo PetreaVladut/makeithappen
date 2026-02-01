@@ -153,51 +153,55 @@ const StepQuestions = ({ data, setData }) => {
                     </Button>
                 </Box>
 
-                <Divider sx={{ my: 3, borderColor: "rgba(255,255,255,0.2)" }} />
+                {!data.is_uvt_collective && (
+                    <>
+                        <Divider sx={{ my: 3, borderColor: "rgba(255,255,255,0.2)" }} />
 
-                {/* Team Applicants Section */}
-                <Box>
-                    <Box display="flex" alignItems="center" gap={1} mb={2}>
-                        <GroupsIcon sx={{ color: "#2196f3" }} />
-                        <Typography variant="h6" color="#2196f3" fontWeight={600}>
-                            Team Applicants
-                        </Typography>
-                    </Box>
-                    <Typography variant="body2" color="text.secondary" mb={2}>
-                        Questions shown when a team applies to this project.
-                    </Typography>
+                        {/* Team Applicants Section - hidden for UVT Collective (no team applications) */}
+                        <Box>
+                            <Box display="flex" alignItems="center" gap={1} mb={2}>
+                                <GroupsIcon sx={{ color: "#2196f3" }} />
+                                <Typography variant="h6" color="#2196f3" fontWeight={600}>
+                                    Team Applicants
+                                </Typography>
+                            </Box>
+                            <Typography variant="body2" color="text.secondary" mb={2}>
+                                Questions shown when a team applies to this project.
+                            </Typography>
 
-                    {teamQuestions.map((q, index) => (
-                        <Box key={index} display="flex" alignItems="center" mb={2}>
-                            <TextField
-                                fullWidth
-                                placeholder={`Question ${index + 1}`}
-                                value={q.text}
-                                onChange={(e) => handleTeamQuestionChange(index, e.target.value)}
+                            {teamQuestions.map((q, index) => (
+                                <Box key={index} display="flex" alignItems="center" mb={2}>
+                                    <TextField
+                                        fullWidth
+                                        placeholder={`Question ${index + 1}`}
+                                        value={q.text}
+                                        onChange={(e) => handleTeamQuestionChange(index, e.target.value)}
+                                        variant="outlined"
+                                        size="small"
+                                        sx={inputStyles}
+                                    />
+                                    <IconButton
+                                        color="error"
+                                        onClick={() => handleRemoveTeamQuestion(index)}
+                                        sx={{ ml: 1 }}
+                                    >
+                                        <DeleteIcon />
+                                    </IconButton>
+                                </Box>
+                            ))}
+
+                            <Button
                                 variant="outlined"
-                                size="small"
-                                sx={inputStyles}
-                            />
-                            <IconButton
-                                color="error"
-                                onClick={() => handleRemoveTeamQuestion(index)}
-                                sx={{ ml: 1 }}
+                                startIcon={<AddCircleOutlineIcon />}
+                                onClick={handleAddTeamQuestion}
+                                fullWidth
+                                sx={{ ...buttonStyle, borderColor: "rgba(33, 150, 243, 0.5)", "&:hover": { borderColor: "#2196f3", bgcolor: "rgba(33, 150, 243, 0.1)" } }}
                             >
-                                <DeleteIcon />
-                            </IconButton>
+                                Add Team Question
+                            </Button>
                         </Box>
-                    ))}
-
-                    <Button
-                        variant="outlined"
-                        startIcon={<AddCircleOutlineIcon />}
-                        onClick={handleAddTeamQuestion}
-                        fullWidth
-                        sx={{ ...buttonStyle, borderColor: "rgba(33, 150, 243, 0.5)", "&:hover": { borderColor: "#2196f3", bgcolor: "rgba(33, 150, 243, 0.1)" } }}
-                    >
-                        Add Team Question
-                    </Button>
-                </Box>
+                    </>
+                )}
             </Box>
         </Box>
     );

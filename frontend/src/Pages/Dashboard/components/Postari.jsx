@@ -159,7 +159,7 @@ const renderFormattedHTML = (html) => (
     />
 );
 
-const Postari = ({ posts, activeTab, onApplySuccess }) => {
+const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
     const navigate = useNavigate();
     const [individuals, setIndividuals] = useState(posts[0].individuals);
     const [teams, setTeams] = useState(posts[0].teams);
@@ -197,7 +197,7 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
     // Config for delete functionality
     const [currentUser, setCurrentUser] = useState(null);
     const [editDialogOpen, setEditDialogOpen] = useState(false);
-    const [successSnackbar, setSuccessSnackbar] = useState(false);
+    const [successDialogOpen, setSuccessDialogOpen] = useState(false);
     const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [deleteCodeSent, setDeleteCodeSent] = useState(false);
     const [deleteCode, setDeleteCode] = useState('');
@@ -228,9 +228,14 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
 
 
 
-    // Calculate Application Deadline
-    const deadlineMilestone = post.milestones?.find(m => m.is_deadline);
-    const applicationDeadline = deadlineMilestone ? deadlineMilestone.date : post.end;
+    // Calculate Application Deadline (milestones may be non-array from older data; single object -> wrap in array)
+    const milestonesList = Array.isArray(post.milestones)
+        ? post.milestones
+        : post.milestones && typeof post.milestones === "object" && post.milestones !== null && !Array.isArray(post.milestones)
+            ? [post.milestones]
+            : [];
+    const deadlineMilestone = milestonesList.find(m => m && typeof m === "object" && m.is_deadline);
+    const applicationDeadline = deadlineMilestone?.date ?? post.end;
 
     // Normalize dates for accurate deadline comparison (End of day logic)
     const todayCheck = new Date();
@@ -240,6 +245,12 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
 
     // Closed only if today is STRICTLY AFTER deadline
     const isApplicationClosed = todayCheck > deadlineDate;
+    // Initiators can see UVT Collective projects but cannot apply (only to normal projects)
+    const isInitiatorOnUvtCollective = post.is_uvt_collective && currentUser?.role === "initiator";
+    // Initiators cannot apply to their own project; admins can apply to projects they created
+    const isOwnerAndInitiator =
+        currentUser?.role === "initiator" &&
+        (post.username === currentUser?.username || post.actual_poster_username === currentUser?.username);
     const checkTeamStatus = async () => {
         try {
             const res = await axios.get(`/api/applications/team-status/`, {
@@ -594,47 +605,66 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                             Category: {post.domain}
                         </Paper>
                         <Paper sx={{ p: 2, ...glassStyle }}>Individual Applicants: {individuals}</Paper>
-                        <Paper sx={{ p: 2, ...glassStyle }}>Team Applicants: {teams}</Paper>
+                        {!post.is_uvt_collective && (
+                            <Paper sx={{ p: 2, ...glassStyle }}>Team Applicants: {teams}</Paper>
+                        )}
                         <Paper sx={{ p: 2, ...glassStyle }}>Team Size: {post.size}</Paper>
 
                     </Box>
 
-                    {/* UVT Restrictions Display */}
-                    {post.is_uvt_collective && post.uvt_restrictions && post.uvt_restrictions.length > 0 && (
+                    {/* UVT Restrictions Display (when project has specific faculty/specialization/year restrictions) */}
+                    {post.is_uvt_collective && (() => {
+                        const restrictions = Array.isArray(post.uvt_restrictions) ? post.uvt_restrictions : (post.uvt_restrictions && typeof post.uvt_restrictions === 'object' ? [post.uvt_restrictions] : []);
+                        const hasRestrictions = restrictions.length > 0;
+                        if (!hasRestrictions) return null;
+                        return (
+                            <Box sx={{ mb: 3, p: 2, bgcolor: 'rgba(33, 150, 243, 0.1)', borderRadius: 2, border: '1px solid rgba(33, 150, 243, 0.3)', textAlign: 'left' }}>
+                                <Typography variant="subtitle1" fontWeight="bold" color="primary.light" mb={1} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                    <School sx={{ fontSize: 20 }} />
+                                    Eligibility Requirements
+                                </Typography>
+                                <Typography variant="body2" color="rgba(255,255,255,0.8)" mb={2}>
+                                    This project is exclusively available for students from:
+                                </Typography>
+                                {restrictions.map((res, idx) => res && typeof res === 'object' && (
+                                    <Box key={idx} sx={{ mb: 1.5, ml: 1 }}>
+                                        <Typography variant="body2" fontWeight="bold" color="white">
+                                            • {getFacultyLabel(res.faculty)}
+                                            {res.study_type && (
+                                                <Typography component="span" variant="caption" sx={{ ml: 0.5, color: 'text.secondary' }}>
+                                                    ({res.study_type})
+                                                </Typography>
+                                            )}
+                                        </Typography>
+                                        {res.specializations && res.specializations.length > 0 ? (
+                                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 2, mt: 0.5 }}>
+                                                Specializations: {res.specializations.map(s => getSpecLabel(res.faculty, s)).join(", ")}
+                                            </Typography>
+                                        ) : (
+                                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 2, mt: 0.5, fontStyle: 'italic' }}>
+                                                Open to all specializations
+                                            </Typography>
+                                        )}
+                                        {res.years && res.years.length > 0 && (
+                                            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 2, mt: 0.5 }}>
+                                                Years: {res.years.map(y => `Year ${y}`).join(", ")}
+                                            </Typography>
+                                        )}
+                                    </Box>
+                                ))}
+                            </Box>
+                        );
+                    })()}
+                    {/* UVT collective, no restrictions: open to all UVT students */}
+                    {post.is_uvt_collective && (!post.uvt_restrictions || (Array.isArray(post.uvt_restrictions) && post.uvt_restrictions.length === 0)) && (
                         <Box sx={{ mb: 3, p: 2, bgcolor: 'rgba(33, 150, 243, 0.1)', borderRadius: 2, border: '1px solid rgba(33, 150, 243, 0.3)', textAlign: 'left' }}>
                             <Typography variant="subtitle1" fontWeight="bold" color="primary.light" mb={1} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                 <School sx={{ fontSize: 20 }} />
-                                Eligibility Requirements
+                                Eligibility
                             </Typography>
-                            <Typography variant="body2" color="rgba(255,255,255,0.8)" mb={2}>
-                                This project is exclusively available for students from:
+                            <Typography variant="body2" color="rgba(255,255,255,0.9)">
+                                This project is open to all UVT students, regardless of specialization or year.
                             </Typography>
-                            {post.uvt_restrictions.map((res, idx) => (
-                                <Box key={idx} sx={{ mb: 1.5, ml: 1 }}>
-                                    <Typography variant="body2" fontWeight="bold" color="white">
-                                        • {getFacultyLabel(res.faculty)}
-                                        {res.study_type && (
-                                            <Typography component="span" variant="caption" sx={{ ml: 0.5, color: 'text.secondary' }}>
-                                                ({res.study_type})
-                                            </Typography>
-                                        )}
-                                    </Typography>
-                                    {res.specializations && res.specializations.length > 0 ? (
-                                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 2, mt: 0.5 }}>
-                                            Specializations: {res.specializations.map(s => getSpecLabel(res.faculty, s)).join(", ")}
-                                        </Typography>
-                                    ) : (
-                                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 2, mt: 0.5, fontStyle: 'italic' }}>
-                                            Open to all specializations
-                                        </Typography>
-                                    )}
-                                    {res.years && res.years.length > 0 && (
-                                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 2, mt: 0.5 }}>
-                                            Years: {res.years.map(y => `Year ${y}`).join(", ")}
-                                        </Typography>
-                                    )}
-                                </Box>
-                            ))}
                         </Box>
                     )}
 
@@ -705,7 +735,8 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                                 })()}
 
                                 {/* Milestone Markers */}
-                                {post.milestones && post.milestones.map((milestone, idx) => {
+                                {milestonesList.map((milestone, idx) => {
+                                    if (!milestone || typeof milestone !== "object" || milestone.date == null) return null;
                                     // Calculate position based on date
                                     const start = new Date(post.start);
                                     const end = new Date(post.end);
@@ -792,14 +823,14 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                         </Box>
 
                         {/* Milestones List */}
-                        {post.milestones && post.milestones.length > 0 && (
+                        {milestonesList.length > 0 && (
                             <Box sx={{ mt: 3 }}>
                                 <Typography variant="subtitle2" mb={1} textAlign="center" color="rgba(255,255,255,0.8)">
                                     <Place sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 16, color: '#ff9800' }} />
                                     Key Milestones
                                 </Typography>
                                 <Box display="flex" flexWrap="wrap" gap={1.5} justifyContent="center">
-                                    {post.milestones.map((milestone, idx) => (
+                                    {milestonesList.filter(m => m && typeof m === "object").map((milestone, idx) => (
                                         <Paper
                                             key={idx}
                                             sx={{
@@ -957,8 +988,7 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                             onClose={() => setEditDialogOpen(false)}
                             onUpdateSuccess={() => {
                                 setEditDialogOpen(false);
-                                setSuccessSnackbar(true);
-                                setTimeout(() => window.location.reload(), 1500);
+                                setSuccessDialogOpen(true);
                             }}
                         />
                     </Dialog>
@@ -1003,7 +1033,23 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                 <Box sx={{ mt: 1 }}>
                     <Typography variant="h4" mb={1}>Apply for this project</Typography>
 
-                    {isApplicationClosed && (
+                    {isInitiatorOnUvtCollective && (
+                        <Paper sx={{ p: 2, bgcolor: 'rgba(255, 152, 0, 0.12)', border: '1px solid rgba(255, 152, 0, 0.5)', mb: 3 }}>
+                            <Typography color="text.secondary" fontWeight="bold" textAlign="center">
+                                Initiators cannot apply to UVT Collective projects. You can apply to normal projects from the Home page.
+                            </Typography>
+                        </Paper>
+                    )}
+
+                    {isOwnerAndInitiator && (
+                        <Paper sx={{ p: 2, bgcolor: 'rgba(255, 152, 0, 0.12)', border: '1px solid rgba(255, 152, 0, 0.5)', mb: 3 }}>
+                            <Typography color="text.secondary" fontWeight="bold" textAlign="center">
+                                You cannot apply to your own project as an initiator.
+                            </Typography>
+                        </Paper>
+                    )}
+
+                    {isApplicationClosed && !isInitiatorOnUvtCollective && !isOwnerAndInitiator && (
                         <Paper sx={{ p: 2, bgcolor: 'rgba(211, 47, 47, 0.1)', border: '1px solid #ef5350', mb: 3 }}>
                             <Typography color="error" fontWeight="bold" textAlign="center">
                                 Applications for this project are closed (Deadline: {applicationDeadline})
@@ -1011,6 +1057,7 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                         </Paper>
                     )}
 
+                    {!isInitiatorOnUvtCollective && !isOwnerAndInitiator && (
                     <Box
                         display="flex"
                         flexDirection={{ xs: "column", sm: "row" }}
@@ -1080,6 +1127,7 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                             </Button>
                         )}
                     </Box>
+                    )}
 
                     {applicationStatus.has_individual_application && (
                         <Box mt={2} textAlign="center">
@@ -1392,6 +1440,8 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                         })
                     )}
 
+                    {!post.is_uvt_collective && (
+                    <>
                     <Divider sx={{ my: 4, borderColor: "rgba(255,255,255,0.2)" }} />
 
                     <Typography variant="h4" mb={2}>Team Applicants</Typography>
@@ -1551,6 +1601,8 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                                 ))}
                             </Box>
                         ))
+                    )}
+                    </>
                     )}
                 </Box>
             )}
@@ -1899,16 +1951,48 @@ const Postari = ({ posts, activeTab, onApplySuccess }) => {
                 userId={profileDialog.userId}
             />
 
-            <Snackbar
-                open={successSnackbar}
-                autoHideDuration={6000}
-                onClose={() => setSuccessSnackbar(false)}
-                anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+            {/* Success dialog after project update – modern popup, OK closes all */}
+            <Dialog
+                open={successDialogOpen}
+                onClose={() => {
+                    setSuccessDialogOpen(false);
+                    if (onApplySuccess) onApplySuccess();
+                    if (onEditSuccess) onEditSuccess();
+                }}
+                PaperProps={{
+                    sx: {
+                        borderRadius: 3,
+                        minWidth: 320,
+                        boxShadow: '0 24px 48px rgba(0,0,0,0.2)',
+                        border: '1px solid',
+                        borderColor: 'success.main',
+                    }
+                }}
             >
-                <Alert onClose={() => setSuccessSnackbar(false)} severity="success" sx={{ width: '100%' }}>
-                    Project updated successfully!
-                </Alert>
-            </Snackbar>
+                <DialogContent sx={{ textAlign: 'center', pt: 3, pb: 1 }}>
+                    <CheckCircle sx={{ fontSize: 56, color: 'success.main', mb: 1 }} />
+                    <Typography variant="h6" fontWeight={600} gutterBottom>
+                        Project updated successfully
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                        Your changes have been saved. The list will refresh when you close this message.
+                    </Typography>
+                </DialogContent>
+                <DialogActions sx={{ justifyContent: 'center', pb: 2, pt: 0 }}>
+                    <Button
+                        variant="contained"
+                        color="success"
+                        onClick={() => {
+                            setSuccessDialogOpen(false);
+                            if (onApplySuccess) onApplySuccess();
+                            if (onEditSuccess) onEditSuccess();
+                        }}
+                        sx={{ minWidth: 120 }}
+                    >
+                        OK
+                    </Button>
+                </DialogActions>
+            </Dialog>
         </Box >
     );
 };

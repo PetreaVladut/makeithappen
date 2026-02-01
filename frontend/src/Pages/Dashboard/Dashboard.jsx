@@ -6,7 +6,7 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import AddIcon from "@mui/icons-material/Add";
-import { Dialog, DialogContent, Chip, Card, CardActionArea, CardContent } from "@mui/material";
+import { Dialog, DialogContent, Chip, Card, CardActionArea, CardContent, CircularProgress } from "@mui/material";
 import {
     CalendarToday,
     Business,
@@ -23,7 +23,7 @@ import {
     HelpOutline,
     ArrowForwardIos
 } from "@mui/icons-material";
-import { useLocation } from "react-router-dom";
+import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { useTheme, useMediaQuery } from "@mui/material";
 import { motion } from "framer-motion";
 import AppNavbar from "./components/AppNavbar.jsx";
@@ -83,7 +83,7 @@ const getCategoryIcon = (category) => {
     return icons[category] || <RocketLaunch sx={{ ...iconStyle, color: '#2196f3' }} />;
 };
 
-const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startDate, endDate, applicationStatus, partnerInstitution, createdAt, hideActiveStatus = false }) => {
+const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startDate, endDate, applicationStatus, partnerInstitution, createdAt, hideActiveStatus = false, showUvtLabel = false }) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const end = endDate ? new Date(endDate) : null;
@@ -231,6 +231,23 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                             </Typography>
                         </Box>
                     )}
+                    {showUvtLabel && post?.is_uvt_collective && (
+                        <Box sx={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 0.8,
+                            bgcolor: 'rgba(51, 167, 73, 0.35)',
+                            borderRadius: '20px',
+                            px: 1.2,
+                            py: 0.4,
+                            border: '1px solid rgba(51, 167, 73, 0.5)',
+                            backdropFilter: 'blur(4px)'
+                        }}>
+                            <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>
+                                UVT PROJECT
+                            </Typography>
+                        </Box>
+                    )}
                 </Box>
 
                 <Typography
@@ -340,6 +357,10 @@ function DashboardContent(props) {
         myIdeas: [],
         uvtCollective: [],
     });
+    const [uvtCategories, setUvtCategories] = React.useState([]);
+    const [uvtCategoriesLoading, setUvtCategoriesLoading] = React.useState(false);
+    const { categorySlug } = useParams();
+    const navigate = useNavigate();
 
     useEffect(() => {
         if (selectedPost) {
@@ -442,6 +463,10 @@ function DashboardContent(props) {
                 numePrenume: p.numePrenume,
                 enable_disable: p.enable_disable,
                 isPending: p.isPending,
+                is_uvt_collective: p.is_uvt_collective || false,
+                uvt_restrictions: p.uvt_restrictions || [],
+                uvt_category: p.uvt_category ?? null,
+                uvt_category_details: p.uvt_category_details ?? null,
                 documents: p.documents,
                 application_questions: p.application_questions || [],
                 team_application_questions: p.team_application_questions || [],
@@ -486,6 +511,7 @@ function DashboardContent(props) {
                             created_at: p.created_at || null,
                             is_uvt_collective: true,
                             uvt_restrictions: p.uvt_restrictions || [],
+                            uvt_category: p.uvt_category || null,
                         };
                         uvtMapById[entry.id] = entry;
                         return entry;
@@ -534,7 +560,39 @@ function DashboardContent(props) {
         fetchAll();
     }, [location.pathname]);
 
+    // Fetch UVT categories when on UVT projects pages
+    React.useEffect(() => {
+        if (location.pathname === "/uvt-projects" || location.pathname.startsWith("/uvt-projects/category/")) {
+            setUvtCategoriesLoading(true);
+            authFetch("/posts/uvt-categories/", { method: "GET" })
+                .then((res) => res.json())
+                .then((data) => setUvtCategories(Array.isArray(data) ? data : []))
+                .catch(() => setUvtCategories([]))
+                .finally(() => setUvtCategoriesLoading(false));
+        }
+    }, [location.pathname]);
+
+    // Redirect to /uvt-projects if category slug does not exist
+    React.useEffect(() => {
+        if (!location.pathname.startsWith("/uvt-projects/category/") || uvtCategoriesLoading) return;
+        const slug = location.pathname.replace("/uvt-projects/category/", "").split("/")[0];
+        if (!slug) {
+            navigate("/uvt-projects", { replace: true });
+            return;
+        }
+        const isValid = slug === "uncategorized" || uvtCategories.some((c) => c.slug === slug);
+        if (!isValid) {
+            navigate("/uvt-projects", { replace: true });
+        }
+    }, [location.pathname, uvtCategories, uvtCategoriesLoading, navigate]);
+
     const getPageTitle = () => {
+        if (location.pathname.startsWith("/uvt-projects/category/")) {
+            const slug = location.pathname.replace("/uvt-projects/category/", "").split("/")[0];
+            if (slug === "uncategorized") return "UVT Projects: Uncategorized";
+            const cat = uvtCategories.find((c) => c.slug === slug);
+            return cat ? `UVT Projects: ${cat.name}` : "UVT Collective Projects";
+        }
         switch (location.pathname) {
             case "/applied-projects":
                 return "Applied Projects";
@@ -551,7 +609,7 @@ function DashboardContent(props) {
             case "/team":
                 return "Team";
             case "/uvt-projects":
-                return "UVT Collective Projects";
+                return "UVT Projects";
             default:
                 return "Home";
         }
@@ -563,8 +621,15 @@ function DashboardContent(props) {
         else if (location.pathname === "/accepted-projects") list = posts.accepted;
         else if (location.pathname === "/rejected-projects") list = posts.rejected;
         else if (location.pathname === "/my-ideas") list = posts.myIdeas;
-        else if (location.pathname === "/uvt-projects") list = posts.uvtCollective;
-        else list = posts.home;
+        else if (location.pathname === "/uvt-projects") list = []; // Categories view; no list
+        else if (location.pathname.startsWith("/uvt-projects/category/")) {
+            const slug = location.pathname.replace("/uvt-projects/category/", "").split("/")[0];
+            list = posts.uvtCollective.filter((p) =>
+                slug === "uncategorized"
+                    ? !p.uvt_category || !p.uvt_category.slug
+                    : p.uvt_category && p.uvt_category.slug === slug
+            );
+        } else list = posts.home;
 
         if (searchTerm) {
             const term = searchTerm.toLowerCase();
@@ -650,6 +715,69 @@ function DashboardContent(props) {
                                 <Box sx={{ ml: { xs: 0, md: 8 } }}>
                                     <MyProfile />
                                 </Box>
+                            ) : location.pathname === "/uvt-projects" ? (
+                                <Box display="flex" flexWrap="wrap" gap={2} justifyContent="center" sx={{ maxWidth: 1200, mx: "auto" }}>
+                                    {uvtCategoriesLoading ? (
+                                        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, width: "100%", py: 8 }}>
+                                            <CircularProgress size={48} sx={{ color: "primary.main" }} />
+                                            <Typography variant="body1" color="text.secondary">
+                                                Loading categories...
+                                            </Typography>
+                                        </Box>
+                                    ) : (
+                                        [...uvtCategories]
+                                            .sort((a, b) => (a.order ?? 9999) - (b.order ?? 9999) || (a.name || "").localeCompare(b.name || ""))
+                                            .filter((cat) => {
+                                                if (cat.slug === "uncategorized") {
+                                                    const hasUncategorizedProjects = posts.uvtCollective.some((p) => !p.uvt_category || !p.uvt_category.slug);
+                                                    return hasUncategorizedProjects;
+                                                }
+                                                return true;
+                                            })
+                                            .map((cat) => (
+                                                <Card
+                                                    key={cat.slug}
+                                                    component={motion.div}
+                                                    initial={{ opacity: 0, y: 12 }}
+                                                    animate={{ opacity: 1, y: 0 }}
+                                                    transition={{ duration: 0.3 }}
+                                                    whileHover={{ scale: 1.02 }}
+                                                    whileTap={{ scale: 0.98 }}
+                                                    sx={{
+                                                        minWidth: 200,
+                                                        maxWidth: 280,
+                                                        flex: "1 1 200px",
+                                                        background: (t) =>
+                                                            t.palette.mode === "dark"
+                                                                ? "linear-gradient(135deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.95) 100%)"
+                                                                : "linear-gradient(135deg, rgba(255,255,255,0.95) 0%, rgba(248,250,252,1) 100%)",
+                                                        border: "1px solid",
+                                                        borderColor: "rgba(51, 167, 73, 0.25)",
+                                                        borderRadius: 3,
+                                                        overflow: "hidden",
+                                                    }}
+                                                >
+                                                    <CardActionArea
+                                                        onClick={() => navigate(`/uvt-projects/category/${cat.slug}`)}
+                                                        sx={{ p: 2, height: "100%", display: "flex", flexDirection: "column", alignItems: "stretch" }}
+                                                    >
+                                                        <CardContent sx={{ flexGrow: 1, display: "flex", alignItems: "center", gap: 1.5 }}>
+                                                            <RocketLaunch sx={{ fontSize: 28, color: "#33A749" }} />
+                                                            <Typography variant="h6" fontWeight={600} color="text.primary">
+                                                                {cat.name}
+                                                            </Typography>
+                                                        </CardContent>
+                                                        <Box sx={{ px: 2, pb: 1.5, display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
+                                                            <Typography variant="body2" color="primary" fontWeight={500}>
+                                                                View projects
+                                                            </Typography>
+                                                            <ArrowForwardIos sx={{ fontSize: 14, ml: 0.5 }} />
+                                                        </Box>
+                                                    </CardActionArea>
+                                                </Card>
+                                            ))
+                                    )}
+                                </Box>
                             ) : location.pathname === "/team" ? (
                                 <TeamPage />
                             ) : location.pathname === "/team/create" ? (
@@ -670,7 +798,9 @@ function DashboardContent(props) {
                                         <Typography variant="h6" color="text.secondary">
                                             {searchTerm
                                                 ? "No projects match your search."
-                                                : "No projects available for this section."}
+                                                : location.pathname.startsWith("/uvt-projects/category/")
+                                                    ? "No projects in this category."
+                                                    : "No projects available for this section."}
                                         </Typography>
                                     ) : (
                                         filteredPosts.map((p) => {
@@ -690,6 +820,7 @@ function DashboardContent(props) {
                                                 statusBadge = `Team: ${p.team_name}`;
                                             }
 
+                                            const showUvtLabel = isMyIdeas || isAppliedSection;
                                             return (
                                                 <PostPreviewCard
                                                     key={`${p.id}-${p.application_type || 'default'}`}
@@ -703,6 +834,7 @@ function DashboardContent(props) {
                                                     post={p}
                                                     onSelect={handleCardSelect}
                                                     hideActiveStatus={isMyIdeas}
+                                                    showUvtLabel={showUvtLabel}
                                                 />
                                             );
                                         })
@@ -804,7 +936,16 @@ function DashboardContent(props) {
                                 textAlign: "center",
                             }}
                         >
-                            <Postari posts={[selectedPost]} activeTab={activeTab} colorButtons="primary" onApplySuccess={fetchAll} />
+                            <Postari
+                                posts={[selectedPost]}
+                                activeTab={activeTab}
+                                colorButtons="primary"
+                                onApplySuccess={fetchAll}
+                                onEditSuccess={() => {
+                                    fetchAll();
+                                    setSelectedPost(null);
+                                }}
+                            />
                         </Box>
                     </DialogContent>
                 </Dialog>

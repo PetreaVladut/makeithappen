@@ -26,7 +26,7 @@ SECRET_KEY = os.getenv('DJANGO_SECRET_KEY')
 
 # SECURITY WARNING: don't run with debug turned on in production!
 #DEBUG = True
-DEBUG = False
+DEBUG = True
 
 
 ALLOWED_HOSTS = [
@@ -68,6 +68,10 @@ REST_FRAMEWORK = {
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
 }
+
+# Upload limits: 100 MB per document, allow up to 3 documents (300 MB) in one request
+FILE_UPLOAD_MAX_MEMORY_SIZE = 100 * 1024 * 1024  # 100 MB per file
+DATA_UPLOAD_MAX_MEMORY_SIZE = 350 * 1024 * 1024  # 350 MB total request body (form + files)
 
 ROOT_URLCONF = 'backend.urls'
 

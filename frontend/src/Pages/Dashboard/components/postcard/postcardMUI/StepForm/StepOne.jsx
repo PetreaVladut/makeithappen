@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import {
     Typography,
     TextField,
@@ -20,6 +20,7 @@ import {
 } from "@mui/material";
 import { Add, Delete, RocketLaunch as RocketLaunchIcon, Place, School as SchoolIcon } from "@mui/icons-material";
 import { getCategoryIcon } from "../utils/categoryIcons.jsx";
+import { fetchUvtCategories } from "../Services/api";
 import { LocalizationProvider, DatePicker } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs from "dayjs";
@@ -27,6 +28,14 @@ import dayjs from "dayjs";
 const StepOne = ({ data, setData, errors, userRole, isEditMode }) => {
     const theme = useTheme();
     const isDark = theme.palette.mode === "dark";
+    const [uvtCategories, setUvtCategories] = useState([]);
+    useEffect(() => {
+        if (data.is_uvt_collective) {
+            fetchUvtCategories()
+                .then((list) => setUvtCategories(Array.isArray(list) ? list : []))
+                .catch(() => setUvtCategories([]));
+        }
+    }, [data.is_uvt_collective]);
 
     // Stiluri comune pentru input-uri
     const inputStyles = {
@@ -230,8 +239,8 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode }) => {
                         <RocketLaunchIcon sx={{ color: '#ff5722' }} />
                     </Typography>
 
-                    {/* UVT Collective Toggle - Admin or when editing a UVT collective project */}
-                    {(userRole === "admin" || (isEditMode && data.is_uvt_collective)) && (
+                    {/* UVT Collective Toggle - Admin, initiator, delegate, or when editing a UVT collective project */}
+                    {(userRole === "admin" || userRole === "initiator" || userRole === "delegate" || (isEditMode && data.is_uvt_collective)) && (
                         <Box
                             onClick={() => setData({ ...data, is_uvt_collective: !data.is_uvt_collective })}
                             sx={{
@@ -267,6 +276,28 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode }) => {
                             >
                                 UVT Collective Project
                             </Typography>
+                        </Box>
+                    )}
+
+                    {/* UVT category selector - when UVT collective is checked */}
+                    {(data.is_uvt_collective && (userRole === "admin" || userRole === "initiator" || userRole === "delegate" || isEditMode)) && (
+                        <Box sx={{ mt: 2, mb: 2 }}>
+                            <FormControl fullWidth sx={inputStyles} size="small">
+                                <InputLabel id="uvt-category-label">Category (UVT Projects)</InputLabel>
+                                <Select
+                                    labelId="uvt-category-label"
+                                    value={data.uvt_category ?? "uncategorized"}
+                                    label="Category (UVT Projects)"
+                                    onChange={(e) => setData({ ...data, uvt_category: e.target.value === "uncategorized" ? null : e.target.value })}
+                                >
+                                    <MenuItem value="uncategorized">Uncategorized</MenuItem>
+                                    {uvtCategories.filter((c) => c.slug !== "uncategorized").map((c) => (
+                                        <MenuItem key={c.id} value={c.slug}>
+                                            {c.name}
+                                        </MenuItem>
+                                    ))}
+                                </Select>
+                            </FormControl>
                         </Box>
                     )}
                 </Box>

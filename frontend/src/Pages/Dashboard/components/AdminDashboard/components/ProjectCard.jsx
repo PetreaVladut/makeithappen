@@ -142,6 +142,34 @@ export default function ProjectCard({
                                 )}
                             </Box>
                             <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 0.5 }} alignItems="center">
+                                {project.is_uvt_collective && (
+                                    <>
+                                        <Chip label={`UVT: ${project.uvt_category_details?.name ?? 'Uncategorized'}`} size="small" color="info" variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
+                                        {(() => {
+                                            const restrictions = Array.isArray(project.uvt_restrictions) ? project.uvt_restrictions : (project.uvt_restrictions && typeof project.uvt_restrictions === 'object' ? [project.uvt_restrictions] : []);
+                                            if (restrictions.length === 0) return null;
+                                            const tooltipContent = (
+                                                <Box sx={{ p: 0.5, maxWidth: 320, color: '#fff' }}>
+                                                    <Typography variant="caption" fontWeight={600} display="block" sx={{ mb: 0.5, borderBottom: 1, borderColor: 'rgba(255,255,255,0.3)', pb: 0.5, color: '#fff' }}>UVT eligibility</Typography>
+                                                    {restrictions.map((r, i) => (
+                                                        <Box key={i} sx={{ mb: i < restrictions.length - 1 ? 1 : 0, pb: i < restrictions.length - 1 ? 1 : 0, borderBottom: i < restrictions.length - 1 ? 1 : 0, borderColor: 'rgba(255,255,255,0.3)' }}>
+                                                            <Typography variant="caption" fontWeight={600} display="block" sx={{ color: '#fff' }}>{r.faculty || '—'}</Typography>
+                                                            {r.study_type && <Typography variant="caption" display="block" sx={{ color: 'rgba(255,255,255,0.85)' }}>{r.study_type}</Typography>}
+                                                            {r.specializations?.length > 0 && <Typography variant="caption" display="block" sx={{ color: 'rgba(255,255,255,0.85)' }}>Specializări: {r.specializations.join(', ')}</Typography>}
+                                                            {r.years?.length > 0 && <Typography variant="caption" display="block" sx={{ color: 'rgba(255,255,255,0.85)' }}>An(i): {r.years.join(', ')}</Typography>}
+                                                        </Box>
+                                                    ))}
+                                                </Box>
+                                            );
+                                            return (
+                                                <Tooltip title={tooltipContent} placement="top" arrow slotProps={{ popper: { sx: { '& .MuiTooltip-tooltip': { bgcolor: 'rgba(0,0,0,0.85)' } } } }}>
+                                                    <Chip label={restrictions.length === 1 ? (restrictions[0].faculty || 'Restrictions') : `${restrictions.length} restricții`} size="small" variant="outlined" sx={{ height: 20, fontSize: '0.65rem', borderColor: 'warning.light' }} />
+                                                </Tooltip>
+                                            );
+                                        })()}
+                                        <Typography variant="caption" color="text.secondary">•</Typography>
+                                    </>
+                                )}
                                 <Typography variant="caption" color="text.secondary">
                                     {getIndustryLabel(project.industrie)}
                                 </Typography>

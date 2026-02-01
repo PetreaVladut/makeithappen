@@ -70,6 +70,13 @@ def actualizeaza_nr_de_utilizatori(idea):
 @permission_classes([IsAuthenticated])
 def apply_to_idea(request, idea_id):
     idea = get_object_or_404(IdeaPost, id=idea_id)
+    # Initiators cannot apply to their own project; admins can apply to projects they created
+    profile = getattr(request.user, 'profile', None)
+    if profile and profile.role == 'initiator':
+        if idea.user_id == request.user.id or (idea.posted_on_behalf_of_id and idea.posted_on_behalf_of_id == request.user.id):
+            return Response({
+                "error": "You cannot apply to your own project as an initiator."
+            }, status=status.HTTP_403_FORBIDDEN)
     if IdeaApplication.objects.filter(user=request.user, idea_post=idea).exists():
         return Response({"error": "You have already applied to this idea."}, status=400)
 
@@ -82,9 +89,13 @@ def apply_to_idea(request, idea_id):
             "message": "Please complete your profile before applying. Missing fields: " + ", ".join(missing_fields)
         }, status=status.HTTP_400_BAD_REQUEST)
     
-    # Check if this is a UVT collective project - only UVT students can apply
+    # Check if this is a UVT collective project - initiators cannot apply; only UVT students can
     if idea.is_uvt_collective:
         profile = getattr(request.user, 'profile', None)
+        if profile and profile.role == 'initiator':
+            return Response({
+                "error": "Initiators cannot apply to UVT Collective projects. You can apply to normal projects."
+            }, status=status.HTTP_403_FORBIDDEN)
         is_uvt_student = (
             profile and 
             profile.university and 
@@ -256,7 +267,13 @@ def mark_all_notifications_as_read(request):
 def apply_team_to_idea(request, idea_id):
     """Apply as a team to an idea post - only team leader can apply"""
     idea = get_object_or_404(IdeaPost, id=idea_id)
-    
+    # Initiators cannot apply to their own project; admins can apply to projects they created
+    profile = getattr(request.user, 'profile', None)
+    if profile and profile.role == 'initiator':
+        if idea.user_id == request.user.id or (idea.posted_on_behalf_of_id and idea.posted_on_behalf_of_id == request.user.id):
+            return Response({
+                "error": "You cannot apply to your own project as an initiator."
+            }, status=status.HTTP_403_FORBIDDEN)
     # Check if user is part of a team
     try:
         team_member = TeamMember.objects.select_related('team').get(user=request.user)
@@ -277,9 +294,13 @@ def apply_team_to_idea(request, idea_id):
             "message": "Please complete your profile before applying. Missing fields: " + ", ".join(missing_fields)
         }, status=status.HTTP_400_BAD_REQUEST)
     
-    # Check if this is a UVT collective project - only UVT students can apply
+    # Check if this is a UVT collective project - initiators cannot apply; only UVT students can
     if idea.is_uvt_collective:
         profile = getattr(request.user, 'profile', None)
+        if profile and profile.role == 'initiator':
+            return Response({
+                "error": "Initiators cannot apply to UVT Collective projects. You can apply to normal projects."
+            }, status=status.HTTP_403_FORBIDDEN)
         is_uvt_student = (
             profile and 
             profile.university and 

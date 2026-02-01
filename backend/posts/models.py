@@ -34,21 +34,48 @@ class IdeaPost(models.Model):
     partner_institution = models.CharField(max_length=255, blank=True, null=True)
     is_uvt_collective = models.BooleanField(default=False)  # UVT-exclusive collective projects
     uvt_restrictions = JSONField(blank=True, null=True, default=list)  # List of {faculty: str, specializations: [str]}
+    uvt_category = models.ForeignKey(
+        'UVTProjectCategory',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='uvt_posts',
+        help_text='Category for UVT collective projects; null = Uncategorized'
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     last_edited_at = models.DateTimeField(blank=True, null=True)  # Track last edit for rate limiting
 
 
     def clean(self):
         today = now().date()
+        # Start date cannot be in the past when creating; when updating, allow keeping existing date, reject if changed to past
         if self.data_inceput < today:
-            raise ValidationError({"data_inceput": "Start date cannot be in the past."})
+            if not self.pk:
+                raise ValidationError({"data_inceput": "Start date cannot be in the past."})
+            try:
+                existing = IdeaPost.objects.filter(pk=self.pk).values_list("data_inceput", flat=True).first()
+                if existing is None or self.data_inceput != existing:
+                    raise ValidationError({"data_inceput": "Start date cannot be in the past."})
+            except IdeaPost.DoesNotExist:
+                raise ValidationError({"data_inceput": "Start date cannot be in the past."})
         if self.data_final < self.data_inceput:
             raise ValidationError({"data_final": "End date must be after start date."})
         
-        # Validate milestones dates
-        if self.milestones:
+        # Normalize JSON list fields (single object from old/corrupt save -> wrap in list)
+        for field in ('application_questions', 'team_application_questions', 'milestones'):
+            val = getattr(self, field, None)
+            if val is not None and isinstance(val, dict) and not isinstance(val, list):
+                setattr(self, field, [val])
+            elif val is not None and not isinstance(val, list):
+                setattr(self, field, [])
+
+        # Validate milestones dates (skip non-dict items; they may exist from old/corrupt data)
+        if self.milestones and isinstance(self.milestones, list):
             from datetime import datetime
+            valid = []
             for idx, milestone in enumerate(self.milestones):
+                if not isinstance(milestone, dict):
+                    continue
                 if not milestone.get('title') or not milestone.get('date'):
                     raise ValidationError({"milestones": f"Milestone {idx + 1} must have both title and date."})
                 try:
@@ -57,8 +84,10 @@ class IdeaPost(models.Model):
                         raise ValidationError({
                             "milestones": f"Milestone '{milestone['title']}' date must be between start date and end date."
                         })
-                except ValueError:
+                except (ValueError, TypeError):
                     raise ValidationError({"milestones": f"Milestone {idx + 1} has invalid date format."})
+                valid.append(milestone)
+            self.milestones = valid
 
     def save(self, *args, **kwargs):
         self.clean()
@@ -66,6 +95,21 @@ class IdeaPost(models.Model):
 
     def __str__(self):
         return self.nume
+
+class UVTProjectCategory(models.Model):
+    """Categories for UVT collective projects. Admin-only create/edit; order for display."""
+    name = models.CharField(max_length=100)
+    slug = models.SlugField(max_length=100, unique=True)
+    order = models.PositiveIntegerField(default=0, help_text="Display order; lower = first")
+
+    class Meta:
+        ordering = ['order', 'name']
+        verbose_name = 'UVT Project Category'
+        verbose_name_plural = 'UVT Project Categories'
+
+    def __str__(self):
+        return self.name
+
 
 class Industry(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True)

@@ -13,8 +13,8 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
         { text: "Home", icon: HomeIcon, path: "/dashboard" },
     ];
 
-    // UVT-exclusive menu item - show for UVT students AND admins
-    const showUvtMenu = isUvtStudent || role === "admin";
+    // UVT Projects: admins and UVT students; initiators and delegates can see (but not apply)
+    const showUvtMenu = isUvtStudent || role === "admin" || role === "initiator" || role === "delegate";
     const uvtMenu = showUvtMenu ? [
         { text: "UVT Projects", icon: SchoolIcon, path: "/uvt-projects" },
     ] : [];

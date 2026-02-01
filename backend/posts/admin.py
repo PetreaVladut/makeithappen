@@ -1,5 +1,13 @@
 from django.contrib import admin
-from .models import IdeaPost
+from .models import IdeaPost, UVTProjectCategory
+
+
+@admin.register(UVTProjectCategory)
+class UVTProjectCategoryAdmin(admin.ModelAdmin):
+    list_display = ('id', 'name', 'slug', 'order')
+    list_editable = ('order',)
+    ordering = ('order', 'name')
+
 
 @admin.register(IdeaPost)
 class IdeaPostAdmin(admin.ModelAdmin):

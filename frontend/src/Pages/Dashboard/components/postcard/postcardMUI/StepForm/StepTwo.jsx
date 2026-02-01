@@ -329,19 +329,23 @@ const StepTwo = ({ data, setData, errors }) => {
                 </Button>
             </Box>
 
-            {/* List of uploaded documents */}
+            {/* List of uploaded documents (existing from server + newly added) */}
             {data.documents && data.documents.length > 0 && (
                 <Box mt={{ xs: 5, sm: 2 }} textAlign="center">
                     <Typography variant="body2" color="text.secondary" mb={1}>
                         Attached Documents:
                     </Typography>
                     {data.documents.map((doc, index) => (
-                        <Box key={index} display="flex" justifyContent="center" alignItems="center" gap={1} mb={0.5}>
+                        <Box key={doc.path ? `existing-${doc.path}` : index} display="flex" justifyContent="center" alignItems="center" gap={1} mb={0.5}>
                             <Typography fontSize="0.9rem" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                 <Description sx={{ fontSize: 18, color: '#ff9800' }} />
-                                {doc.name}
+                                {doc.name || (doc.file && doc.file.name) || 'Document'}
                             </Typography>
-                            <Button size="small" onClick={() => window.open(doc.previewUrl, '_blank')}>Preview</Button>
+                            {doc.previewUrl && (
+                                <Button size="small" onClick={() => window.open(doc.previewUrl, '_blank')}>
+                                    Preview
+                                </Button>
+                            )}
                             <Button
                                 size="small"
                                 variant="text"
@@ -352,7 +356,10 @@ const StepTwo = ({ data, setData, errors }) => {
                                     setData({ ...data, documents: updatedDocs });
                                 }}
                                 sx={{ minWidth: "auto", fontSize: "1rem", padding: 0, lineHeight: 1 }}
-                            ><Cancel sx={{ color: '#f44336' }} /></Button>
+                                title={doc.isExisting ? "Remove from project (file will be deleted on save)" : "Remove"}
+                            >
+                                <Cancel sx={{ color: '#f44336' }} />
+                            </Button>
                         </Box>
                     ))}
                 </Box>
