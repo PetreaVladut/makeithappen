@@ -221,7 +221,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                 <Typography color="text.primary" mb={3}>
                     Our team will verify your submission and approve it shortly.
                 </Typography>
-                <Button variant="contained" sx={getNextButtonStyle()} onClick={handleCloseWizard}>
+                <Button variant="contained" sx={getNextButtonStyle(isMobile)} onClick={handleCloseWizard}>
                     Close
                 </Button>
             </Box>
@@ -258,17 +258,35 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
             <Box
                 flexGrow={1}
                 p={isMobile ? 2 : 4}
-                sx={{ maxHeight: '100vh', overflowY: 'auto', pr: 1 }}
+                sx={{
+                    maxHeight: '100vh',
+                    overflowY: 'auto',
+                    pr: 1,
+                    pb: isMobile ? 4 : 2,
+                }}
             >
                 {renderStepContent(currentStep)}
 
-                <Box mt={5} display="flex" justifyContent="center" gap={2}>
+                <Box
+                    mt={5}
+                    display="flex"
+                    flexDirection={{ xs: 'column', sm: 'row' }}
+                    justifyContent="center"
+                    alignItems="stretch"
+                    gap={2}
+                    sx={{
+                        width: '100%',
+                        maxWidth: { xs: '100%', sm: 360 },
+                        mx: 'auto',
+                    }}
+                >
                     {currentStep > 0 && (
                         <Button
                             variant="contained"
                             onClick={handleBack}
                             disabled={isSubmitting}
-                            sx={getBackButtonStyle()}
+                            fullWidth={isMobile}
+                            sx={getBackButtonStyle(isMobile)}
                         >
                             Back
                         </Button>
@@ -277,7 +295,8 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         variant="contained"
                         onClick={handleNext}
                         disabled={isSubmitting}
-                        sx={getNextButtonStyle()}
+                        fullWidth={isMobile}
+                        sx={getNextButtonStyle(isMobile)}
                     >
                         {isSubmitting ? <CircularProgress size={24} color="inherit" /> : (currentStep === activeSteps.length - 1 ? "Finish" : "Next")}
                     </Button>
@@ -297,13 +316,14 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
     );
 };
 
-const getBackButtonStyle = () => ({
+const getBackButtonStyle = (isMobile) => ({
     background: "linear-gradient(90deg, #064b76 0%, #3daa4a 100%)",
     color: "rgba(255, 255, 255, 0.7)",
     fontWeight: 600,
     borderRadius: "20px",
-    px: 4,
-    py: 1.5,
+    px: isMobile ? 2 : 4,
+    py: isMobile ? 1.75 : 1.5,
+    minHeight: isMobile ? 48 : undefined,
     boxShadow: "0 4px 12px rgba(6, 75, 118, 0.3)",
     border: "none !important",
     outline: "none !important",
@@ -339,13 +359,14 @@ const getBackButtonStyle = () => ({
     }
 });
 
-const getNextButtonStyle = () => ({
+const getNextButtonStyle = (isMobile) => ({
     background: "linear-gradient(90deg, #3daa4a 0%, #064b76 100%)",
     color: "rgba(255, 255, 255, 0.7)",
     fontWeight: 600,
     borderRadius: "20px",
-    px: 4,
-    py: 1.5,
+    px: isMobile ? 2 : 4,
+    py: isMobile ? 1.75 : 1.5,
+    minHeight: isMobile ? 48 : undefined,
     boxShadow: "0 4px 12px rgba(61, 170, 74, 0.3)",
     border: "none !important",
     outline: "none !important",

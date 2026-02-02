@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from django.db.models import Max
 from django.shortcuts import render, get_object_or_404
 from django.utils import timezone
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -20,13 +20,16 @@ from .post_serializers import PostSerializer, IndustrySerializer, TeamSerializer
 def send_notification(user, message, subject="New notification - MakeItHappen"):
     Notification.objects.create(user=user, message=message)
     try:
-        send_mail(
+        reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
+        extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+        msg = EmailMessage(
             subject=subject,
-            message=message,
+            body=message,
             from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[user.email],
-            fail_silently=False,
+            to=[user.email],
+            headers=extra,
         )
+        msg.send(fail_silently=False)
     except Exception as e:
         print(f"Error sending email: {e}")
 
@@ -274,13 +277,17 @@ def send_post_delete_code(request, post_id):
     cache_key = f'delete_post_code_{post_id}_{request.user.id}'
     cache.set(cache_key, code, timeout=120)
     try:
-        send_mail(
+        reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
+        extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+        body = f"Hello {request.user.username},\n\nYou have requested to delete project: {post.nume}\n\nYour confirmation code is: {code}\n\nThis code is valid for 2 minutes.\n\nIf you did not request this action, please ignore this email.\n\nBest regards,\nMakeItHappen Team"
+        msg = EmailMessage(
             subject='Project Deletion Confirmation Code',
-            message=f"Hello {request.user.username},\n\nYou have requested to delete project: {post.nume}\n\nYour confirmation code is: {code}\n\nThis code is valid for 2 minutes.\n\nIf you did not request this action, please ignore this email.\n\nBest regards,\nMakeItHappen Team",
+            body=body,
             from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[request.user.email],
-            fail_silently=False,
+            to=[request.user.email],
+            headers=extra,
         )
+        msg.send(fail_silently=False)
     except Exception as e:
         print(f"Error sending delete code email: {e}")
         return Response({"error": "Failed to send confirmation code. Please try again."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

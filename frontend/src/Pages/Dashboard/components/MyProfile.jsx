@@ -15,6 +15,12 @@ import {
   Snackbar,
   Alert,
   Autocomplete,
+  InputAdornment,
+  IconButton,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
 } from "@mui/material";
 
 import EmailRoundedIcon from "@mui/icons-material/EmailRounded";
@@ -24,6 +30,9 @@ import EditIcon from "@mui/icons-material/Edit";
 import SaveIcon from "@mui/icons-material/Save";
 import CancelIcon from "@mui/icons-material/Cancel";
 import SchoolIcon from "@mui/icons-material/School";
+import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
+import Visibility from "@mui/icons-material/Visibility";
+import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import axios from "axios";
 import { BASE_URL } from "../../Auth/Utilities/contants.js";
 import { phonePrefixes } from "../../Auth/Utilities/phonePrefixes.js";
@@ -177,9 +186,19 @@ export default function ProfilePage() {
     study_program: "",
     specialization: "",
     study_year: "",
+    has_password: false,
   });
   const [cvFile, setCvFile] = React.useState(null);
   const [cvUrl, setCvUrl] = React.useState(null);
+  const [changePasswordDialogOpen, setChangePasswordDialogOpen] = React.useState(false);
+  const [changePasswordStep, setChangePasswordStep] = React.useState(1);
+  const [changePasswordCode, setChangePasswordCode] = React.useState("");
+  const [changePasswordNew, setChangePasswordNew] = React.useState("");
+  const [changePasswordConfirm, setChangePasswordConfirm] = React.useState("");
+  const [changePasswordLoading, setChangePasswordLoading] = React.useState(false);
+  const [changePasswordError, setChangePasswordError] = React.useState("");
+  const [showNewPassword, setShowNewPassword] = React.useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = React.useState(false);
 
 
   const isEuvtUser = profileData.username?.endsWith("_euvt");
@@ -290,6 +309,74 @@ export default function ProfilePage() {
 
   const handleCloseSnackbar = () => {
     setSaveStatus(prev => ({ ...prev, open: false }));
+  };
+
+  const closeChangePasswordDialog = () => {
+    setChangePasswordDialogOpen(false);
+    setChangePasswordStep(1);
+    setChangePasswordCode("");
+    setChangePasswordNew("");
+    setChangePasswordConfirm("");
+    setChangePasswordError("");
+    setChangePasswordLoading(false);
+  };
+
+  const handleChangePasswordRequest = async () => {
+    setChangePasswordError("");
+    setChangePasswordLoading(true);
+    try {
+      await axios.post("/api/auth/change-password-request/", {}, {
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
+          "Content-Type": "application/json",
+        },
+      });
+      setChangePasswordStep(2);
+    } catch (err) {
+      setChangePasswordError(err.response?.data?.detail || "Failed to send code. Please try again.");
+    } finally {
+      setChangePasswordLoading(false);
+    }
+  };
+
+  const handleChangePasswordConfirm = async () => {
+    setChangePasswordError("");
+    const code = changePasswordCode.trim();
+    if (!code) {
+      setChangePasswordError("Verification code is required.");
+      return;
+    }
+    if (!changePasswordNew || changePasswordNew.length < 8) {
+      setChangePasswordError("New password must be at least 8 characters.");
+      return;
+    }
+    if (changePasswordNew !== changePasswordConfirm) {
+      setChangePasswordError("New password and confirmation do not match.");
+      return;
+    }
+    setChangePasswordLoading(true);
+    try {
+      await axios.post(
+        "/api/auth/change-password/",
+        {
+          code,
+          new_password: changePasswordNew,
+          new_password_confirm: changePasswordConfirm,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+      setChangePasswordStep(3);
+      setSaveStatus({ open: true, message: "Password has been changed successfully.", severity: "success" });
+    } catch (err) {
+      setChangePasswordError(err.response?.data?.detail || "Invalid or expired code. Please request a new one.");
+    } finally {
+      setChangePasswordLoading(false);
+    }
   };
 
   React.useEffect(() => {
@@ -728,6 +815,168 @@ export default function ProfilePage() {
             </Stack>
           </Stack>
         </Card>
+
+        {profileData.has_password && (
+          <Card
+            sx={{
+              p: { xs: 2, sm: 3 },
+              transition: 'all 0.3s ease',
+              '&:hover': { boxShadow: theme.shadows[8] },
+              bgcolor:
+                theme.palette.mode === 'dark'
+                  ? 'background.paper'
+                  : 'background.default',
+            }}
+          >
+            <Stack direction="row" alignItems="center" spacing={1} mb={2}>
+              <LockOutlinedIcon color="primary" />
+              <Typography variant="h6" color="text.primary">
+                Change password
+              </Typography>
+            </Stack>
+            <Divider sx={{ mb: 3 }} />
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              We&apos;ll send a verification code to your email, then you can set a new password.
+            </Typography>
+            <Button
+              variant="contained"
+              color="primary"
+              onClick={() => setChangePasswordDialogOpen(true)}
+            >
+              Change password
+            </Button>
+          </Card>
+        )}
+
+        <Dialog
+          open={changePasswordDialogOpen}
+          onClose={closeChangePasswordDialog}
+          maxWidth="sm"
+          fullWidth
+          PaperProps={{ sx: { borderRadius: 2 } }}
+        >
+          <DialogTitle>
+            {changePasswordStep === 1 && "Change password"}
+            {changePasswordStep === 2 && "Enter verification code"}
+            {changePasswordStep === 3 && "Password changed"}
+          </DialogTitle>
+          <DialogContent>
+            {changePasswordStep === 1 && (
+              <>
+                <Typography color="text.secondary" sx={{ mb: 2 }}>
+                  We&apos;ll send a 6-digit verification code to <strong>{profileData.email}</strong>. Enter it in the next step along with your new password.
+                </Typography>
+                {changePasswordError && (
+                  <Alert severity="error" sx={{ mb: 2 }} onClose={() => setChangePasswordError("")}>
+                    {changePasswordError}
+                  </Alert>
+                )}
+                <DialogActions sx={{ px: 0, pb: 0 }}>
+                  <Button onClick={closeChangePasswordDialog}>Cancel</Button>
+                  <Button variant="contained" onClick={handleChangePasswordRequest} disabled={changePasswordLoading}>
+                    {changePasswordLoading ? <CircularProgress size={24} /> : "Send code to my email"}
+                  </Button>
+                </DialogActions>
+              </>
+            )}
+            {changePasswordStep === 2 && (
+              <>
+                <Alert severity="info" sx={{ mb: 2 }}>
+                  A verification code has been sent to your email. Enter it below and choose a new password.
+                </Alert>
+                {changePasswordError && (
+                  <Alert severity="error" sx={{ mb: 2 }} onClose={() => setChangePasswordError("")}>
+                    {changePasswordError}
+                  </Alert>
+                )}
+                <TextField
+                  fullWidth
+                  label="Verification code"
+                  value={changePasswordCode}
+                  onChange={(e) => setChangePasswordCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="000000"
+                  inputProps={{ maxLength: 6, inputMode: "numeric" }}
+                  sx={{ mb: 2 }}
+                />
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="New password"
+                  type={showNewPassword ? "text" : "password"}
+                  value={changePasswordNew}
+                  onChange={(e) => setChangePasswordNew(e.target.value)}
+                  placeholder="At least 8 characters"
+                  InputProps={{
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton aria-label="toggle new password" onClick={() => setShowNewPassword((s) => !s)} edge="end">
+                          {showNewPassword ? <VisibilityOff /> : <Visibility />}
+                        </IconButton>
+                      </InputAdornment>
+                    ),
+                  }}
+                  sx={{ mb: 2 }}
+                />
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Confirm new password"
+                  type={showConfirmPassword ? "text" : "password"}
+                  value={changePasswordConfirm}
+                  onChange={(e) => setChangePasswordConfirm(e.target.value)}
+                  placeholder="Repeat new password"
+                  error={changePasswordConfirm.length > 0 && changePasswordNew !== changePasswordConfirm}
+                  helperText={changePasswordConfirm.length > 0 && changePasswordNew !== changePasswordConfirm ? "Passwords do not match" : ""}
+                  InputProps={{
+                    endAdornment: (
+                      <InputAdornment position="end">
+                        <IconButton aria-label="toggle confirm password" onClick={() => setShowConfirmPassword((s) => !s)} edge="end">
+                          {showConfirmPassword ? <VisibilityOff /> : <Visibility />}
+                        </IconButton>
+                      </InputAdornment>
+                    ),
+                  }}
+                  sx={{ mb: 2 }}
+                />
+                <DialogActions sx={{ px: 0, pb: 0 }}>
+                  <Button onClick={() => setChangePasswordStep(1)} disabled={changePasswordLoading}>
+                    Back
+                  </Button>
+                  <Button
+                    variant="contained"
+                    onClick={handleChangePasswordConfirm}
+                    disabled={
+                      changePasswordLoading ||
+                      !changePasswordCode ||
+                      changePasswordNew.length < 8 ||
+                      changePasswordNew !== changePasswordConfirm
+                    }
+                    sx={{
+                      "&.Mui-disabled": {
+                        color: "grey.500",
+                        backgroundColor: "action.disabledBackground",
+                      },
+                    }}
+                  >
+                    {changePasswordLoading ? <CircularProgress size={24} /> : "Change password"}
+                  </Button>
+                </DialogActions>
+              </>
+            )}
+            {changePasswordStep === 3 && (
+              <>
+                <Alert severity="success" sx={{ mb: 2 }}>
+                  Your password has been changed successfully.
+                </Alert>
+                <DialogActions sx={{ px: 0, pb: 0 }}>
+                  <Button variant="contained" onClick={closeChangePasswordDialog}>
+                    Close
+                  </Button>
+                </DialogActions>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
       </Stack>
 
       <Snackbar

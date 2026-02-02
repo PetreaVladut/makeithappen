@@ -428,18 +428,33 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                 </Box>
 
                 {/* Bottom Action Buttons - Similar to Create Project flow */}
-                <Box display="flex" justifyContent="center" gap={2} mt={4} pb={2}>
+                <Box
+                    display="flex"
+                    flexDirection={{ xs: "column", sm: "row" }}
+                    justifyContent="center"
+                    alignItems="stretch"
+                    gap={2}
+                    mt={4}
+                    pb={{ xs: 3, sm: 2 }}
+                    sx={{
+                        width: "100%",
+                        maxWidth: { xs: "100%", sm: 360 },
+                        mx: "auto",
+                    }}
+                >
                     <Button
                         variant="outlined"
                         onClick={onClose}
-                        sx={getCancelButtonStyle()}
+                        fullWidth={isMobile}
+                        sx={{ ...getCancelButtonStyle(), ...(isMobile ? { minHeight: 48 } : {}) }}
                     >
                         Cancel
                     </Button>
                     <Button
                         variant="contained"
                         onClick={handleSave}
-                        sx={getSaveButtonStyle()}
+                        fullWidth={isMobile}
+                        sx={{ ...getSaveButtonStyle(), ...(isMobile ? { minHeight: 48 } : {}) }}
                         startIcon={isSaving ? <CircularProgress size={20} color="inherit" /> : <SaveIcon />}
                         disabled={isSaving}
                     >

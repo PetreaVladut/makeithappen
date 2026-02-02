@@ -196,10 +196,18 @@ SIMPLE_JWT = {
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp-relay.brevo.com'
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
-EMAIL_HOST_USER = '8db7d9003@smtp-brevo.com'
-EMAIL_HOST_PASSWORD = 'yn8H2M4rcjYTZt9b'
-DEFAULT_FROM_EMAIL = 'citt84547@gmail.com'
+# EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+# EMAIL_HOST = 'smtp-relay.brevo.com'
+# EMAIL_PORT = 587
+# EMAIL_USE_TLS = True
+# EMAIL_HOST_USER = '8db7d9003@smtp-brevo.com'
+# EMAIL_HOST_PASSWORD = 'yn8H2M4rcjYTZt9b'
+# DEFAULT_FROM_EMAIL = 'citt84547@gmail.com'
+
+EMAIL_HOST = 'smtp.gmail.com'
+EMAIL_PORT = 465
+EMAIL_USE_SSL = True  # Port 465 folosește SSL, nu STARTTLS
+EMAIL_HOST_USER = 'sebastian.stefaniga@e-uvt.ro'
+EMAIL_HOST_PASSWORD = 'jvjiqrhwzzgpcaeh'
+DEFAULT_FROM_EMAIL = 'MakeItHappen UVT <sebastian.stefaniga@e-uvt.ro>'
+REPLY_TO_EMAILS = ['sebastian.stefaniga@e-uvt.ro', 'iosif.nagy04@e-uvt.ro']

@@ -5,7 +5,9 @@ from .views import (
     AllUsersView, ActivityLogsView, SetRoleView, SendDeleteConfirmationCodeView, 
     ConfirmDeleteUserView, ResetRoleSelectionView, GetUserDetailsView, 
     GetInitiatorsListView, InstitutionListView, InstitutionDetailView, 
-    InstitutionImportCSVView, InstitutionTypesView
+    InstitutionImportCSVView, InstitutionTypesView,
+    ForgotPasswordRequestView, ForgotPasswordConfirmView, ChangePasswordRequestView,
+    ChangePasswordView,
 )
 from rest_framework_simplejwt.views import TokenRefreshView
 
@@ -15,6 +17,10 @@ urlpatterns = [
     path('refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('me/', MeView.as_view(), name='me'),
     path('logout/', LogoutView.as_view(), name='logout'),
+    path('forgot-password-request/', ForgotPasswordRequestView.as_view(), name='forgot-password-request'),
+    path('forgot-password-confirm/', ForgotPasswordConfirmView.as_view(), name='forgot-password-confirm'),
+    path('change-password-request/', ChangePasswordRequestView.as_view(), name='change-password-request'),
+    path('change-password/', ChangePasswordView.as_view(), name='change-password'),
     path('google-login/', GoogleLoginView.as_view(), name='google-login'),
 
     path('google-oauth/', GoogleLoginView.as_view(), name='google-oauth'),

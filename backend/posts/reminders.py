@@ -1,5 +1,6 @@
 from django.utils import timezone
-from django.core.mail import send_mail
+from django.core.mail import EmailMessage
+from django.conf import settings
 from datetime import timedelta, datetime
 from posts.models import IdeaPost
 from applications.models import Notification
@@ -51,16 +52,20 @@ def send_milestone_reminders():
                         
                         # Send Email
                         if post.user.email:
-                            send_mail(
+                            reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
+                            extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+                            body = (f"Hello {post.user.username},\n\n"
+                                    f"This is a reminder that the milestone '{title}' for your project '{post.nume}' "
+                                    f"is due tomorrow, {ms_date}.\n\n"
+                                    f"Good luck!\nCITT Team")
+                            msg = EmailMessage(
                                 subject=f"Milestone Reminder: {post.nume}",
-                                message=f"Hello {post.user.username},\n\n"
-                                        f"This is a reminder that the milestone '{title}' for your project '{post.nume}' "
-                                        f"is due tomorrow, {ms_date}.\n\n"
-                                        f"Good luck!\nCITT Team",
-                                from_email=None,
-                                recipient_list=[post.user.email],
-                                fail_silently=True
+                                body=body,
+                                from_email=settings.DEFAULT_FROM_EMAIL,
+                                to=[post.user.email],
+                                headers=extra,
                             )
+                            msg.send(fail_silently=True)
                             email_count += 1
                             print(f"[Scheduler] Sent reminder to {post.user.username} for '{title}'")
                     else:

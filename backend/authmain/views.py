@@ -1,8 +1,10 @@
 import logging
 import os
+import random
 import uuid
 
 from django.conf import settings
+from django.core.mail import EmailMessage
 from django.core.cache import cache
 from django.core.files.base import ContentFile
 from google.oauth2 import id_token
@@ -19,6 +21,7 @@ import requests
 from .models import UserProfile, Institution
 from .permissions import IsAdmin
 from .serializers import CreateUserSerializer, UserSerializer, LoginSerializer, PublicUserProfileSerializer, InstitutionSerializer
+from .utils import user_has_password
 
 from jose.exceptions import JWTError, ExpiredSignatureError
 from jose import jwt
@@ -110,7 +113,10 @@ class MicrosoftLoginView(APIView):
                     "last_name": last_name,
                 },
             )
-            
+            if created:
+                user.password = ""
+                user.save(update_fields=["password"])
+
             # Update name fields if user already exists but name fields are empty
             if not created and (not user.first_name or not user.last_name):
                 if first_name and not user.first_name:
@@ -179,6 +185,9 @@ class GoogleLoginView(APIView):
                     "last_name": last_name
                 }
             )
+            if created:
+                user.password = ""
+                user.save(update_fields=["password"])
 
             refresh = RefreshToken.for_user(user)
 
@@ -346,6 +355,9 @@ class UvtLoginView(APIView):
                     "last_name": last_name,
                 }
             )
+            if created:
+                user.password = ""
+                user.save(update_fields=["password"])
 
             profile, profile_created = UserProfile.objects.get_or_create(user=user)
             
@@ -601,10 +613,10 @@ class SetRoleView(APIView):
         
         # Only allow if user needs role selection (social login user who hasn't selected yet)
         is_social_user = (
-            request.user.username.endswith('_g') or 
-            request.user.username.endswith('_m') or 
-            request.user.username.endswith('_euvt') or 
-            not request.user.has_usable_password()
+            request.user.username.endswith('_g') or
+            request.user.username.endswith('_m') or
+            request.user.username.endswith('_euvt') or
+            not user_has_password(request.user)
         )
         
         if not is_social_user or profile.role_selected:
@@ -665,6 +677,175 @@ class LogoutView(APIView):
         )
         
         return Response({"message": "Logout successful"}, status=status.HTTP_200_OK)
+
+
+class ForgotPasswordRequestView(APIView):
+    """Request a 6-digit code sent by email to reset password. Rejects SSO-only accounts."""
+
+    def post(self, request):
+        email = (request.data.get('email') or '').strip().lower()
+        if not email:
+            return Response({"detail": "Email is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            user = User.objects.get(email__iexact=email)
+        except User.DoesNotExist:
+            return Response(
+                {"detail": "If an account exists with this email, you will receive a verification code shortly."},
+                status=status.HTTP_200_OK
+            )
+
+        if not user_has_password(user):
+            return Response(
+                {"detail": "This account uses SSO (Google, Microsoft or e-UVT). You cannot reset your password here. Please sign in with your provider."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        code = ''.join([str(random.randint(0, 9)) for _ in range(6)])
+        cache_key = f'forgot_pw_{email}'
+        cache.set(cache_key, code, timeout=600)
+
+        reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
+        extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+        body = (
+            f"Hello {user.get_full_name() or user.username},\n\n"
+            f"Your password reset code is: {code}\n\n"
+            f"This code is valid for 10 minutes.\n\n"
+            f"If you did not request this, please ignore this email.\n\n"
+            f"Best regards,\nMakeItHappen Team"
+        )
+        msg = EmailMessage(
+            subject='MakeItHappen – Password reset code',
+            body=body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=[user.email],
+            headers=extra,
+        )
+        try:
+            msg.send(fail_silently=False)
+        except Exception as e:
+            logging.exception("Forgot password email failed: %s", e)
+            return Response({"detail": "Failed to send email. Please try again later."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        return Response(
+            {"detail": "If an account exists with this email, you will receive a verification code shortly."},
+            status=status.HTTP_200_OK
+        )
+
+
+class ForgotPasswordConfirmView(APIView):
+    """Reset password using the code sent by email."""
+
+    def post(self, request):
+        email = (request.data.get('email') or '').strip().lower()
+        code = (request.data.get('code') or '').strip()
+        new_password = request.data.get('new_password')
+
+        if not email or not code:
+            return Response({"detail": "Email and code are required."}, status=status.HTTP_400_BAD_REQUEST)
+        if not new_password or len(new_password) < 8:
+            return Response({"detail": "New password must be at least 8 characters."}, status=status.HTTP_400_BAD_REQUEST)
+
+        cache_key = f'forgot_pw_{email}'
+        stored_code = cache.get(cache_key)
+        if not stored_code or stored_code != code:
+            return Response({"detail": "Invalid or expired code. Please request a new one."}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            user = User.objects.get(email__iexact=email)
+        except User.DoesNotExist:
+            return Response({"detail": "Invalid or expired code. Please request a new one."}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not user_has_password(user):
+            return Response(
+                {"detail": "This account uses SSO. You cannot reset password here."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        user.set_password(new_password)
+        user.save()
+        cache.delete(cache_key)
+        return Response({"detail": "Password has been reset. You can now sign in with your new password."}, status=status.HTTP_200_OK)
+
+
+class ChangePasswordRequestView(APIView):
+    """Send a 6-digit code to the logged-in user's email before changing password. Only for non-SSO accounts."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if not user_has_password(request.user):
+            return Response(
+                {"detail": "This account uses SSO (Google, Microsoft or e-UVT). Password change is not available."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        if not request.user.email:
+            return Response({"detail": "No email address on your account. Cannot send verification code."}, status=status.HTTP_400_BAD_REQUEST)
+
+        code = ''.join([str(random.randint(0, 9)) for _ in range(6)])
+        cache_key = f'change_pw_{request.user.id}'
+        cache.set(cache_key, code, timeout=600)
+
+        reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
+        extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+        body = (
+            f"Hello {request.user.get_full_name() or request.user.username},\n\n"
+            f"Your password change verification code is: {code}\n\n"
+            f"This code is valid for 10 minutes.\n\n"
+            f"If you did not request this, please ignore this email.\n\n"
+            f"Best regards,\nMakeItHappen Team"
+        )
+        msg = EmailMessage(
+            subject='MakeItHappen – Password change verification code',
+            body=body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            to=[request.user.email],
+            headers=extra,
+        )
+        try:
+            msg.send(fail_silently=False)
+        except Exception as e:
+            logging.exception("Change password email failed: %s", e)
+            return Response({"detail": "Failed to send email. Please try again later."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        return Response(
+            {"detail": "A verification code has been sent to your email."},
+            status=status.HTTP_200_OK
+        )
+
+
+class ChangePasswordView(APIView):
+    """Confirm password change with the code sent by email. Only for non-SSO accounts."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        if not user_has_password(request.user):
+            return Response(
+                {"detail": "This account uses SSO (Google, Microsoft or e-UVT). Password change is not available."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        code = (request.data.get('code') or '').strip()
+        new_password = request.data.get('new_password')
+        new_password_confirm = request.data.get('new_password_confirm')
+
+        if not code:
+            return Response({"detail": "Verification code is required."}, status=status.HTTP_400_BAD_REQUEST)
+        if not new_password or len(new_password) < 8:
+            return Response({"detail": "New password must be at least 8 characters."}, status=status.HTTP_400_BAD_REQUEST)
+        if new_password != new_password_confirm:
+            return Response({"detail": "New password and confirmation do not match."}, status=status.HTTP_400_BAD_REQUEST)
+
+        cache_key = f'change_pw_{request.user.id}'
+        stored_code = cache.get(cache_key)
+        if not stored_code or stored_code != code:
+            return Response({"detail": "Invalid or expired code. Please request a new one."}, status=status.HTTP_400_BAD_REQUEST)
+
+        request.user.set_password(new_password)
+        request.user.save()
+        cache.delete(cache_key)
+        return Response({"detail": "Password has been changed successfully."}, status=status.HTTP_200_OK)
 
 
 class AllUsersView(APIView):
@@ -777,7 +958,7 @@ class SendDeleteConfirmationCodeView(APIView):
         cache.set(cache_key, code, timeout=120)
         
         # Send email to admin
-        from django.core.mail import send_mail
+        from django.core.mail import EmailMessage
         from django.conf import settings
         
         admin_email = request.user.email
@@ -797,13 +978,16 @@ MakeItHappen Team
 """
         
         try:
-            send_mail(
+            reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
+            extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+            msg = EmailMessage(
                 subject='User Deletion Confirmation Code',
-                message=message,
+                body=message,
                 from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[admin_email],
-                fail_silently=False,
+                to=[admin_email],
+                headers=extra,
             )
+            msg.send(fail_silently=False)
         except Exception as e:
             print(f"Error sending email: {e}")
             return Response(
