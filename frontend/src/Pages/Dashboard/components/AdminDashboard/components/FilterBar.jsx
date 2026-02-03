@@ -14,7 +14,8 @@ export default function FilterBar({
                                       dateRange, setDateRange,
                                       teamSizeRange, setTeamSizeRange,
                                       industryMap,
-                                      sortOption, setSortOption
+                                      sortOption, setSortOption,
+                                      isReadOnlyAdmin = false,
                                   }) {
     const industryOptions = Object.entries(industryMap).map(([id, label]) => ({ id: parseInt(id), label }));
 
@@ -56,7 +57,7 @@ export default function FilterBar({
                 </FormControl>
 
                 <Button variant="outlined" href="/api/posts/export-csv/" target="_blank">Export CSV</Button>
-                {selectedIds.length > 0 && (
+                {!isReadOnlyAdmin && selectedIds.length > 0 && (
                     <>
                         <Button color="success" variant="contained" onClick={() => handleBulkAction("accept")}>Bulk Accept</Button>
                         <Button color="error" variant="outlined" onClick={() => handleBulkAction("reject")}>Bulk Reject</Button>

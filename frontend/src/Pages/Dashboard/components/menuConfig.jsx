@@ -13,8 +13,8 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
         { text: "Home", icon: HomeIcon, path: "/dashboard" },
     ];
 
-    // UVT Projects: admins and UVT students; initiators and delegates can see (but not apply)
-    const showUvtMenu = isUvtStudent || role === "admin" || role === "initiator" || role === "delegate";
+    // UVT Projects: admins, sub-admins, and UVT students; initiators and delegates can see (but not apply)
+    const showUvtMenu = isUvtStudent || role === "admin" || role === "sub_admin" || role === "initiator" || role === "delegate";
     const uvtMenu = showUvtMenu ? [
         { text: "UVT Projects", icon: SchoolIcon, path: "/uvt-projects" },
     ] : [];
@@ -35,7 +35,7 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
         { text: "Advanced Dashboard", icon: InsightsIcon, path: "/dashboard/admin" },
     ];
 
-    if (role === "admin") {
+    if (role === "admin" || role === "sub_admin") {
         return [...base, ...uvtMenu, ...adminOnly, ...student, ...initiator];
     }
 

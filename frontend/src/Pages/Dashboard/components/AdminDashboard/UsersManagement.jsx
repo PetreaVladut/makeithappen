@@ -54,6 +54,8 @@ const getRoleIcon = (role) => {
     switch (role) {
         case 'admin':
             return <AdminPanelSettingsIcon fontSize="small" sx={{ color: '#4caf50' }} />;
+        case 'sub_admin':
+            return <AdminPanelSettingsIcon fontSize="small" sx={{ color: '#2e7d32' }} />;
         case 'initiator':
             return <EmojiObjectsIcon fontSize="small" sx={{ color: '#ff9800' }} />;
         case 'delegate':
@@ -69,6 +71,8 @@ const getRoleColor = (role) => {
     switch (role) {
         case 'admin':
             return 'success';
+        case 'sub_admin':
+            return 'success';
         case 'initiator':
             return 'warning';
         case 'delegate':
@@ -80,7 +84,7 @@ const getRoleColor = (role) => {
     }
 };
 
-export default function UsersManagement() {
+export default function UsersManagement({ isReadOnlyAdmin = false, highlightUserId = null }) {
     const [users, setUsers] = useState([]);
     const [filteredUsers, setFilteredUsers] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -327,7 +331,7 @@ export default function UsersManagement() {
         students: users.filter((u) => u.role === 'student').length,
         initiators: users.filter((u) => u.role === 'initiator').length,
         delegates: users.filter((u) => u.role === 'delegate').length,
-        admins: users.filter((u) => u.role === 'admin').length,
+        admins: users.filter((u) => u.role === 'admin' || u.role === 'sub_admin').length,
         active: users.filter((u) => u.is_active).length,
         withCV: users.filter((u) => u.has_cv).length,
     };
@@ -459,6 +463,7 @@ export default function UsersManagement() {
                             <MenuItem value="initiator">Initiator</MenuItem>
                             <MenuItem value="delegate">Delegate</MenuItem>
                             <MenuItem value="admin">Admin</MenuItem>
+                            <MenuItem value="sub_admin">Sub-Administrator</MenuItem>
                         </Select>
                     </FormControl>
                     <Button
@@ -643,37 +648,41 @@ export default function UsersManagement() {
                                                     <InfoIcon fontSize="small" />
                                                 </IconButton>
                                             </Tooltip>
-                                            <Tooltip title="Edit User">
-                                                <IconButton
-                                                    size="small"
-                                                    onClick={() => setEditDialog({ open: true, user: { ...user } })}
-                                                    color="primary"
-                                                >
-                                                    <EditIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
-                                            {/* Show reset button for social login users (Google, Microsoft, e-UVT) */}
-                                            {(user.username && (user.username.endsWith('_g') || user.username.endsWith('_m') || user.username.endsWith('_euvt'))) && (
-                                                <Tooltip title="Reset Role Selection - Force user to choose role again">
-                                                    <IconButton
-                                                        size="small"
-                                                        onClick={() => handleResetRoleSelection(user)}
-                                                        color="warning"
-                                                        disabled={resetLoading[user.id]}
-                                                    >
-                                                        <RefreshIcon fontSize="small" />
-                                                    </IconButton>
-                                                </Tooltip>
+                                            {!isReadOnlyAdmin && (
+                                                <>
+                                                    <Tooltip title="Edit User">
+                                                        <IconButton
+                                                            size="small"
+                                                            onClick={() => setEditDialog({ open: true, user: { ...user } })}
+                                                            color="primary"
+                                                        >
+                                                            <EditIcon fontSize="small" />
+                                                        </IconButton>
+                                                    </Tooltip>
+                                                    {/* Show reset button for social login users (Google, Microsoft, e-UVT) */}
+                                                    {(user.username && (user.username.endsWith('_g') || user.username.endsWith('_m') || user.username.endsWith('_euvt'))) && (
+                                                        <Tooltip title="Reset Role Selection - Force user to choose role again">
+                                                            <IconButton
+                                                                size="small"
+                                                                onClick={() => handleResetRoleSelection(user)}
+                                                                color="warning"
+                                                                disabled={resetLoading[user.id]}
+                                                            >
+                                                                <RefreshIcon fontSize="small" />
+                                                            </IconButton>
+                                                        </Tooltip>
+                                                    )}
+                                                    <Tooltip title="Delete User">
+                                                        <IconButton
+                                                            size="small"
+                                                            onClick={() => handleDeleteClick(user)}
+                                                            color="error"
+                                                        >
+                                                            <DeleteIcon fontSize="small" />
+                                                        </IconButton>
+                                                    </Tooltip>
+                                                </>
                                             )}
-                                            <Tooltip title="Delete User">
-                                                <IconButton
-                                                    size="small"
-                                                    onClick={() => handleDeleteClick(user)}
-                                                    color="error"
-                                                >
-                                                    <DeleteIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
                                         </Box>
                                     </TableCell>
                                 </TableRow>
@@ -809,6 +818,7 @@ export default function UsersManagement() {
                                     <MenuItem value="initiator">Initiator</MenuItem>
                                     <MenuItem value="delegate">Delegate</MenuItem>
                                     <MenuItem value="admin">Admin</MenuItem>
+                                    <MenuItem value="sub_admin">Sub-Administrator</MenuItem>
                                 </Select>
                             </FormControl>
 

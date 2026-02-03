@@ -6,7 +6,7 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import AddIcon from "@mui/icons-material/Add";
-import { Dialog, DialogContent, Chip, Card, CardActionArea, CardContent, CircularProgress } from "@mui/material";
+import { Dialog, DialogContent, Chip, Card, CardActionArea, CardContent, CircularProgress, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import {
     CalendarToday,
     Business,
@@ -143,7 +143,9 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
             whileHover={{ y: -5, transition: { duration: 0.2 } }}
             sx={(theme) => ({
                 width: 300,
+                maxWidth: '100%',
                 height: 272,
+                [theme.breakpoints.down('sm')]: { width: '100%', minWidth: 0, height: 'auto', minHeight: 200 },
                 display: "flex",
                 flexDirection: "column",
                 borderRadius: '20px',
@@ -169,12 +171,12 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                 onClick={post && onSelect ? () => onSelect(post) : undefined}
                 sx={{
                     height: "100%",
-                    p: 3,
+                    p: { xs: 2, sm: 2.5, md: 3 },
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
                     textAlign: 'center',
-                    gap: 1.5,
+                    gap: { xs: 1, sm: 1.5 },
                     position: 'relative',
                     "& .MuiCardActionArea-focusHighlight": {
                         display: "none",
@@ -187,8 +189,8 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                 {/* Status Chips - Positioned Top Right */}
                 <Box sx={{
                     position: 'absolute',
-                    top: 12,
-                    right: 12,
+                    top: { xs: 8, sm: 12 },
+                    right: { xs: 8, sm: 12 },
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'flex-end',
@@ -259,17 +261,17 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                         WebkitLineClamp: 3,
                         WebkitBoxOrient: 'vertical',
                         overflow: 'hidden',
-                        fontSize: '1.25rem',
+                        fontSize: { xs: '1.1rem', sm: '1.25rem' },
                         lineHeight: 1.3,
-                        mt: 2,
-                        mb: 1,
+                        mt: { xs: 1, sm: 1.5, md: 2 },
+                        mb: { xs: 0.5, sm: 1 },
                         width: '100%'
                     }}
                 >
                     {title}
                 </Typography>
 
-                <Stack spacing={0.8} sx={{ width: '100%', alignItems: 'center' }}>
+                <Stack spacing={{ xs: 0.5, sm: 0.8 }} sx={{ width: '100%', alignItems: 'center' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <CalendarToday sx={{ fontSize: 13, color: 'primary.main' }} />
                         <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
@@ -344,11 +346,12 @@ function DashboardContent(props) {
     const [selectedPost, setSelectedPost] = React.useState(null);
     const [activeTab, setActiveTab] = React.useState("about");
     const location = useLocation();
-    const { searchTerm, searchType, statusFilter } = useSearch();
+    const { searchTerm, searchType, statusFilter, setStatusFilter } = useSearch();
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
     const [mobileDrawerOpen, setMobileDrawerOpen] = React.useState(false);
     const toggleMobileDrawer = (open) => () => setMobileDrawerOpen(open);
+    const [reportDialogOpen, setReportDialogOpen] = React.useState(false);
     const [posts, setPosts] = React.useState({
         home: [],
         applied: [],
@@ -684,7 +687,7 @@ function DashboardContent(props) {
                     <SideMenu />
                 )}
 
-                <AppNavbar title={getPageTitle()} />
+                <AppNavbar title={getPageTitle()} onOpenReportDialog={() => setReportDialogOpen(true)} />
                 <Box
                     component="main"
                     sx={(theme) => ({
@@ -697,18 +700,48 @@ function DashboardContent(props) {
                     })}
                 >
                     <Stack
-                        spacing={2}
+                        spacing={{ xs: 1.25, md: 2 }}
                         sx={{
                             alignItems: "center",
-                            mx: 3,
-                            pb: 5,
+                            mx: { xs: 1.5, sm: 2, md: 3 },
+                            pb: { xs: 3, md: 5 },
                             mt: {
-                                xs: location.pathname === "/my-ideas" ? 20 : 8,
+                                xs: location.pathname === "/my-ideas" ? 10 : 6,
                                 md: 0
                             }
                         }}
                     >
-                        <Header title={getPageTitle()} />
+                        <Header
+                            title={getPageTitle()}
+                            reportDialogOpen={reportDialogOpen}
+                            onCloseReportDialog={() => setReportDialogOpen(false)}
+                            onOpenReportDialog={() => setReportDialogOpen(true)}
+                        />
+
+                        {location.pathname === "/my-ideas" && (
+                            <Box sx={{ width: "100%", maxWidth: 1200, alignSelf: { xs: "center", md: "flex-start" }, display: "flex", justifyContent: { xs: "center", md: "flex-start" }, py: { xs: 0.5, md: 0 } }}>
+                                <ToggleButtonGroup
+                                    value={statusFilter}
+                                    exclusive
+                                    onChange={(e, newValue) => newValue && setStatusFilter(newValue)}
+                                    aria-label="project status filter"
+                                    size="small"
+                                    sx={{
+                                        bgcolor: "background.paper",
+                                        "& .MuiToggleButton-root": { px: { xs: 1.25, sm: 2 }, py: { xs: 0.5, sm: 0.75 }, textTransform: "none", fontSize: { xs: "0.8rem", sm: "inherit" } },
+                                        "& .MuiToggleButton-root.Mui-selected": {
+                                            bgcolor: statusFilter === "accepted" ? "success.main" : statusFilter === "pending" ? "warning.main" : statusFilter === "rejected" ? "error.main" : "primary.main",
+                                            color: "white",
+                                        },
+                                    }}
+                                >
+                                    <ToggleButton value="all">All</ToggleButton>
+                                    <ToggleButton value="accepted">Published</ToggleButton>
+                                    <ToggleButton value="pending">Pending</ToggleButton>
+                                    <ToggleButton value="rejected">Rejected</ToggleButton>
+                                </ToggleButtonGroup>
+                            </Box>
+                        )}
 
                         <Box sx={{ width: "100%" }}>
                             {location.pathname === "/profile" ? (
@@ -793,7 +826,7 @@ function DashboardContent(props) {
                                     <TeamAbout />
                                 </Box>
                             ) : (
-                                <Box display="flex" flexWrap="wrap" gap={2} justifyContent="space-around">
+                                <Box display="flex" flexWrap="wrap" gap={{ xs: 1.5, sm: 2 }} justifyContent="space-around" sx={{ width: "100%" }}>
                                     {filteredPosts.length === 0 ? (
                                         <Typography variant="h6" color="text.secondary">
                                             {searchTerm

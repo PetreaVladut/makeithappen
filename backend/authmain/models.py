@@ -7,6 +7,7 @@ class UserProfile(models.Model):
         ('initiator', 'Initiator de Idei'),
         ('delegate', 'Delegate'),  # Can post on behalf of other initiators/institutions - admin-assigned only
         ('admin', 'Administrator'),
+        ('sub_admin', 'Sub-Administrator'),  # Read-only admin; only export actions allowed
     ]
 
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
@@ -122,3 +123,35 @@ class Institution(models.Model):
             if search_lower == alias.lower():
                 return True
         return False
+
+
+class ProblemReport(models.Model):
+    """User-reported bugs/problems. Visible in Admin Dashboard with status Unresolved/Resolved."""
+    STATUS_CHOICES = [
+        ('unresolved', 'Unresolved'),
+        ('resolved', 'Resolved'),
+    ]
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='problem_reports')
+    subject = models.CharField(max_length=255)
+    description = models.TextField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='unresolved')
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    resolved_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='resolved_reports')
+    resolution_message = models.TextField(blank=True, default='')
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.subject} ({self.get_status_display()})"
+
+
+class ProblemReportAttachment(models.Model):
+    """File attached to a problem report. Max 3 per report; allowed: .jpg, .jpeg, .png, .pdf. Deleted when report is resolved."""
+    problem_report = models.ForeignKey(ProblemReport, on_delete=models.CASCADE, related_name='attachments')
+    file = models.FileField(upload_to='reports/')
+    original_name = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ['id']

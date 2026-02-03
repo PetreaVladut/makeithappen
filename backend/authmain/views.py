@@ -14,14 +14,17 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework_simplejwt.tokens import RefreshToken
-from rest_framework.parsers import MultiPartParser
+from rest_framework.parsers import MultiPartParser, JSONParser, FormParser
 from django.contrib.auth import get_user_model
 import requests
 
-from .models import UserProfile, Institution
-from .permissions import IsAdmin
+from django.http import FileResponse
+from .models import UserProfile, Institution, ProblemReport, ProblemReportAttachment
+from .permissions import IsAdmin, IsAdminOrSubAdmin
+from .email_template import make_email_html
+from applications.models import Notification
 from .serializers import CreateUserSerializer, UserSerializer, LoginSerializer, PublicUserProfileSerializer, InstitutionSerializer
-from .utils import user_has_password
+from .utils import user_has_password, get_client_ip
 
 from jose.exceptions import JWTError, ExpiredSignatureError
 from jose import jwt
@@ -135,7 +138,7 @@ class MicrosoftLoginView(APIView):
                 user=user,
                 action=action_type,
                 description=description,
-                ip_address=request.META.get("HTTP_X_FORWARDED_FOR", request.META.get("REMOTE_ADDR", "unknown")).split(",")[0].strip(),
+                ip_address=get_client_ip(request),
                 user_agent=request.META.get('HTTP_USER_AGENT', ''),
                 method='POST',
                 path=request.path,
@@ -199,7 +202,7 @@ class GoogleLoginView(APIView):
                 user=user,
                 action=action_type,
                 description=description,
-                ip_address=request.META.get("HTTP_X_FORWARDED_FOR", request.META.get("REMOTE_ADDR", "unknown")).split(",")[0].strip(),
+                ip_address=get_client_ip(request),
                 user_agent=request.META.get('HTTP_USER_AGENT', ''),
                 method='POST',
                 path=request.path,
@@ -394,7 +397,7 @@ class UvtLoginView(APIView):
                 user=user,
                 action=action_type,
                 description=description,
-                ip_address=request.META.get("HTTP_X_FORWARDED_FOR", request.META.get("REMOTE_ADDR", "unknown")).split(",")[0].strip(),
+                ip_address=get_client_ip(request),
                 user_agent=request.META.get('HTTP_USER_AGENT', ''),
                 method='POST',
                 path=request.path,
@@ -462,7 +465,7 @@ class RegisterView(APIView):
                 user=user,
                 action='register',
                 description=f"New user registered: {user.username}",
-                ip_address=request.META.get("HTTP_X_FORWARDED_FOR", request.META.get("REMOTE_ADDR", "unknown")).split(",")[0].strip(),
+                ip_address=get_client_ip(request),
                 user_agent=request.META.get('HTTP_USER_AGENT', ''),
                 method='POST',
                 path=request.path,
@@ -483,10 +486,7 @@ class RegisterView(APIView):
 class LoginView(APIView):
     def post(self, request):
         username = request.data.get("username") or ''
-        # ip = request.META.get("REMOTE_ADDR")  # pentru localhost
-
-        # pentru reverse proxy - nginx - varianta prod
-        ip = request.META.get("HTTP_X_FORWARDED_FOR", request.META.get("REMOTE_ADDR", "unknown")).split(",")[0].strip()
+        ip = get_client_ip(request)
         cache_key = f"failed_login_{username}_{ip}"
         failed_attempts = cache.get(cache_key, 0)
         captcha_required = failed_attempts >= 3
@@ -636,7 +636,7 @@ class SetRoleView(APIView):
             user=request.user,
             action='profile_update',
             description=f"{request.user.username} selected role: {role}",
-            ip_address=request.META.get('REMOTE_ADDR'),
+            ip_address=get_client_ip(request),
             user_agent=request.META.get('HTTP_USER_AGENT', ''),
             method='POST',
             path=request.path,
@@ -668,7 +668,7 @@ class LogoutView(APIView):
             user=request.user,
             action='logout',
             description=f"{request.user.username} logged out",
-            ip_address=request.META.get('REMOTE_ADDR'),
+            ip_address=get_client_ip(request),
             user_agent=request.META.get('HTTP_USER_AGENT', ''),
             method='POST',
             path=request.path,
@@ -707,12 +707,13 @@ class ForgotPasswordRequestView(APIView):
 
         reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
         extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
-        body = (
+        body = make_email_html(
             f"Hello {user.get_full_name() or user.username},\n\n"
             f"Your password reset code is: {code}\n\n"
             f"This code is valid for 10 minutes.\n\n"
             f"If you did not request this, please ignore this email.\n\n"
-            f"Best regards,\nMakeItHappen Team"
+            f"Best regards,\nMakeItHappen Team",
+            footer_text='Password reset code',
         )
         msg = EmailMessage(
             subject='MakeItHappen – Password reset code',
@@ -721,6 +722,7 @@ class ForgotPasswordRequestView(APIView):
             to=[user.email],
             headers=extra,
         )
+        msg.content_subtype = 'html'
         try:
             msg.send(fail_silently=False)
         except Exception as e:
@@ -788,12 +790,13 @@ class ChangePasswordRequestView(APIView):
 
         reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
         extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
-        body = (
+        body = make_email_html(
             f"Hello {request.user.get_full_name() or request.user.username},\n\n"
             f"Your password change verification code is: {code}\n\n"
             f"This code is valid for 10 minutes.\n\n"
             f"If you did not request this, please ignore this email.\n\n"
-            f"Best regards,\nMakeItHappen Team"
+            f"Best regards,\nMakeItHappen Team",
+            footer_text='Password change verification code',
         )
         msg = EmailMessage(
             subject='MakeItHappen – Password change verification code',
@@ -802,6 +805,7 @@ class ChangePasswordRequestView(APIView):
             to=[request.user.email],
             headers=extra,
         )
+        msg.content_subtype = 'html'
         try:
             msg.send(fail_silently=False)
         except Exception as e:
@@ -849,7 +853,7 @@ class ChangePasswordView(APIView):
 
 
 class AllUsersView(APIView):
-    permission_classes = [IsAdmin]
+    permission_classes = [IsAdminOrSubAdmin]
 
     def get(self, request):
         users = User.objects.all().select_related('profile').order_by('-date_joined')
@@ -881,6 +885,8 @@ class AllUsersView(APIView):
         return Response(data)
     
     def patch(self, request, user_id):
+        if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+            return Response({"detail": "Only administrators can update users."}, status=status.HTTP_403_FORBIDDEN)
         try:
             user = User.objects.get(id=user_id)
         except User.DoesNotExist:
@@ -904,7 +910,7 @@ class AllUsersView(APIView):
         # Update profile fields
         if 'role' in request.data:
             new_role = request.data.get('role')
-            if new_role in ['student', 'admin', 'initiator', 'delegate']:
+            if new_role in ['student', 'admin', 'initiator', 'delegate', 'sub_admin']:
                 profile.role = new_role
         
         if 'faculty' in request.data:
@@ -928,7 +934,7 @@ class AllUsersView(APIView):
             user=request.user,
             action='profile_update',
             description=f"Admin {request.user.username} updated user {user.username}",
-            ip_address=request.META.get('REMOTE_ADDR'),
+            ip_address=get_client_ip(request),
             user_agent=request.META.get('HTTP_USER_AGENT', ''),
             method='PATCH',
             path=request.path,
@@ -962,21 +968,15 @@ class SendDeleteConfirmationCodeView(APIView):
         from django.conf import settings
         
         admin_email = request.user.email
-        message = f"""
-Hello {request.user.username},
-
-You have requested to delete user: {user_to_delete.username} ({user_to_delete.email})
-
-Your confirmation code is: {code}
-
-This code is valid for 2 minutes.
-
-If you did not request this action, please ignore this email.
-
-Best regards,
-MakeItHappen Team
-"""
-        
+        message = make_email_html(
+            f"Hello {request.user.username},\n\n"
+            f"You have requested to delete user: {user_to_delete.username} ({user_to_delete.email})\n\n"
+            f"Your confirmation code is: {code}\n\n"
+            f"This code is valid for 2 minutes.\n\n"
+            f"If you did not request this action, please ignore this email.\n\n"
+            f"Best regards,\nMakeItHappen Team",
+            footer_text='User deletion confirmation code',
+        )
         try:
             reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
             extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
@@ -987,6 +987,7 @@ MakeItHappen Team
                 to=[admin_email],
                 headers=extra,
             )
+            msg.content_subtype = 'html'
             msg.send(fail_silently=False)
         except Exception as e:
             print(f"Error sending email: {e}")
@@ -1042,7 +1043,7 @@ class ConfirmDeleteUserView(APIView):
             user=request.user,
             action='post_deleted',  # We'll use this as closest match or create new action
             description=f"Admin {request.user.username} deleted user {deleted_username} ({deleted_email})",
-            ip_address=request.META.get('REMOTE_ADDR'),
+            ip_address=get_client_ip(request),
             user_agent=request.META.get('HTTP_USER_AGENT', ''),
             method='POST',
             path=request.path,
@@ -1062,7 +1063,7 @@ class ConfirmDeleteUserView(APIView):
 
 
 class GetUserDetailsView(APIView):
-    permission_classes = [IsAdmin]
+    permission_classes = [IsAdminOrSubAdmin]
     
     def get(self, request, user_id):
         """Get detailed information about a user: teams and created posts"""
@@ -1234,7 +1235,7 @@ class ResetRoleSelectionView(APIView):
             user=request.user,
             action='profile_update',
             description=f"Admin {request.user.username} reset role selection for user {user.username}",
-            ip_address=request.META.get('REMOTE_ADDR'),
+            ip_address=get_client_ip(request),
             user_agent=request.META.get('HTTP_USER_AGENT', ''),
             method='POST',
             path=request.path,
@@ -1248,7 +1249,7 @@ class ResetRoleSelectionView(APIView):
 
 
 class ActivityLogsView(APIView):
-    permission_classes = [IsAdmin]
+    permission_classes = [IsAdminOrSubAdmin]
 
     def get(self, request):
         """
@@ -1358,10 +1359,10 @@ class GetInitiatorsListView(APIView):
 class InstitutionListView(APIView):
     """
     List all institutions or create a new one.
-    GET: List all institutions (with optional filters)
-    POST: Create a new institution
+    GET: List all institutions (with optional filters) — admin and sub-admin
+    POST: Create a new institution — admin only
     """
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_classes = [IsAuthenticated, IsAdminOrSubAdmin]
     
     def get(self, request):
         institutions = Institution.objects.all()
@@ -1390,6 +1391,8 @@ class InstitutionListView(APIView):
         return Response(serializer.data)
     
     def post(self, request):
+        if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+            return Response({"error": "Only administrators can create institutions."}, status=status.HTTP_403_FORBIDDEN)
         serializer = InstitutionSerializer(data=request.data)
         if serializer.is_valid():
             serializer.save()
@@ -1400,8 +1403,9 @@ class InstitutionListView(APIView):
 class InstitutionDetailView(APIView):
     """
     Retrieve, update or delete an institution.
+    GET: admin and sub-admin; PUT/PATCH/DELETE: admin only.
     """
-    permission_classes = [IsAuthenticated, IsAdmin]
+    permission_classes = [IsAuthenticated, IsAdminOrSubAdmin]
     
     def get_object(self, pk):
         try:
@@ -1417,6 +1421,8 @@ class InstitutionDetailView(APIView):
         return Response(serializer.data)
     
     def put(self, request, pk):
+        if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+            return Response({"error": "Only administrators can update institutions."}, status=status.HTTP_403_FORBIDDEN)
         institution = self.get_object(pk)
         if not institution:
             return Response({"error": "Institution not found"}, status=status.HTTP_404_NOT_FOUND)
@@ -1427,6 +1433,8 @@ class InstitutionDetailView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
     
     def patch(self, request, pk):
+        if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+            return Response({"error": "Only administrators can update institutions."}, status=status.HTTP_403_FORBIDDEN)
         institution = self.get_object(pk)
         if not institution:
             return Response({"error": "Institution not found"}, status=status.HTTP_404_NOT_FOUND)
@@ -1437,6 +1445,8 @@ class InstitutionDetailView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
     
     def delete(self, request, pk):
+        if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+            return Response({"error": "Only administrators can delete institutions."}, status=status.HTTP_403_FORBIDDEN)
         institution = self.get_object(pk)
         if not institution:
             return Response({"error": "Institution not found"}, status=status.HTTP_404_NOT_FOUND)
@@ -1531,3 +1541,294 @@ class InstitutionTypesView(APIView):
     
     def get(self, request):
         return Response(Institution.INSTITUTION_TYPES)
+
+
+# ---------- Problem Reports (Report a problem) ----------
+
+
+ALLOWED_REPORT_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.pdf'}
+MAX_REPORT_ATTACHMENTS = 3
+
+
+def _report_attachments_list(report):
+    """Return list of {id, original_name, url} for a report's attachments. URL is path relative to API_BASE for authFetch."""
+    return [
+        {'id': a.id, 'original_name': a.original_name or os.path.basename(a.file.name), 'url': f'/auth/reports/{report.id}/attachments/{a.id}/'}
+        for a in report.attachments.all().order_by('id')
+    ]
+
+
+class ProblemReportListCreateView(APIView):
+    """POST: any authenticated user creates a report (optional: up to 3 attachments .jpg/.jpeg/.png/.pdf). GET: list with filter."""
+    permission_classes = [IsAuthenticated]
+    parser_classes = [JSONParser, FormParser, MultiPartParser]
+
+    def post(self, request):
+        subject = (request.data.get('subject') or '').strip()
+        description = (request.data.get('description') or '').strip()
+        if not subject:
+            return Response({'error': 'Subject is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not description:
+            return Response({'error': 'Description is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        report = ProblemReport.objects.create(
+            user=request.user,
+            subject=subject[:255],
+            description=description,
+            status='unresolved',
+        )
+        # Handle file attachments (max 3, only .jpg, .jpeg, .png, .pdf)
+        files = request.FILES.getlist('files') or request.FILES.getlist('attachments') or []
+        if len(files) > MAX_REPORT_ATTACHMENTS:
+            report.delete()
+            return Response({'error': f'Maximum {MAX_REPORT_ATTACHMENTS} files allowed.'}, status=status.HTTP_400_BAD_REQUEST)
+        for f in files:
+            ext = os.path.splitext(getattr(f, 'name', ''))[1].lower()
+            if ext not in ALLOWED_REPORT_EXTENSIONS:
+                report.delete()
+                return Response({'error': f'Only .jpg, .jpeg, .png and .pdf files are allowed. Got: {ext or "unknown"}'}, status=status.HTTP_400_BAD_REQUEST)
+        for f in files:
+            name = getattr(f, 'name', '') or 'file'
+            att = ProblemReportAttachment(problem_report=report, file=f, original_name=name[:255])
+            att.save()
+        # Email confirmation to user
+        to_email = request.user.email
+        if to_email:
+            try:
+                body = make_email_html(
+                    f"Your problem report has been received.\n\nSubject: {report.subject}\n\nWe will look into it and get back to you.",
+                    footer_text='Problem report received',
+                )
+                msg = EmailMessage(
+                    subject=f"Problem report received - {report.subject[:50]}",
+                    body=body,
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    to=[to_email],
+                )
+                msg.content_subtype = 'html'
+                msg.send(fail_silently=True)
+            except Exception:
+                pass
+        # In-app notification
+        try:
+            Notification.objects.create(
+                user=request.user,
+                message=f"Your problem report \"{report.subject}\" has been received. We will look into it.",
+            )
+        except Exception:
+            pass
+        return Response({
+            'id': report.id,
+            'subject': report.subject,
+            'status': report.status,
+            'created_at': report.created_at.isoformat(),
+            'detail': 'Report submitted successfully.',
+        }, status=status.HTTP_201_CREATED)
+
+    def get(self, request):
+        is_admin_or_sub = getattr(request.user, 'profile', None) and request.user.profile.role in ('admin', 'sub_admin')
+        mine_only = request.query_params.get('mine', '').lower() in ('1', 'true', 'yes')
+        status_filter = request.query_params.get('status', 'unresolved').lower()
+        # "My tickets" (e.g. My Profile): always return only current user's reports
+        if mine_only or not is_admin_or_sub:
+            qs = ProblemReport.objects.filter(user=request.user).select_related('user', 'user__profile', 'resolved_by').prefetch_related('attachments')
+        else:
+            qs = ProblemReport.objects.all().select_related('user', 'user__profile', 'resolved_by').prefetch_related('attachments')
+        if status_filter == 'unresolved':
+            qs = qs.filter(status='unresolved')
+        elif status_filter == 'resolved':
+            qs = qs.filter(status='resolved')
+        # else 'all' or invalid => no filter
+        data = []
+        for r in qs:
+            item = {
+                'id': r.id,
+                'subject': r.subject,
+                'description': r.description,
+                'status': r.status,
+                'created_at': r.created_at.isoformat(),
+                'resolved_at': r.resolved_at.isoformat() if r.resolved_at else None,
+                'resolution_message': (r.resolution_message or '').strip() or None,
+                'attachments': _report_attachments_list(r),
+            }
+            if is_admin_or_sub and not mine_only:
+                profile = getattr(r.user, 'profile', None)
+                item['reporter'] = {
+                    'id': r.user.id,
+                    'username': r.user.username,
+                    'email': r.user.email,
+                    'first_name': r.user.first_name,
+                    'last_name': r.user.last_name,
+                    'role': profile.role if profile else None,
+                }
+            data.append(item)
+        return Response(data)
+
+
+class ProblemReportDetailView(APIView):
+    """GET: admin only. Full report + reporter details (email, phone, profile link)."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, report_id):
+        try:
+            r = ProblemReport.objects.select_related('user', 'user__profile', 'resolved_by').prefetch_related('attachments').get(id=report_id)
+        except ProblemReport.DoesNotExist:
+            return Response({'error': 'Report not found.'}, status=status.HTTP_404_NOT_FOUND)
+        is_admin_or_sub = getattr(request.user, 'profile', None) and request.user.profile.role in ('admin', 'sub_admin')
+        if not is_admin_or_sub and r.user_id != request.user.id:
+            return Response({'error': 'Only administrators can view this report.'}, status=status.HTTP_403_FORBIDDEN)
+        profile = getattr(r.user, 'profile', None)
+        return Response({
+            'id': r.id,
+            'subject': r.subject,
+            'description': r.description,
+            'status': r.status,
+            'created_at': r.created_at.isoformat(),
+            'resolved_at': r.resolved_at.isoformat() if r.resolved_at else None,
+            'resolved_by_id': r.resolved_by_id,
+            'resolution_message': (r.resolution_message or '').strip() or None,
+            'attachments': _report_attachments_list(r),
+            'reporter': {
+                'id': r.user.id,
+                'username': r.user.username,
+                'email': r.user.email,
+                'first_name': r.user.first_name,
+                'last_name': r.user.last_name,
+                'role': profile.role if profile else None,
+                'phone': profile.phone if profile else None,
+                'university': profile.university if profile else None,
+                'position': profile.position if profile else None,
+                'profile_url': f'/profile',
+            },
+        })
+
+
+class ProblemReportAttachmentDownloadView(APIView):
+    """GET: admin, sub_admin, or report owner can download an attachment."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, report_id, attachment_id):
+        try:
+            r = ProblemReport.objects.get(id=report_id)
+        except ProblemReport.DoesNotExist:
+            return Response({'error': 'Report not found.'}, status=status.HTTP_404_NOT_FOUND)
+        is_admin_or_sub = getattr(request.user, 'profile', None) and request.user.profile.role in ('admin', 'sub_admin')
+        if not is_admin_or_sub and r.user_id != request.user.id:
+            return Response({'error': 'Not allowed to access this attachment.'}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            att = ProblemReportAttachment.objects.get(problem_report_id=report_id, id=attachment_id)
+        except ProblemReportAttachment.DoesNotExist:
+            return Response({'error': 'Attachment not found.'}, status=status.HTTP_404_NOT_FOUND)
+        if not att.file:
+            return Response({'error': 'File not found.'}, status=status.HTTP_404_NOT_FOUND)
+        filename = att.original_name or os.path.basename(att.file.name)
+        try:
+            response = FileResponse(att.file.open('rb'), as_attachment=True, filename=filename)
+            return response
+        except Exception:
+            return Response({'error': 'Could not serve file.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class ProblemReportUpdateStatusView(APIView):
+    """PATCH: admin only. Set status to resolved (optional message) or unresolved. When resolved, attachments are deleted."""
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, report_id):
+        if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+            return Response({'error': 'Only administrators can resolve reports.'}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            r = ProblemReport.objects.select_related('user').prefetch_related('attachments').get(id=report_id)
+        except ProblemReport.DoesNotExist:
+            return Response({'error': 'Report not found.'}, status=status.HTTP_404_NOT_FOUND)
+        new_status = (request.data.get('status') or '').lower()
+        if new_status not in ('unresolved', 'resolved'):
+            return Response({'error': 'Invalid status.'}, status=status.HTTP_400_BAD_REQUEST)
+        from django.utils import timezone
+        resolution_message = (request.data.get('message') or request.data.get('resolution_message') or '').strip()
+        if new_status == 'resolved' and not resolution_message:
+            return Response({'error': 'A resolution message is required when marking as resolved.'}, status=status.HTTP_400_BAD_REQUEST)
+        if new_status == 'resolved':
+            # Delete attachment files from storage and attachment records
+            for att in list(r.attachments.all()):
+                if att.file:
+                    try:
+                        att.file.delete(save=False)
+                    except Exception:
+                        pass
+                att.delete()
+        r.status = new_status
+        if new_status == 'resolved':
+            r.resolved_at = timezone.now()
+            r.resolved_by = request.user
+            r.resolution_message = resolution_message
+            # Email + notification to reporter
+            to_email = r.user.email
+            if to_email:
+                try:
+                    body = make_email_html(
+                        f"Your problem report has been resolved.\n\nSubject: {r.subject}\n\nResolution:\n{resolution_message}",
+                        footer_text='Problem report resolved',
+                    )
+                    msg = EmailMessage(
+                        subject=f"Problem report resolved - {r.subject[:50]}",
+                        body=body,
+                        from_email=settings.DEFAULT_FROM_EMAIL,
+                        to=[to_email],
+                    )
+                    msg.content_subtype = 'html'
+                    msg.send(fail_silently=True)
+                except Exception:
+                    pass
+            try:
+                Notification.objects.create(
+                    user=r.user,
+                    message=f"Your problem report \"{r.subject}\" has been resolved. {resolution_message[:100]}{'…' if len(resolution_message) > 100 else ''}",
+                )
+            except Exception:
+                pass
+        else:
+            r.resolved_at = None
+            r.resolved_by = None
+            r.resolution_message = ''
+        r.save()
+        return Response({
+            'id': r.id,
+            'status': r.status,
+            'resolved_at': r.resolved_at.isoformat() if r.resolved_at else None,
+            'resolution_message': (r.resolution_message or '').strip() or None,
+        })
+
+
+class ProblemReportSendMessageView(APIView):
+    """POST: admin only. Send custom email to the reporter."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, report_id):
+        if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+            return Response({'error': 'Only administrators can send messages to reporters.'}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            r = ProblemReport.objects.select_related('user').get(id=report_id)
+        except ProblemReport.DoesNotExist:
+            return Response({'error': 'Report not found.'}, status=status.HTTP_404_NOT_FOUND)
+        message = (request.data.get('message') or '').strip()
+        if not message:
+            return Response({'error': 'Message is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        to_email = r.user.email
+        if not to_email:
+            return Response({'error': 'Reporter has no email.'}, status=status.HTTP_400_BAD_REQUEST)
+        subject_email = f"Re: Your problem report - {r.subject[:50]}"
+        reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
+        extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+        try:
+            body = make_email_html(message, footer_text='Reply to your problem report', is_html=False)
+            msg = EmailMessage(
+                subject=subject_email,
+                body=body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=[to_email],
+                headers=extra,
+            )
+            msg.content_subtype = 'html'
+            msg.send(fail_silently=False)
+        except Exception as e:
+            return Response({'error': f'Failed to send email: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response({'detail': 'Email sent successfully.'})

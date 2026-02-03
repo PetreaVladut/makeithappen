@@ -252,7 +252,7 @@ export default function AppAppBar() {
     const handleLogout = () => {
         handleMenuClose();
         const username = userData?.username;
-        if (username && username.endsWith("_euvt")) {
+        if (username && username.endsWith("_euvt") && keycloak && typeof keycloak.logout === "function") {
             keycloak.logout({
                 redirectUri: `${window.location.origin}/login`,
             });

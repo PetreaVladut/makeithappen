@@ -84,6 +84,8 @@ const getRoleIcon = (role) => {
             return <PeopleIcon fontSize="small" sx={{ color: "#9c27b0" }} />;
         case "admin":
             return <PersonIcon fontSize="small" sx={{ color: "#33A749" }} />;
+        case "sub_admin":
+            return <PersonIcon fontSize="small" sx={{ color: "#ec407a" }} />;
         default:
             return <PersonIcon fontSize="small" color="disabled" />;
     }
@@ -95,8 +97,18 @@ const getRoleBadgeColor = (role) => {
         case "initiator": return "#C7DA2C";
         case "delegate": return "#9c27b0";
         case "admin": return "#33A749";
+        case "sub_admin": return "#ec407a"; // roz (pink)
         default: return "#666";
     }
+};
+
+const getRoleLabel = (role) => {
+    if (role === "sub_admin") return "Sub Admin";
+    if (role === "admin") return "Admin";
+    if (role === "delegate") return "Delegate";
+    if (role === "student") return "Student";
+    if (role === "initiator") return "Initiator";
+    return role || "Guest";
 };
 
 export default function SideMenu() {
@@ -138,7 +150,7 @@ export default function SideMenu() {
 
     const handleLogout = () => {
         const username = userData?.username;
-        if (username && username.endsWith("_euvt")) {
+        if (username && username.endsWith("_euvt") && keycloak && typeof keycloak.logout === "function") {
             keycloak.logout({
                 redirectUri: `${window.location.origin}/login`,
             });
@@ -450,11 +462,10 @@ export default function SideMenu() {
                                             variant="caption"
                                             sx={{
                                                 color: getRoleBadgeColor(role),
-                                                textTransform: "capitalize",
                                                 fontWeight: 500,
                                             }}
                                         >
-                                            {role || "Guest"}
+                                            {getRoleLabel(role)}
                                         </Typography>
                                     </Stack>
                                 </Box>

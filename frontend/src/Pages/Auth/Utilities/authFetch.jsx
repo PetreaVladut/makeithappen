@@ -15,8 +15,10 @@ export async function authFetch(endpoint, options = {}) {
     options.headers = {
         ...options.headers,
         Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
     };
+    if (!(options.body instanceof FormData)) {
+        options.headers['Content-Type'] = 'application/json';
+    }
 
     let response = await fetch(`${API_BASE}${endpoint}`, options);
 

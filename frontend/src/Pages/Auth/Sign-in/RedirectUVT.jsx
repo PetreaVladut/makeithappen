@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import keycloak from '../Utilities/keycloak';
+import { initKeycloakForRedirect } from '../Utilities/keycloak';
 import { Box, CircularProgress, Typography, useTheme } from '@mui/material';
 
 const RedirectUVT = () => {
@@ -10,7 +10,7 @@ const RedirectUVT = () => {
     useEffect(() => {
         const loginWithKeycloak = async () => {
             try {
-                await keycloak.init({
+                const keycloak = await initKeycloakForRedirect({
                     checkLoginIframe: false,
                     flow: 'standard',
                     pkceMethod: 'S256',
@@ -23,7 +23,6 @@ const RedirectUVT = () => {
                     return;
                 }
 
-                // ... dacă deja ești autentificat, mergi mai departe
                 const response = await fetch('/api/auth/uvt-login/', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },

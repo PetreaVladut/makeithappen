@@ -18,7 +18,8 @@ import AddIcon from '@mui/icons-material/Add';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
-import { useNavigate } from 'react-router-dom';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
     ChartSection, FilterBar, ProjectGrid, ProjectDetailsDialog
 } from '.';
@@ -29,11 +30,17 @@ import html2canvas from 'html2canvas';
 import UsersManagement from './UsersManagement';
 import LogsView from './LogsView';
 import InstitutionsManagement from './InstitutionsManagement';
+import ReportsManagement from './ReportsManagement';
 import BusinessIcon from '@mui/icons-material/Business';
+import BugReportOutlinedIcon from '@mui/icons-material/BugReportOutlined';
 
 export default function AdminDashboard() {
     const navigate = useNavigate();
-    const [activeTab, setActiveTab] = useState(0);
+    const location = useLocation();
+    const [activeTab, setActiveTab] = useState(() => {
+        const fromState = location.state?.activeTab;
+        return typeof fromState === 'number' ? fromState : 0;
+    });
     const [isAdmin, setIsAdmin] = useState(null);
     const [projects, setProjects] = useState([]);
     const [filteredProjects, setFilteredProjects] = useState([]);
@@ -57,24 +64,33 @@ export default function AdminDashboard() {
     const [uvtCategories, setUvtCategories] = useState([]);
     const [uvtCategoriesLoading, setUvtCategoriesLoading] = useState(false);
     const [uvtCategoryDialog, setUvtCategoryDialog] = useState({ open: false, name: '', slug: '' });
+    const [uvtCategoryEditDialog, setUvtCategoryEditDialog] = useState({ open: false, category: null });
     const [uvtCategorySaving, setUvtCategorySaving] = useState(false);
     const [categoryProjectsDialog, setCategoryProjectsDialog] = useState({ open: false, category: null });
     const [collectiveStatusFilter, setCollectiveStatusFilter] = useState('all');
 
-    // Call useProjectStats hook BEFORE conditional returns
-    const { pieData, industryChartData, lineChartData } = useProjectStats(projects, industryMap);
+    // Classic projects only (for Projects tab); Collective tab has its own list. Memoize to avoid new ref every render (prevents useEffect loop).
+    const projectsList = React.useMemo(() => (Array.isArray(projects) ? projects : []), [projects]);
+    const classicProjectsList = React.useMemo(() => projectsList.filter(p => !p.is_uvt_collective), [projectsList]);
 
-    // Check if user is admin
+    // Call useProjectStats hook BEFORE conditional returns (stats for all projects: classic + UVT collective)
+    const { pieData, industryChartData, lineChartData } = useProjectStats(projectsList, industryMap);
+
+    // Check if user is admin or sub-admin (read-only admin)
+    const [userRole, setUserRole] = useState(null);
+    const isReadOnlyAdmin = userRole === 'sub_admin';
+
     useEffect(() => {
         const checkAdmin = async () => {
             try {
                 const res = await authFetch('/auth/me/', { method: 'GET' });
                 if (res.ok) {
                     const userData = await res.json();
-                    if (userData.role !== 'admin') {
+                    if (userData.role !== 'admin' && userData.role !== 'sub_admin') {
                         navigate('/dashboard');
                     } else {
                         setIsAdmin(true);
+                        setUserRole(userData.role);
                     }
                 } else {
                     navigate('/dashboard');
@@ -106,11 +122,12 @@ export default function AdminDashboard() {
         }
     }, [isAdmin]);
 
-    // Filter projects based on filters
+    // Filter projects based on filters (Projects tab = only classic; Collective Projects tab = only UVT collective)
     useEffect(() => {
         if (isAdmin !== true) return; // Only run when admin is confirmed
 
-        let result = [...projects];
+        // Projects tab: only classic projects (exclude UVT collective)
+        let result = [...classicProjectsList];
 
         if (filter === "accepted") {
             result = result.filter(p => p.enable_disable === true && p.isPending === false);
@@ -155,9 +172,9 @@ export default function AdminDashboard() {
         }
 
         setFilteredProjects(result);
-    }, [projects, filter, searchQuery, industryFilter, dateRange, teamSizeRange, sortOption, isAdmin]);
+    }, [classicProjectsList, filter, searchQuery, industryFilter, dateRange, teamSizeRange, sortOption, isAdmin]);
 
-    const collectiveProjects = (isAdmin === true ? projects : []).filter(p => p.is_uvt_collective === true);
+    const collectiveProjects = (isAdmin === true ? projectsList : []).filter(p => p && p.is_uvt_collective === true);
     const filteredCollectiveProjects = React.useMemo(() => {
         if (collectiveStatusFilter === 'all') return collectiveProjects;
         if (collectiveStatusFilter === 'accepted') return collectiveProjects.filter(p => p.enable_disable === true);
@@ -310,6 +327,38 @@ export default function AdminDashboard() {
         }
     };
 
+    const handleUpdateUvtCategory = async () => {
+        const cat = uvtCategoryEditDialog.category;
+        if (!cat || !cat.id) return;
+        const name = (cat.name || '').trim();
+        const slug = (cat.slug || '').trim();
+        if (!name || !slug) {
+            setSnackbar({ open: true, message: 'Name and slug are required.', severity: 'warning' });
+            return;
+        }
+        setUvtCategorySaving(true);
+        try {
+            const res = await authFetch(`/posts/uvt-categories/admin/${cat.id}/`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name, slug: slug.toLowerCase() }),
+            });
+            if (res.ok) {
+                const updated = await res.json();
+                setUvtCategories(prev => prev.map(c => c.id === updated.id ? updated : c).sort((a, b) => a.order - b.order));
+                setUvtCategoryEditDialog({ open: false, category: null });
+                setSnackbar({ open: true, message: 'Category updated.', severity: 'success' });
+            } else {
+                const err = await res.json().catch(() => ({}));
+                setSnackbar({ open: true, message: err.error || 'Failed to update category.', severity: 'error' });
+            }
+        } catch (e) {
+            setSnackbar({ open: true, message: 'Failed to update category.', severity: 'error' });
+        } finally {
+            setUvtCategorySaving(false);
+        }
+    };
+
     const fetchProjects = async () => {
         setLoading(true);
         try {
@@ -324,15 +373,28 @@ export default function AdminDashboard() {
             ]);
 
             const indsDict = {};
-            industryData.forEach((ind) => {
-                indsDict[ind.id] = ind.label;
-            });
-
+            if (Array.isArray(industryData)) {
+                industryData.forEach((ind) => {
+                    indsDict[ind.id] = ind.label;
+                });
+            }
             setIndustryMap(indsDict);
-            setProjects(data);
-            setFilteredProjects(data);
+
+            // Only set projects when response is OK and data is an array (admin and sub_admin both get full list)
+            if (resPosts.ok && Array.isArray(data)) {
+                setProjects(data);
+                setFilteredProjects(data);
+            } else {
+                setProjects([]);
+                setFilteredProjects([]);
+                if (!resPosts.ok && data?.error) {
+                    setSnackbar({ open: true, message: data.error || 'Failed to load projects.', severity: 'error' });
+                }
+            }
         } catch (error) {
             console.error("Error fetching projects:", error);
+            setProjects([]);
+            setFilteredProjects([]);
         } finally {
             setLoading(false);
         }
@@ -482,6 +544,11 @@ export default function AdminDashboard() {
                     <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 600 }}>
                         <BarChart sx={{ mr: 1, color: '#2196f3' }} />
                         Admin Dashboard
+                        {isReadOnlyAdmin && (
+                            <Typography component="span" variant="caption" sx={{ ml: 1, opacity: 0.9 }}>
+                                (Read-only)
+                            </Typography>
+                        )}
                     </Typography>
                     <Button
                         color="inherit"
@@ -517,6 +584,7 @@ export default function AdminDashboard() {
                     <Tab icon={<PeopleIcon />} iconPosition="start" label="Users" />
                     <Tab icon={<BusinessIcon />} iconPosition="start" label="Institutions" />
                     <Tab icon={<BarChart />} iconPosition="start" label="Logs" />
+                    <Tab icon={<BugReportOutlinedIcon />} iconPosition="start" label="Reports" />
                 </Tabs>
             </AppBar>
 
@@ -568,6 +636,7 @@ export default function AdminDashboard() {
                                     selectedIds={selectedIds}
                                     handleOpenDetails={setSelectedProject}
                                     onRequestDelete={onRequestDelete}
+                                    isReadOnlyAdmin={isReadOnlyAdmin}
                                     getIndustryLabel={getIndustryLabel}
                                     pinnedProjects={pinnedProjects}
                                     togglePinProject={togglePinProject}
@@ -578,50 +647,69 @@ export default function AdminDashboard() {
                             selectedProject={selectedProject}
                             handleCloseDetails={() => setSelectedProject(null)}
                             handleOpenDetails={setSelectedProject}
+                            isReadOnlyAdmin={isReadOnlyAdmin}
                         />
                     </>
                 ) : activeTab === 2 ? (
                     <Box>
                         <Typography variant="h5" fontWeight={600} sx={{ mb: 2 }}>UVT Project Categories</Typography>
                         <Typography color="text.secondary" sx={{ mb: 2 }}>Manage categories shown on the UVT Projects page. Order determines display order.</Typography>
-                        <Button variant="contained" startIcon={<AddIcon />} onClick={() => setUvtCategoryDialog({ open: true, name: '', slug: '' })} sx={{ mb: 2 }}>
-                            Add category
-                        </Button>
+                        {!isReadOnlyAdmin && (
+                            <Button variant="contained" startIcon={<AddIcon />} onClick={() => setUvtCategoryDialog({ open: true, name: '', slug: '' })} sx={{ mb: 2 }}>
+                                Add category
+                            </Button>
+                        )}
                         {uvtCategoriesLoading ? (
                             <CircularProgress />
                         ) : (
-                            <List sx={{ bgcolor: 'background.paper', borderRadius: 2, maxWidth: 500 }}>
+                            <List sx={{ bgcolor: 'background.paper', borderRadius: 2, maxWidth: 560 }}>
                                 {[...uvtCategories].sort((a, b) => a.order - b.order).map((cat, index) => (
                                     <ListItem
                                         key={cat.id}
-                                        secondaryAction={
-                                            <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                                                <Button
-                                                    size="small"
-                                                    variant="outlined"
-                                                    onClick={() => setCategoryProjectsDialog({ open: true, category: cat })}
-                                                    sx={{ textTransform: 'none' }}
-                                                >
-                                                    View projects
-                                                </Button>
-                                                <IconButton size="small" onClick={() => handleReorderUvtCategory(index, 'up')} disabled={index === 0} aria-label="Move up">
-                                                    <ArrowUpwardIcon fontSize="small" />
-                                                </IconButton>
-                                                <IconButton size="small" onClick={() => handleReorderUvtCategory(index, 'down')} disabled={index === uvtCategories.length - 1} aria-label="Move down">
-                                                    <ArrowDownwardIcon fontSize="small" />
-                                                </IconButton>
-                                                {cat.slug !== 'uncategorized' && (
-                                                    <IconButton size="small" color="error" onClick={() => handleDeleteUvtCategory(cat)} aria-label="Delete">
-                                                        <DeleteOutlineIcon fontSize="small" />
-                                                    </IconButton>
-                                                )}
-                                            </Box>
-                                        }
+                                        sx={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            flexWrap: 'wrap',
+                                            gap: 2,
+                                            py: 1.5,
+                                        }}
                                     >
-                                        <ListItemText
-                                            primary={cat.name}
-                                            secondary={`${cat.slug} • ${cat.slug === 'uncategorized' ? (categoryProjectCount.uncategorized ?? 0) : (categoryProjectCount[cat.id] ?? 0)} approved project(s)`}
-                                        />
+                                        <Box sx={{ width: 260, flexShrink: 0 }}>
+                                            <ListItemText
+                                                primary={cat.name}
+                                                secondary={`${cat.slug} • ${cat.slug === 'uncategorized' ? (categoryProjectCount.uncategorized ?? 0) : (categoryProjectCount[cat.id] ?? 0)} approved project(s)`}
+                                            />
+                                        </Box>
+                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
+                                            <Button
+                                                size="small"
+                                                variant="outlined"
+                                                onClick={() => setCategoryProjectsDialog({ open: true, category: cat })}
+                                                sx={{ textTransform: 'none', flexShrink: 0 }}
+                                            >
+                                                View projects
+                                            </Button>
+                                            {!isReadOnlyAdmin && (
+                                                <>
+                                                    {cat.slug !== 'uncategorized' && (
+                                                        <IconButton size="small" onClick={() => setUvtCategoryEditDialog({ open: true, category: { id: cat.id, name: cat.name, slug: cat.slug } })} aria-label="Edit">
+                                                            <EditOutlinedIcon fontSize="small" />
+                                                        </IconButton>
+                                                    )}
+                                                    <IconButton size="small" onClick={() => handleReorderUvtCategory(index, 'up')} disabled={index === 0} aria-label="Move up">
+                                                        <ArrowUpwardIcon fontSize="small" />
+                                                    </IconButton>
+                                                    <IconButton size="small" onClick={() => handleReorderUvtCategory(index, 'down')} disabled={index === uvtCategories.length - 1} aria-label="Move down">
+                                                        <ArrowDownwardIcon fontSize="small" />
+                                                    </IconButton>
+                                                    {cat.slug !== 'uncategorized' && (
+                                                        <IconButton size="small" color="error" onClick={() => handleDeleteUvtCategory(cat)} aria-label="Delete">
+                                                            <DeleteOutlineIcon fontSize="small" />
+                                                        </IconButton>
+                                                    )}
+                                                </>
+                                            )}
+                                        </Box>
                                     </ListItem>
                                 ))}
                             </List>
@@ -635,6 +723,43 @@ export default function AdminDashboard() {
                             <DialogActions>
                                 <Button onClick={() => setUvtCategoryDialog({ ...uvtCategoryDialog, open: false })}>Cancel</Button>
                                 <Button variant="contained" onClick={handleCreateUvtCategory} disabled={uvtCategorySaving}>{uvtCategorySaving ? 'Creating...' : 'Create'}</Button>
+                            </DialogActions>
+                        </Dialog>
+
+                        <Dialog open={uvtCategoryEditDialog.open} onClose={() => setUvtCategoryEditDialog({ open: false, category: null })} maxWidth="xs" fullWidth>
+                            <DialogTitle>Edit UVT category</DialogTitle>
+                            <DialogContent>
+                                {uvtCategoryEditDialog.category && (
+                                    <>
+                                        <TextField
+                                            fullWidth
+                                            label="Name"
+                                            value={uvtCategoryEditDialog.category.name}
+                                            onChange={(e) => setUvtCategoryEditDialog({
+                                                ...uvtCategoryEditDialog,
+                                                category: { ...uvtCategoryEditDialog.category, name: e.target.value },
+                                            })}
+                                            sx={{ mt: 1 }}
+                                        />
+                                        <TextField
+                                            fullWidth
+                                            label="Slug"
+                                            value={uvtCategoryEditDialog.category.slug}
+                                            onChange={(e) => setUvtCategoryEditDialog({
+                                                ...uvtCategoryEditDialog,
+                                                category: { ...uvtCategoryEditDialog.category, slug: e.target.value },
+                                            })}
+                                            placeholder="e.g. my-category"
+                                            sx={{ mt: 2 }}
+                                        />
+                                    </>
+                                )}
+                            </DialogContent>
+                            <DialogActions>
+                                <Button onClick={() => setUvtCategoryEditDialog({ open: false, category: null })}>Cancel</Button>
+                                <Button variant="contained" onClick={handleUpdateUvtCategory} disabled={uvtCategorySaving || !uvtCategoryEditDialog.category?.name?.trim() || !uvtCategoryEditDialog.category?.slug?.trim()}>
+                                    {uvtCategorySaving ? 'Saving...' : 'Save'}
+                                </Button>
                             </DialogActions>
                         </Dialog>
 
@@ -710,14 +835,17 @@ export default function AdminDashboard() {
                             selectedProject={selectedProject}
                             handleCloseDetails={() => setSelectedProject(null)}
                             handleOpenDetails={setSelectedProject}
+                            isReadOnlyAdmin={isReadOnlyAdmin}
                         />
                     </Box>
                 ) : activeTab === 3 ? (
-                    <UsersManagement />
+                    <UsersManagement isReadOnlyAdmin={isReadOnlyAdmin} highlightUserId={location.state?.highlightUserId} />
                 ) : activeTab === 4 ? (
-                    <InstitutionsManagement />
+                    <InstitutionsManagement isReadOnlyAdmin={isReadOnlyAdmin} />
                 ) : activeTab === 5 ? (
                     <LogsView />
+                ) : activeTab === 6 ? (
+                    <ReportsManagement isReadOnlyAdmin={isReadOnlyAdmin} />
                 ) : (
                     <>
                         <ChartSection
@@ -743,6 +871,7 @@ export default function AdminDashboard() {
                             industryMap={industryMap}
                             sortOption={sortOption}
                             setSortOption={setSortOption}
+                            isReadOnlyAdmin={isReadOnlyAdmin}
                         />
 
                         <Box mb={2}>
@@ -761,8 +890,9 @@ export default function AdminDashboard() {
                                     handleOpenDetails={setSelectedProject}
                                     onRequestDelete={onRequestDelete}
                                     getIndustryLabel={getIndustryLabel}
-                                    pinnedProjects={pinnedProjects}              // ✅ Add this
-                                    togglePinProject={togglePinProject}          // ✅ Add this
+                                    pinnedProjects={pinnedProjects}
+                                    togglePinProject={togglePinProject}
+                                    isReadOnlyAdmin={isReadOnlyAdmin}
                                 />
 
                             </Box>
@@ -772,6 +902,7 @@ export default function AdminDashboard() {
                             selectedProject={selectedProject}
                             handleCloseDetails={() => setSelectedProject(null)}
                             handleOpenDetails={setSelectedProject}
+                            isReadOnlyAdmin={isReadOnlyAdmin}
                         />
                     </>
                 )}
@@ -784,7 +915,7 @@ export default function AdminDashboard() {
                     <Alert severity={snackbar.severity}>{snackbar.message}</Alert>
                 </Snackbar>
 
-                {(activeTab === 0 || activeTab === 1) && (
+                {!isReadOnlyAdmin && (activeTab === 0 || activeTab === 1) && (
                     <Dialog open={deleteDialog.open} onClose={() => { setDeleteDialog({ open: false, projectId: null }); setDeleteCodeSent(false); setDeleteCode(''); }}>
                             <DialogTitle>Delete project</DialogTitle>
                             <DialogContent>

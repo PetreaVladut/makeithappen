@@ -5,8 +5,6 @@ import InputAdornment from "@mui/material/InputAdornment";
 import OutlinedInput from "@mui/material/OutlinedInput";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import Box from "@mui/material/Box";
-import ToggleButton from '@mui/material/ToggleButton';
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import Chip from '@mui/material/Chip';
@@ -100,44 +98,6 @@ export default function Search() {
             justifyContent: { xs: 'center', md: 'flex-end' },
             flexDirection: { xs: 'column', md: 'row' }
         }}>
-            {location.pathname === "/my-ideas" && (
-                <ToggleButtonGroup
-                    value={statusFilter}
-                    exclusive
-                    onChange={(e, newValue) => newValue && setStatusFilter(newValue)}
-                    aria-label="project status filter"
-                    size="small"
-                    sx={{
-                        order: { xs: 2, md: 1 },
-                        bgcolor: 'background.paper',
-                        '& .MuiToggleButton-root': {
-                            px: 2,
-                            py: 0.5,
-                        },
-                        '& .MuiToggleButton-root.Mui-selected': {
-                            bgcolor: (theme) =>
-                                statusFilter === 'accepted' ? 'success.main' :
-                                    statusFilter === 'pending' ? 'warning.main' :
-                                        statusFilter === 'rejected' ? 'error.main' :
-                                            'primary.main',
-                            color: 'white',
-                            '&:hover': {
-                                bgcolor: (theme) =>
-                                    statusFilter === 'accepted' ? 'success.dark' :
-                                        statusFilter === 'pending' ? 'warning.dark' :
-                                            statusFilter === 'rejected' ? 'error.dark' :
-                                                'primary.dark',
-                            }
-                        }
-                    }}
-                >
-                    <ToggleButton value="all">All</ToggleButton>
-                    <ToggleButton value="accepted">Published</ToggleButton>
-                    <ToggleButton value="pending">Pending</ToggleButton>
-                    <ToggleButton value="rejected">Rejected</ToggleButton>
-                </ToggleButtonGroup>
-            )}
-
             <FormControl
                 ref={formRef}
                 sx={{

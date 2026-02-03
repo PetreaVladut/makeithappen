@@ -12,6 +12,7 @@ export default function ProjectGrid({
     pinnedProjects = [],
     togglePinProject = () => {},
     showOnlyPinned = false,
+    isReadOnlyAdmin = false,
 }) {
     const sortedProjects = [...projects].sort((a, b) => {
         const aPinned = pinnedProjects.includes(a.id);
@@ -42,11 +43,12 @@ export default function ProjectGrid({
                     toggleProjectSelection={toggleProjectSelection}
                     selectedIds={selectedIds}
                     handleOpenDetails={handleOpenDetails}
-                    onRequestDelete={onRequestDelete}
+                    onRequestDelete={isReadOnlyAdmin ? undefined : onRequestDelete}
                     getIndustryLabel={getIndustryLabel}
                     pinnedProjects={pinnedProjects}
                     togglePinProject={togglePinProject}
                     showOnlyPinned={showOnlyPinned}
+                    isReadOnlyAdmin={isReadOnlyAdmin}
                 />
             ))}
         </Box>

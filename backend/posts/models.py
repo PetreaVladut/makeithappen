@@ -43,7 +43,7 @@ class IdeaPost(models.Model):
         help_text='Category for UVT collective projects; null = Uncategorized'
     )
     created_at = models.DateTimeField(auto_now_add=True)
-    last_edited_at = models.DateTimeField(blank=True, null=True)  # Track last edit for rate limiting
+    last_edited_at = models.DateTimeField(blank=True, null=True)  # Track last edit (display); rate limit 3/24h via cache
 
 
     def clean(self):

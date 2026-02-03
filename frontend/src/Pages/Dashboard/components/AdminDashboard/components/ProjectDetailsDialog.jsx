@@ -3,7 +3,7 @@ import { Dialog, DialogTitle, DialogContent, DialogActions, Button } from '@mui/
 import ProjectDetailsContent from '../ProjectDetailsContent';
 import { AnimatePresence, motion } from 'framer-motion';
 
-export default function ProjectDetailsDialog({ selectedProject, handleCloseDetails, handleOpenDetails }) {
+export default function ProjectDetailsDialog({ selectedProject, handleCloseDetails, handleOpenDetails, isReadOnlyAdmin = false }) {
     return (
         <AnimatePresence mode="wait">
             {selectedProject && (
@@ -22,7 +22,7 @@ export default function ProjectDetailsDialog({ selectedProject, handleCloseDetai
                     >
                         <DialogTitle>Project Details</DialogTitle>
                         <DialogContent dividers>
-                            <ProjectDetailsContent project={selectedProject} onRelatedClick={handleOpenDetails} />
+                            <ProjectDetailsContent project={selectedProject} onRelatedClick={handleOpenDetails} readOnly={isReadOnlyAdmin} />
                         </DialogContent>
                         <DialogActions>
                             <Button onClick={handleCloseDetails}>Close</Button>

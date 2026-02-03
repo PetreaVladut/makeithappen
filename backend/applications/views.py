@@ -637,8 +637,8 @@ def withdraw_team_application(request, idea_id):
 
 
 def _can_view_applicants(idea, user):
-    """Admin, actual poster (idea.user), or initiator (posted_on_behalf_of) can view applicants."""
-    if getattr(user, 'profile', None) and user.profile.role == 'admin':
+    """Admin, sub-admin, actual poster (idea.user), or initiator (posted_on_behalf_of) can view applicants."""
+    if getattr(user, 'profile', None) and user.profile.role in ('admin', 'sub_admin'):
         return True
     if idea.user == user:
         return True
@@ -732,8 +732,8 @@ def accepted_participants_export(request, idea_id):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def collective_projects_export(request):
-    """Admin only: download Excel of all UVT collective projects' accepted participants. First sheet 'ALL' with all data, then one sheet per project."""
-    if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+    """Admin and sub-admin: download Excel of all UVT collective projects' accepted participants. First sheet 'ALL' with all data, then one sheet per project."""
+    if getattr(request.user, 'profile', None) and request.user.profile.role not in ('admin', 'sub_admin'):
         return Response({'error': 'Only administrators can export all collective projects.'}, status=403)
 
     collective = IdeaPost.objects.filter(is_uvt_collective=True).order_by('id')

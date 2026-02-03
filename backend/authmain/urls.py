@@ -8,6 +8,9 @@ from .views import (
     InstitutionImportCSVView, InstitutionTypesView,
     ForgotPasswordRequestView, ForgotPasswordConfirmView, ChangePasswordRequestView,
     ChangePasswordView,
+    ProblemReportListCreateView, ProblemReportDetailView,
+    ProblemReportAttachmentDownloadView,
+    ProblemReportUpdateStatusView, ProblemReportSendMessageView,
 )
 from rest_framework_simplejwt.views import TokenRefreshView
 
@@ -44,4 +47,11 @@ urlpatterns = [
     path('institutions/<int:pk>/', InstitutionDetailView.as_view(), name='institution-detail'),
     path('institutions/import/', InstitutionImportCSVView.as_view(), name='institutions-import'),
     path('institutions/types/', InstitutionTypesView.as_view(), name='institution-types'),
+
+    # Problem reports (Report a problem)
+    path('reports/', ProblemReportListCreateView.as_view(), name='problem-report-list-create'),
+    path('reports/<int:report_id>/', ProblemReportDetailView.as_view(), name='problem-report-detail'),
+    path('reports/<int:report_id>/attachments/<int:attachment_id>/', ProblemReportAttachmentDownloadView.as_view(), name='problem-report-attachment-download'),
+    path('reports/<int:report_id>/status/', ProblemReportUpdateStatusView.as_view(), name='problem-report-update-status'),
+    path('reports/<int:report_id>/send-message/', ProblemReportSendMessageView.as_view(), name='problem-report-send-message'),
 ]

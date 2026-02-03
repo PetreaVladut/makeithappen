@@ -8,9 +8,10 @@ import DescriptionIcon from '@mui/icons-material/Description';
 import QuestionAnswerIcon from '@mui/icons-material/QuestionAnswer';
 import PersonIcon from '@mui/icons-material/Person';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import { authFetch } from '../../../Auth/Utilities/authFetch';
 
-export default function ApplicantsInfoPanel({ projectId }) {
+export default function ApplicantsInfoPanel({ projectId, readOnly = false }) {
     const [individualApplicants, setIndividualApplicants] = useState([]);
     const [teamApplicants, setTeamApplicants] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -157,8 +158,35 @@ export default function ApplicantsInfoPanel({ projectId }) {
         }
     };
 
+    const handleDownloadExport = async () => {
+        try {
+            const res = await authFetch(`/applications/posts/${projectId}/accepted-participants-export/`, { method: 'GET' });
+            if (!res.ok) return;
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `participants_project_${projectId}.xlsx`;
+            a.click();
+            window.URL.revokeObjectURL(url);
+        } catch (e) {
+            console.error('Export failed', e);
+        }
+    };
+
     return (
         <Box mt={2}>
+            {readOnly && (
+                <Button
+                    variant="outlined"
+                    startIcon={<FileDownloadIcon />}
+                    onClick={handleDownloadExport}
+                    size="small"
+                    sx={{ mb: 2 }}
+                >
+                    Download participants Excel
+                </Button>
+            )}
             {/* Individual Applicants */}
             {hasIndividuals && (
                 <Accordion defaultExpanded>
@@ -214,58 +242,62 @@ export default function ApplicantsInfoPanel({ projectId }) {
                                                 </IconButton>
                                             </Tooltip>
                                         )}
-                                        <Tooltip title={applicant.status === 'accepted' ? 'Already accepted' : 'Accept'}>
-                                            <span>
-                                                <IconButton
-                                                    size="small"
-                                                    color="success"
-                                                    onClick={() => handleAcceptIndividual(applicant.user_id)}
-                                                    disabled={applicant.status === 'accepted'}
-                                                    sx={{
-                                                        opacity: applicant.status === 'accepted' ? 0.5 : 1,
-                                                        '&.Mui-disabled': {
-                                                            color: 'success.main',
-                                                            opacity: 0.5
-                                                        }
-                                                    }}
-                                                >
-                                                    <CheckCircleIcon fontSize="small" />
-                                                </IconButton>
-                                            </span>
-                                        </Tooltip>
-                                        <Tooltip title={applicant.status === 'rejected' ? 'Already rejected' : 'Reject'}>
-                                            <span>
-                                                <IconButton
-                                                    size="small"
-                                                    color="error"
-                                                    onClick={() => handleRejectIndividual(applicant.user_id)}
-                                                    disabled={applicant.status === 'rejected'}
-                                                    sx={{
-                                                        opacity: applicant.status === 'rejected' ? 0.5 : 1,
-                                                        '&.Mui-disabled': {
-                                                            color: 'error.main',
-                                                            opacity: 0.5
-                                                        }
-                                                    }}
-                                                >
-                                                    <CancelIcon fontSize="small" />
-                                                </IconButton>
-                                            </span>
-                                        </Tooltip>
-                                        <Tooltip title="Delete Application">
-                                            <IconButton
-                                                size="small"
-                                                color="error"
-                                                onClick={() => setDeleteDialog({
-                                                    open: true,
-                                                    type: 'individual',
-                                                    id: applicant.user_id,
-                                                    name: applicant.username
-                                                })}
-                                            >
-                                                <DeleteIcon fontSize="small" />
-                                            </IconButton>
-                                        </Tooltip>
+                                        {!readOnly && (
+                                            <>
+                                                <Tooltip title={applicant.status === 'accepted' ? 'Already accepted' : 'Accept'}>
+                                                    <span>
+                                                        <IconButton
+                                                            size="small"
+                                                            color="success"
+                                                            onClick={() => handleAcceptIndividual(applicant.user_id)}
+                                                            disabled={applicant.status === 'accepted'}
+                                                            sx={{
+                                                                opacity: applicant.status === 'accepted' ? 0.5 : 1,
+                                                                '&.Mui-disabled': {
+                                                                    color: 'success.main',
+                                                                    opacity: 0.5
+                                                                }
+                                                            }}
+                                                        >
+                                                            <CheckCircleIcon fontSize="small" />
+                                                        </IconButton>
+                                                    </span>
+                                                </Tooltip>
+                                                <Tooltip title={applicant.status === 'rejected' ? 'Already rejected' : 'Reject'}>
+                                                    <span>
+                                                        <IconButton
+                                                            size="small"
+                                                            color="error"
+                                                            onClick={() => handleRejectIndividual(applicant.user_id)}
+                                                            disabled={applicant.status === 'rejected'}
+                                                            sx={{
+                                                                opacity: applicant.status === 'rejected' ? 0.5 : 1,
+                                                                '&.Mui-disabled': {
+                                                                    color: 'error.main',
+                                                                    opacity: 0.5
+                                                                }
+                                                            }}
+                                                        >
+                                                            <CancelIcon fontSize="small" />
+                                                        </IconButton>
+                                                    </span>
+                                                </Tooltip>
+                                                <Tooltip title="Delete Application">
+                                                    <IconButton
+                                                        size="small"
+                                                        color="error"
+                                                        onClick={() => setDeleteDialog({
+                                                            open: true,
+                                                            type: 'individual',
+                                                            id: applicant.user_id,
+                                                            name: applicant.username
+                                                        })}
+                                                    >
+                                                        <DeleteIcon fontSize="small" />
+                                                    </IconButton>
+                                                </Tooltip>
+                                            </>
+                                        )}
                                         <Chip
                                             label={getStatusLabel(applicant.status)}
                                             color={getStatusColor(applicant.status)}
@@ -316,58 +348,62 @@ export default function ApplicantsInfoPanel({ projectId }) {
                                                     </IconButton>
                                                 </Tooltip>
                                             )}
-                                            <Tooltip title={teamApp.status === 'accepted' ? 'Already accepted' : 'Accept Team'}>
-                                                <span>
-                                                    <IconButton
-                                                        size="small"
-                                                        color="success"
-                                                        onClick={() => handleAcceptTeam(teamApp.team)}
-                                                        disabled={teamApp.status === 'accepted'}
-                                                        sx={{
-                                                            opacity: teamApp.status === 'accepted' ? 0.5 : 1,
-                                                            '&.Mui-disabled': {
-                                                                color: 'success.main',
-                                                                opacity: 0.5
-                                                            }
-                                                        }}
-                                                    >
-                                                        <CheckCircleIcon fontSize="small" />
-                                                    </IconButton>
-                                                </span>
-                                            </Tooltip>
-                                            <Tooltip title={teamApp.status === 'rejected' ? 'Already rejected' : 'Reject Team'}>
-                                                <span>
-                                                    <IconButton
-                                                        size="small"
-                                                        color="error"
-                                                        onClick={() => handleRejectTeam(teamApp.team)}
-                                                        disabled={teamApp.status === 'rejected'}
-                                                        sx={{
-                                                            opacity: teamApp.status === 'rejected' ? 0.5 : 1,
-                                                            '&.Mui-disabled': {
-                                                                color: 'error.main',
-                                                                opacity: 0.5
-                                                            }
-                                                        }}
-                                                    >
-                                                        <CancelIcon fontSize="small" />
-                                                    </IconButton>
-                                                </span>
-                                            </Tooltip>
-                                            <Tooltip title="Delete Team Application">
-                                                <IconButton
-                                                    size="small"
-                                                    color="error"
-                                                    onClick={() => setDeleteDialog({
-                                                        open: true,
-                                                        type: 'team',
-                                                        id: teamApp.team,
-                                                        name: teamApp.team_name
-                                                    })}
-                                                >
-                                                    <DeleteIcon fontSize="small" />
-                                                </IconButton>
-                                            </Tooltip>
+                                            {!readOnly && (
+                                                <>
+                                                    <Tooltip title={teamApp.status === 'accepted' ? 'Already accepted' : 'Accept Team'}>
+                                                        <span>
+                                                            <IconButton
+                                                                size="small"
+                                                                color="success"
+                                                                onClick={() => handleAcceptTeam(teamApp.team)}
+                                                                disabled={teamApp.status === 'accepted'}
+                                                                sx={{
+                                                                    opacity: teamApp.status === 'accepted' ? 0.5 : 1,
+                                                                    '&.Mui-disabled': {
+                                                                        color: 'success.main',
+                                                                        opacity: 0.5
+                                                                    }
+                                                                }}
+                                                            >
+                                                                <CheckCircleIcon fontSize="small" />
+                                                            </IconButton>
+                                                        </span>
+                                                    </Tooltip>
+                                                    <Tooltip title={teamApp.status === 'rejected' ? 'Already rejected' : 'Reject Team'}>
+                                                        <span>
+                                                            <IconButton
+                                                                size="small"
+                                                                color="error"
+                                                                onClick={() => handleRejectTeam(teamApp.team)}
+                                                                disabled={teamApp.status === 'rejected'}
+                                                                sx={{
+                                                                    opacity: teamApp.status === 'rejected' ? 0.5 : 1,
+                                                                    '&.Mui-disabled': {
+                                                                        color: 'error.main',
+                                                                        opacity: 0.5
+                                                                    }
+                                                                }}
+                                                            >
+                                                                <CancelIcon fontSize="small" />
+                                                            </IconButton>
+                                                        </span>
+                                                    </Tooltip>
+                                                    <Tooltip title="Delete Team Application">
+                                                        <IconButton
+                                                            size="small"
+                                                            color="error"
+                                                            onClick={() => setDeleteDialog({
+                                                                open: true,
+                                                                type: 'team',
+                                                                id: teamApp.team,
+                                                                name: teamApp.team_name
+                                                            })}
+                                                        >
+                                                            <DeleteIcon fontSize="small" />
+                                                        </IconButton>
+                                                    </Tooltip>
+                                                </>
+                                            )}
                                             <Chip
                                                 label={getStatusLabel(teamApp.status)}
                                                 color={getStatusColor(teamApp.status)}
@@ -439,6 +475,7 @@ export default function ApplicantsInfoPanel({ projectId }) {
             </Box>
 
             {/* Delete Confirmation Dialog */}
+            {!readOnly && (
             <Dialog
                 open={deleteDialog.open}
                 onClose={() => setDeleteDialog({ open: false, type: null, id: null, name: null })}
@@ -461,6 +498,7 @@ export default function ApplicantsInfoPanel({ projectId }) {
                     </Button>
                 </DialogActions>
             </Dialog>
+            )}
 
             {/* Answers Dialog */}
             <Dialog

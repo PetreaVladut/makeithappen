@@ -9,6 +9,7 @@ from django.db.models import Max
 from django.shortcuts import render, get_object_or_404
 from django.utils import timezone
 from django.core.mail import EmailMessage
+from authmain.email_template import make_email_html
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -22,13 +23,15 @@ def send_notification(user, message, subject="New notification - MakeItHappen"):
     try:
         reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
         extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+        body = make_email_html(message, footer_text='MakeItHappen notification')
         msg = EmailMessage(
             subject=subject,
-            body=message,
+            body=body,
             from_email=settings.DEFAULT_FROM_EMAIL,
             to=[user.email],
             headers=extra,
         )
+        msg.content_subtype = 'html'
         msg.send(fail_silently=False)
     except Exception as e:
         print(f"Error sending email: {e}")
@@ -160,7 +163,7 @@ def create_post(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_posts(request):
-    if request.user.profile.role != "admin":
+    if request.user.profile.role not in ("admin", "sub_admin"):
         return Response({"error": "Only admins can access all posts."}, status=status.HTTP_403_FORBIDDEN)
     posts = IdeaPost.objects.all().order_by("id")
     serializer = PostSerializer(posts, many=True)
@@ -182,8 +185,8 @@ def get_uvt_collective_posts(request):
     user = request.user
     profile = getattr(user, 'profile', None)
     
-    # Admins can always access; initiators can see UVT projects (but cannot apply)
-    is_admin = profile and profile.role == 'admin'
+    # Admins and sub-admins can always access; initiators can see UVT projects (but cannot apply)
+    is_admin = profile and profile.role in ('admin', 'sub_admin')
     is_initiator = profile and profile.role == 'initiator'
     
     # Check if user is from UVT (for applying; initiators only view)
@@ -254,7 +257,7 @@ def get_uvt_collective_posts(request):
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 def _can_delete_post(user, post):
-    """User can delete if they are the actual creator (post.user), the initiator (posted_on_behalf_of), or admin."""
+    """User can delete if they are the actual creator (post.user), the initiator (posted_on_behalf_of), or admin (not sub_admin)."""
     profile = getattr(user, 'profile', None)
     if profile and profile.role == "admin":
         return True
@@ -279,7 +282,10 @@ def send_post_delete_code(request, post_id):
     try:
         reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
         extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
-        body = f"Hello {request.user.username},\n\nYou have requested to delete project: {post.nume}\n\nYour confirmation code is: {code}\n\nThis code is valid for 2 minutes.\n\nIf you did not request this action, please ignore this email.\n\nBest regards,\nMakeItHappen Team"
+        body = make_email_html(
+            f"Hello {request.user.username},\n\nYou have requested to delete project: {post.nume}\n\nYour confirmation code is: {code}\n\nThis code is valid for 2 minutes.\n\nIf you did not request this action, please ignore this email.\n\nBest regards,\nMakeItHappen Team",
+            footer_text='Project deletion confirmation code',
+        )
         msg = EmailMessage(
             subject='Project Deletion Confirmation Code',
             body=body,
@@ -287,6 +293,7 @@ def send_post_delete_code(request, post_id):
             to=[request.user.email],
             headers=extra,
         )
+        msg.content_subtype = 'html'
         msg.send(fail_silently=False)
     except Exception as e:
         print(f"Error sending delete code email: {e}")
@@ -371,20 +378,26 @@ def _save_uploaded_document(f) -> str:
 def update_post(request, post_id):
     post = get_object_or_404(IdeaPost, id=post_id)
     profile = request.user.profile
-    is_admin = profile.role == "admin"
+    is_admin = profile.role == "admin"  # sub_admin cannot edit posts
     is_actual_poster = post.user == request.user
     is_initiator_on_behalf = post.posted_on_behalf_of_id and post.posted_on_behalf_of == request.user
     if not is_admin and not is_actual_poster and not is_initiator_on_behalf:
         return Response({"error": "You do not have permission to update this post."}, status=status.HTTP_403_FORBIDDEN)
     
-    # Check edit rate limit for non-admins (1 edit per day)
-    if not is_admin and post.last_edited_at:
-        time_since_edit = timezone.now() - post.last_edited_at
-        if time_since_edit < timedelta(days=1):
-            hours_remaining = 24 - (time_since_edit.total_seconds() / 3600)
+    # Check edit rate limit for non-admins (3 edits per 24 hours) — ține minte în cache, fără câmpuri noi în DB
+    if not is_admin:
+        from django.core.cache import cache
+        now_utc = timezone.now()
+        cache_key = f"post_edits_24h_{post.id}"
+        edit_times = cache.get(cache_key) or []  # list of epoch seconds
+        cutoff = (now_utc - timedelta(hours=24)).timestamp()
+        recent = [t for t in edit_times if t >= cutoff]
+        if len(recent) >= 3:
+            oldest_in_window = min(recent)
+            hours_remaining = 24 - (now_utc.timestamp() - oldest_in_window) / 3600
             return Response({
-                "error": f"You can only edit your project once per day. Please wait {int(hours_remaining)} hours before editing again.",
-                "hours_remaining": hours_remaining
+                "error": f"You can edit your project at most 3 times per 24 hours. Please wait {max(0, int(hours_remaining))} hours before editing again.",
+                "hours_remaining": max(0, hours_remaining)
             }, status=status.HTTP_429_TOO_MANY_REQUESTS)
     
     # Document handling: remove requested files from disk and build new list
@@ -477,9 +490,18 @@ def update_post(request, post_id):
         # Apply document list (removed + new files already handled above)
         post.documents = current_docs
         post.save(update_fields=['documents'])
-        # Update last_edited_at for non-admins
+        # Ține minte editarea în cache (3 la 24h), și last_edited_at în DB doar pentru afișare
         if not is_admin:
-            post.last_edited_at = timezone.now()
+            from django.core.cache import cache
+            now_utc = timezone.now()
+            cache_key = f"post_edits_24h_{post.id}"
+            edit_times = cache.get(cache_key) or []
+            cutoff = (now_utc - timedelta(hours=24)).timestamp()
+            recent = [t for t in edit_times if t >= cutoff]
+            recent.append(now_utc.timestamp())
+            recent = sorted(recent)[-3:]
+            cache.set(cache_key, recent, timeout=60 * 60 * 25)
+            post.last_edited_at = now_utc
             post.save(update_fields=['last_edited_at'])
         # Notify Owner
         mesaj = f"Your idea '{post.nume}' has been updated successfully!"
@@ -712,10 +734,10 @@ def reject_post(request, post_id):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def list_uvt_categories(request):
-    """List UVT project categories (ordered). Accessible to UVT students, admins, initiators, and delegates."""
+    """List UVT project categories (ordered). Accessible to UVT students, admins, sub-admins, initiators, and delegates."""
     user = request.user
     profile = getattr(user, 'profile', None)
-    is_admin = profile and profile.role == 'admin'
+    is_admin = profile and profile.role in ('admin', 'sub_admin')
     is_initiator = profile and profile.role == 'initiator'
     is_delegate = profile and profile.role == 'delegate'
     is_uvt_student = (
@@ -734,9 +756,12 @@ def list_uvt_categories(request):
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 def admin_uvt_categories(request):
-    """Admin only: list (GET) or create (POST) UVT project categories."""
-    if not getattr(request.user, 'profile', None) or request.user.profile.role != 'admin':
+    """List (GET) or create (POST) UVT project categories. GET: admin and sub-admin; POST: admin only."""
+    profile = getattr(request.user, 'profile', None)
+    if not profile or profile.role not in ('admin', 'sub_admin'):
         return Response({"error": "Only administrators can manage categories."}, status=status.HTTP_403_FORBIDDEN)
+    if request.method == 'POST' and profile.role != 'admin':
+        return Response({"error": "Only administrators can create categories."}, status=status.HTTP_403_FORBIDDEN)
     if request.method == 'GET':
         categories = UVTProjectCategory.objects.all().order_by('order', 'name')
         return Response(UVTProjectCategorySerializer(categories, many=True).data)
@@ -756,7 +781,7 @@ def admin_uvt_categories(request):
 @api_view(['PUT', 'DELETE'])
 @permission_classes([IsAuthenticated])
 def admin_uvt_category_detail(request, category_id):
-    """Admin only: update (PUT) or delete (DELETE) a UVT project category."""
+    """Update (PUT) or delete (DELETE) a UVT project category — admin only."""
     if not getattr(request.user, 'profile', None) or request.user.profile.role != 'admin':
         return Response({"error": "Only administrators can manage categories."}, status=status.HTTP_403_FORBIDDEN)
     cat = get_object_or_404(UVTProjectCategory, id=category_id)

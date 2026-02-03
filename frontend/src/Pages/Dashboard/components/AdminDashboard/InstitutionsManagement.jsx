@@ -41,7 +41,7 @@ const INSTITUTION_TYPE_COLORS = {
     other: '#757575',
 };
 
-export default function InstitutionsManagement() {
+export default function InstitutionsManagement({ isReadOnlyAdmin = false }) {
     const [institutions, setInstitutions] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
@@ -397,20 +397,24 @@ export default function InstitutionsManagement() {
                                 Download Template
                             </Button>
                         </Tooltip>
-                        <Button
-                            variant="outlined"
-                            startIcon={<UploadIcon />}
-                            onClick={() => setImportDialog(true)}
-                        >
-                            Import CSV
-                        </Button>
-                        <Button
-                            variant="contained"
-                            startIcon={<AddIcon />}
-                            onClick={() => { resetForm(); setAddDialog(true); }}
-                        >
-                            Add Institution
-                        </Button>
+                        {!isReadOnlyAdmin && (
+                            <>
+                                <Button
+                                    variant="outlined"
+                                    startIcon={<UploadIcon />}
+                                    onClick={() => setImportDialog(true)}
+                                >
+                                    Import CSV
+                                </Button>
+                                <Button
+                                    variant="contained"
+                                    startIcon={<AddIcon />}
+                                    onClick={() => { resetForm(); setAddDialog(true); }}
+                                >
+                                    Add Institution
+                                </Button>
+                            </>
+                        )}
                     </Box>
                 </Box>
             </Paper>
@@ -481,20 +485,24 @@ export default function InstitutionsManagement() {
                                             ) : '—'}
                                         </TableCell>
                                         <TableCell align="right">
-                                            <IconButton
-                                                size="small"
-                                                onClick={() => openEditDialog(institution)}
-                                                color="primary"
-                                            >
-                                                <EditIcon fontSize="small" />
-                                            </IconButton>
-                                            <IconButton
-                                                size="small"
-                                                onClick={() => setDeleteDialog({ open: true, institution })}
-                                                color="error"
-                                            >
-                                                <DeleteIcon fontSize="small" />
-                                            </IconButton>
+                                            {!isReadOnlyAdmin && (
+                                                <>
+                                                    <IconButton
+                                                        size="small"
+                                                        onClick={() => openEditDialog(institution)}
+                                                        color="primary"
+                                                    >
+                                                        <EditIcon fontSize="small" />
+                                                    </IconButton>
+                                                    <IconButton
+                                                        size="small"
+                                                        onClick={() => setDeleteDialog({ open: true, institution })}
+                                                        color="error"
+                                                    >
+                                                        <DeleteIcon fontSize="small" />
+                                                    </IconButton>
+                                                </>
+                                            )}
                                         </TableCell>
                                     </TableRow>
                                 ))}

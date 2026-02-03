@@ -37,7 +37,8 @@ export default function ProjectCard({
     index = 0,
     pinnedProjects = [],
     togglePinProject,
-    showOnlyPinned = false
+    showOnlyPinned = false,
+    isReadOnlyAdmin = false,
 }) {
     const [showDescription, setShowDescription] = useState(false);
     const [popoverAnchor, setPopoverAnchor] = useState(null);
@@ -234,34 +235,38 @@ export default function ProjectCard({
                             sx={{ minWidth: 80, fontWeight: 600 }}
                         />
                         <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-                            <Button
-                                size="small"
-                                variant="contained"
-                                color="success"
-                                onClick={() => updateProjectStatus(project.id, 'accept')}
-                                disabled={project.enable_disable === true}
-                            >
-                                Accept
-                            </Button>
-                            <Button
-                                size="small"
-                                variant="outlined"
-                                color="error"
-                                onClick={() => updateProjectStatus(project.id, 'reject')}
-                                disabled={project.enable_disable === false && !project.isPending}
-                            >
-                                Reject
-                            </Button>
+                            {!isReadOnlyAdmin && (
+                                <>
+                                    <Button
+                                        size="small"
+                                        variant="contained"
+                                        color="success"
+                                        onClick={() => updateProjectStatus(project.id, 'accept')}
+                                        disabled={project.enable_disable === true}
+                                    >
+                                        Accept
+                                    </Button>
+                                    <Button
+                                        size="small"
+                                        variant="outlined"
+                                        color="error"
+                                        onClick={() => updateProjectStatus(project.id, 'reject')}
+                                        disabled={project.enable_disable === false && !project.isPending}
+                                    >
+                                        Reject
+                                    </Button>
+                                    <Button
+                                        size="small"
+                                        color="error"
+                                        variant="outlined"
+                                        onClick={() => onRequestDelete?.(project.id)}
+                                    >
+                                        Delete
+                                    </Button>
+                                </>
+                            )}
                             <Button size="small" variant="outlined" onClick={() => handleOpenDetails(project)}>
                                 Details
-                            </Button>
-                            <Button
-                                size="small"
-                                color="error"
-                                variant="outlined"
-                                onClick={() => onRequestDelete?.(project.id)}
-                            >
-                                Delete
                             </Button>
                         </Stack>
                     </Box>

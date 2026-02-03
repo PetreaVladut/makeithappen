@@ -21,6 +21,10 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
+  Chip,
+  List,
+  ListItem,
+  ListItemText,
 } from "@mui/material";
 
 import EmailRoundedIcon from "@mui/icons-material/EmailRounded";
@@ -29,13 +33,16 @@ import ChevronRightRoundedIcon from "@mui/icons-material/ChevronRightRounded";
 import EditIcon from "@mui/icons-material/Edit";
 import SaveIcon from "@mui/icons-material/Save";
 import CancelIcon from "@mui/icons-material/Cancel";
+import AttachFileIcon from "@mui/icons-material/AttachFile";
 import SchoolIcon from "@mui/icons-material/School";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
+import ConfirmationNumberOutlinedIcon from "@mui/icons-material/ConfirmationNumberOutlined";
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import axios from "axios";
 import { BASE_URL } from "../../Auth/Utilities/contants.js";
 import { phonePrefixes } from "../../Auth/Utilities/phonePrefixes.js";
+import { authFetch } from "../../Auth/Utilities/authFetch.jsx";
 function PhoneFieldProfile({ value, onChange, disabled }) {
   const defaultPrefix = phonePrefixes.find(p => p.code === '+40') || phonePrefixes[0];
   
@@ -199,7 +206,9 @@ export default function ProfilePage() {
   const [changePasswordError, setChangePasswordError] = React.useState("");
   const [showNewPassword, setShowNewPassword] = React.useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = React.useState(false);
-
+  const [myTickets, setMyTickets] = React.useState([]);
+  const [myTicketsLoading, setMyTicketsLoading] = React.useState(false);
+  const [selectedTicket, setSelectedTicket] = React.useState(null);
 
   const isEuvtUser = profileData.username?.endsWith("_euvt");
   // Students with e-UVT imported data (specialization, year, program) cannot edit Institution/Company or Position
@@ -405,6 +414,27 @@ export default function ProfilePage() {
 
     fetchProfileData();
   }, []);
+
+  React.useEffect(() => {
+    if (loading) return;
+    const fetchMyTickets = async () => {
+      setMyTicketsLoading(true);
+      try {
+        const res = await authFetch("/auth/reports/?status=all&mine=1", { method: "GET" });
+        if (res.ok) {
+          const data = await res.json();
+          setMyTickets(Array.isArray(data) ? data : []);
+        } else {
+          setMyTickets([]);
+        }
+      } catch (e) {
+        setMyTickets([]);
+      } finally {
+        setMyTicketsLoading(false);
+      }
+    };
+    fetchMyTickets();
+  }, [loading]);
 
   if (loading) {
     return (
@@ -847,6 +877,149 @@ export default function ProfilePage() {
             </Button>
           </Card>
         )}
+
+        <Card
+          sx={{
+            p: { xs: 2, sm: 3 },
+            transition: "all 0.3s ease",
+            "&:hover": { boxShadow: theme.shadows[8] },
+            bgcolor:
+              theme.palette.mode === "dark"
+                ? "background.paper"
+                : "background.default",
+          }}
+        >
+          <Stack direction="row" alignItems="center" spacing={1} mb={2}>
+            <ConfirmationNumberOutlinedIcon color="primary" />
+            <Typography variant="h6" color="text.primary">
+              My tickets
+            </Typography>
+          </Stack>
+          <Divider sx={{ mb: 2 }} />
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Problem reports you submitted and their status.
+          </Typography>
+          {myTicketsLoading ? (
+            <Box display="flex" justifyContent="center" py={2}>
+              <CircularProgress size={28} />
+            </Box>
+          ) : myTickets.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">
+              No tickets yet. Use &quot;Report a problem&quot; in the header to submit one.
+            </Typography>
+          ) : (
+            <List disablePadding>
+              {myTickets.map((t) => (
+                <ListItem
+                  key={t.id}
+                  disablePadding
+                  button
+                  onClick={() => setSelectedTicket(t)}
+                  sx={{
+                    py: 1,
+                    borderBottom: "1px solid",
+                    borderColor: "divider",
+                    "&:last-of-type": { borderBottom: "none" },
+                  }}
+                >
+                  <ListItemText
+                    primary={t.subject}
+                    secondary={
+                      <Typography variant="caption" color="text.secondary">
+                        {new Date(t.created_at).toLocaleString()}
+                      </Typography>
+                    }
+                  />
+                  <Chip
+                    size="small"
+                    label={t.status === "resolved" ? "Resolved" : "Unresolved"}
+                    color={t.status === "resolved" ? "success" : "warning"}
+                  />
+                </ListItem>
+              ))}
+            </List>
+          )}
+        </Card>
+
+        {/* Ticket detail dialog */}
+        <Dialog
+          open={!!selectedTicket}
+          onClose={() => setSelectedTicket(null)}
+          maxWidth="sm"
+          fullWidth
+          PaperProps={{ sx: { borderRadius: 2 } }}
+        >
+          {selectedTicket && (
+            <>
+              <DialogTitle>{selectedTicket.subject}</DialogTitle>
+              <DialogContent dividers>
+                <Stack spacing={2}>
+                  <Box>
+                    <Typography variant="subtitle2" color="text.secondary">What you wrote</Typography>
+                    <Typography variant="body1" sx={{ whiteSpace: "pre-wrap" }}>{selectedTicket.description}</Typography>
+                  </Box>
+                  <Box>
+                    <Typography variant="subtitle2" color="text.secondary">Submitted</Typography>
+                    <Typography variant="body2">{new Date(selectedTicket.created_at).toLocaleString()}</Typography>
+                  </Box>
+                  <Box>
+                    <Typography variant="subtitle2" color="text.secondary">Status</Typography>
+                    <Chip
+                      size="small"
+                      label={selectedTicket.status === "resolved" ? "Resolved" : "Unresolved"}
+                      color={selectedTicket.status === "resolved" ? "success" : "warning"}
+                    />
+                  </Box>
+                  {selectedTicket.status === "resolved" && selectedTicket.resolution_message && (
+                    <Box>
+                      <Typography variant="subtitle2" color="text.secondary">Resolution</Typography>
+                      <Typography variant="body1" sx={{ whiteSpace: "pre-wrap" }}>{selectedTicket.resolution_message}</Typography>
+                      {selectedTicket.resolved_at && (
+                        <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 0.5 }}>
+                          Resolved on {new Date(selectedTicket.resolved_at).toLocaleString()}
+                        </Typography>
+                      )}
+                    </Box>
+                  )}
+                  {selectedTicket.attachments && selectedTicket.attachments.length > 0 && (
+                    <Box>
+                      <Typography variant="subtitle2" color="text.secondary" sx={{ display: "flex", alignItems: "center", gap: 0.5, mb: 1 }}>
+                        <AttachFileIcon fontSize="small" /> Attachments
+                      </Typography>
+                      <Stack direction="row" flexWrap="wrap" gap={1}>
+                        {selectedTicket.attachments.map((att) => (
+                          <Button
+                            key={att.id}
+                            size="small"
+                            variant="outlined"
+                            startIcon={<AttachFileIcon />}
+                            onClick={async () => {
+                              try {
+                                const res = await authFetch(att.url);
+                                if (!res.ok) return;
+                                const blob = await res.blob();
+                                const u = URL.createObjectURL(blob);
+                                window.open(u, "_blank");
+                                setTimeout(() => URL.revokeObjectURL(u), 60000);
+                              } catch (e) {
+                                console.error(e);
+                              }
+                            }}
+                          >
+                            {att.original_name || `File ${att.id}`}
+                          </Button>
+                        ))}
+                      </Stack>
+                    </Box>
+                  )}
+                </Stack>
+              </DialogContent>
+              <DialogActions>
+                <Button onClick={() => setSelectedTicket(null)}>Close</Button>
+              </DialogActions>
+            </>
+          )}
+        </Dialog>
 
         <Dialog
           open={changePasswordDialogOpen}

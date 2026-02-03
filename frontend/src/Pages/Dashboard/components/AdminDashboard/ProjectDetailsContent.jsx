@@ -16,7 +16,7 @@ function calculateSimilarityScore(base, compare) {
     return common;
 }
 
-export default function ProjectDetailsContent({ project, onRelatedClick }) {
+export default function ProjectDetailsContent({ project, onRelatedClick, readOnly = false }) {
     const [related, setRelated] = useState([]);
     const [anchorEl, setAnchorEl] = useState(null);
     const [hoveredProject, setHoveredProject] = useState(null);
@@ -97,7 +97,7 @@ export default function ProjectDetailsContent({ project, onRelatedClick }) {
                 )}
 
                 <Typography variant="subtitle1" mt={3}>Applicants</Typography>
-                <ApplicantsInfoPanel projectId={project.id} />
+                <ApplicantsInfoPanel projectId={project.id} readOnly={readOnly} />
 
                 {related.length > 0 && (
                     <>

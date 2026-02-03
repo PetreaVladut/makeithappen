@@ -1,6 +1,7 @@
 from django.utils import timezone
 from django.core.mail import EmailMessage
 from django.conf import settings
+from authmain.email_template import make_email_html
 from datetime import timedelta, datetime
 from posts.models import IdeaPost
 from applications.models import Notification
@@ -54,10 +55,13 @@ def send_milestone_reminders():
                         if post.user.email:
                             reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
                             extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
-                            body = (f"Hello {post.user.username},\n\n"
-                                    f"This is a reminder that the milestone '{title}' for your project '{post.nume}' "
-                                    f"is due tomorrow, {ms_date}.\n\n"
-                                    f"Good luck!\nCITT Team")
+                            body = make_email_html(
+                                f"Hello {post.user.username},\n\n"
+                                f"This is a reminder that the milestone '{title}' for your project '{post.nume}' "
+                                f"is due tomorrow, {ms_date}.\n\n"
+                                f"Good luck!\nMakeItHappen UVT Team",
+                                footer_text=f"Milestone reminder: {post.nume}",
+                            )
                             msg = EmailMessage(
                                 subject=f"Milestone Reminder: {post.nume}",
                                 body=body,
@@ -65,6 +69,7 @@ def send_milestone_reminders():
                                 to=[post.user.email],
                                 headers=extra,
                             )
+                            msg.content_subtype = 'html'
                             msg.send(fail_silently=True)
                             email_count += 1
                             print(f"[Scheduler] Sent reminder to {post.user.username} for '{title}'")

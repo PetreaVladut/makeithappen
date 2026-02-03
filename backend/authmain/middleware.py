@@ -3,6 +3,7 @@ import logging
 from django.utils.deprecation import MiddlewareMixin
 from django.utils import timezone
 from authmain.models import ActivityLog
+from authmain.utils import get_client_ip
 from django.contrib.auth.models import AnonymousUser
 
 logger = logging.getLogger(__name__)
@@ -69,7 +70,7 @@ class ActivityLogMiddleware(MiddlewareMixin):
         request._activity_log_info = {
             'method': request.method,
             'path': request.path,
-            'ip_address': request.META.get("HTTP_X_FORWARDED_FOR", request.META.get("REMOTE_ADDR", "unknown")).split(",")[0].strip(),
+            'ip_address': get_client_ip(request),
             'user_agent': request.META.get('HTTP_USER_AGENT', ''),
             'original_body': None,  # Store original body for comparison
         }
@@ -158,14 +159,6 @@ class ActivityLogMiddleware(MiddlewareMixin):
             logger.error(f"Error creating activity log: {e}")
 
         return response
-
-    def get_client_ip(self, request):
-        x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
-        if x_forwarded_for:
-            ip = x_forwarded_for.split(',')[0]
-        else:
-            ip = request.META.get('REMOTE_ADDR')
-        return ip
 
     def determine_action(self, request, response):
         path = request.path.lower()

@@ -14,12 +14,13 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Fade from '@mui/material/Fade';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import NotificationsRoundedIcon from '@mui/icons-material/NotificationsRounded';
+import BugReportOutlinedIcon from '@mui/icons-material/BugReportOutlined';
 import SideMenuMobile from './SideMenuMobile.jsx';
 import SelectContent from './SelectContent.jsx';
 import { useNavigate } from 'react-router-dom';
 import { useNotifications } from './NotificationContext.jsx';
 
-const Toolbar = styled(MuiToolbar)({
+const Toolbar = styled(MuiToolbar)(({ theme }) => ({
   width: '100%',
   padding: '12px 16px',
   display: 'flex',
@@ -28,12 +29,16 @@ const Toolbar = styled(MuiToolbar)({
   justifyContent: 'center',
   flexShrink: 0,
   minHeight: 56,
+  [theme.breakpoints.down('sm')]: {
+    padding: '8px 10px',
+    minHeight: 48,
+  },
   [`& ${tabsClasses.flexContainer}`]: {
     gap: '8px',
     p: '8px',
     pb: 0,
   },
-});
+}));
 
 const desktopButtonStyle = {
   width: 42,
@@ -53,7 +58,7 @@ const desktopButtonStyle = {
   },
 };
 
-export default function AppNavbar({ title = 'Dashboard' }) {
+export default function AppNavbar({ title = 'Dashboard', onOpenReportDialog }) {
   const navigate = useNavigate();
   const [open, setOpen] = React.useState(false);
   const [anchorEl, setAnchorEl] = React.useState(null);
@@ -125,7 +130,7 @@ export default function AppNavbar({ title = 'Dashboard' }) {
               cursor: 'pointer',
             }}
           >
-            <Box sx={{ width: 100, flexShrink: 0 }}>
+            <Box sx={{ width: { xs: 72, sm: 100 }, flexShrink: 0 }}>
               <SelectContent />
             </Box>
             <Typography
@@ -137,14 +142,25 @@ export default function AppNavbar({ title = 'Dashboard' }) {
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
+                fontSize: { xs: '1rem', sm: '1.25rem' },
               }}
             >
               {title}
             </Typography>
           </Box>
 
-          {/* Right: notification + menu – desktop-style dark circle buttons */}
-          <Stack direction="row" sx={{ alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
+          {/* Right: report bug + notification + menu – desktop-style dark circle buttons */}
+          <Stack direction="row" sx={{ alignItems: 'center', gap: { xs: 0.25, sm: 0.5 }, flexShrink: 0 }}>
+            {onOpenReportDialog && (
+              <Box
+                component="button"
+                onClick={onOpenReportDialog}
+                aria-label="Report a problem"
+                sx={desktopButtonStyle}
+              >
+                <BugReportOutlinedIcon sx={{ fontSize: 22 }} />
+              </Box>
+            )}
             <Box
               onClick={handleOpenNotifications}
               component="button"
