@@ -10,7 +10,7 @@ import {
     useTheme,
     Tooltip
 } from "@mui/material";
-import { CheckCircle, LocationOn, Description as DescriptionIcon, CalendarToday, Place } from "@mui/icons-material";
+import { CheckCircle, LocationOn, Description as DescriptionIcon, CalendarToday, Place, Person, Email } from "@mui/icons-material";
 import { getCategoryIcon } from "../utils/categoryIcons.jsx";
 import { renderFormattedHTML } from "../utils/htmlRender.jsx";
 
@@ -24,7 +24,7 @@ const industryList = [
 ];
 
 const PreviewAboutTab = ({ data, previewDocuments = [] }) => {
-    const { projectName, domain, teamSize, startDate, endDate, description } = data;
+    const { projectName, domain, teamSize, startDate, endDate, description, contact_persons: contactPersons } = data;
     const authorName = data.author;
 
     const theme = useTheme();
@@ -331,6 +331,35 @@ const PreviewAboutTab = ({ data, previewDocuments = [] }) => {
             >
                 {description ? renderFormattedHTML(description) : "No description provided."}
             </Box>
+
+            {/* Contact Person(s) */}
+            {contactPersons && contactPersons.length > 0 && (
+                <>
+                    <Divider sx={{ width: "60%", mx: "auto", my: 2 }} />
+                    <Typography variant="h6" fontWeight="bold" mb={1.5} textAlign="center" fontSize={isMobile ? "1rem" : "1.15rem"} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
+                        <Person sx={{ fontSize: 20, color: '#2196f3' }} />
+                        Contact Person(s)
+                    </Typography>
+                    <Stack spacing={1} sx={{ mb: 2, maxWidth: 400, mx: 'auto' }}>
+                        {contactPersons.map((cp, idx) => (
+                            <Paper key={idx} sx={{ p: 1.5, ...glassStyle, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                                <Person sx={{ fontSize: 18, color: 'rgba(255,255,255,0.8)' }} />
+                                <Typography component="span" fontSize={isMobile ? "0.9rem" : "1rem"}>
+                                    {cp.name || '—'}
+                                </Typography>
+                                {cp.email && (
+                                    <>
+                                        <Email sx={{ fontSize: 16, color: 'rgba(255,255,255,0.6)' }} />
+                                        <Typography component="span" fontSize={isMobile ? "0.85rem" : "0.9rem"} color="rgba(255,255,255,0.85)">
+                                            {cp.email}
+                                        </Typography>
+                                    </>
+                                )}
+                            </Paper>
+                        ))}
+                    </Stack>
+                </>
+            )}
 
             {/* Documents */}
             {

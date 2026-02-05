@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
     Box,
     Button,
@@ -16,7 +16,8 @@ import StepTwo from "./StepTwo.jsx";
 import StepThree from "./StepThree.jsx";
 import StepQuestions from "./StepQuestions.jsx";
 import StepFacultyRestrictions from "./StepFacultyRestrictions.jsx";
-import { fetchIndustries, fetchUserInfo, createPost, fetchInitiators } from "../Services/api";
+import { fetchIndustries, fetchUserInfo, createPost, fetchInitiators, fetchUvtCategories } from "../Services/api";
+import { isValidEmail } from "../utils/validation";
 
 const ALL_STEPS = {
     SHARE: { label: "Share Idea", tooltip: "Brief summary of your idea" },
@@ -40,9 +41,15 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
     });
     const [errors, setErrors] = useState({});
     const [backendErrors, setBackendErrors] = useState(null);
+    const [uvtCategories, setUvtCategories] = useState([]);
 
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+    const stepContentRef = useRef(null);
+
+    useEffect(() => {
+        if (stepContentRef.current) stepContentRef.current.scrollTop = 0;
+    }, [currentStep]);
 
     const activeSteps = formData.is_uvt_collective
         ? [ALL_STEPS.SHARE, ALL_STEPS.UVT, ALL_STEPS.DESCRIPTION, ALL_STEPS.QUESTIONS, ALL_STEPS.FINAL]
@@ -57,8 +64,9 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
             .then(user => {
                 setFormData(fd => ({
                     ...fd,
-                    author: `${user.first_name} ${user.last_name} (${user.username})`,
+                    author: `${user.first_name} ${user.last_name}`,
                     userRole: user.role || "",
+                    currentUser: user ? { first_name: user.first_name, last_name: user.last_name, email: user.email } : null,
                 }));
 
                 // If user is delegate or admin, fetch list of initiators they can post on behalf of
@@ -70,6 +78,16 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
             })
             .catch(console.error);
     }, []);
+
+    useEffect(() => {
+        if (formData.is_uvt_collective) {
+            fetchUvtCategories()
+                .then(list => setUvtCategories(Array.isArray(list) ? list : []))
+                .catch(() => setUvtCategories([]));
+        } else {
+            setUvtCategories([]);
+        }
+    }, [formData.is_uvt_collective]);
 
     const validateStep = () => {
         const newErrors = {};
@@ -84,18 +102,53 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
             if (startDate && endDate && new Date(endDate) <= new Date(startDate)) {
                 newErrors.endDate = "End date must be after start date.";
             }
+            // Application deadline (first milestone) is mandatory when start/end dates are set
+            const ms = formData.milestones || [];
+            if (startDate && endDate && ms.length > 0) {
+                const firstDate = (ms[0] && ms[0].date) ? (ms[0].date || '').trim() : '';
+                if (!firstDate) {
+                    newErrors.milestones = "Application deadline date is required.";
+                } else {
+                    const d = new Date(firstDate);
+                    const start = new Date(startDate);
+                    const end = new Date(endDate);
+                    if (d < start || d > end) {
+                        newErrors.milestones = "Application deadline must be between start and end date.";
+                    }
+                }
+            }
             // Validation for delegate role - must select who they are posting on behalf of
             if (formData.userRole === 'delegate' && !formData.posted_on_behalf_of) {
                 newErrors.posted_on_behalf_of = "You must select an initiator to post on behalf of.";
             }
         }
 
-        if (currentStepLabel === "Add Description" && !description) {
-            newErrors.description = "Description is required.";
+        if (currentStepLabel === "Add Description") {
+            if (!description) newErrors.description = "Description is required.";
+            const contactList = formData.contact_persons || [];
+            const withEmail = contactList.filter((cp) => (cp.email || '').trim());
+            const hasInvalidEmail = withEmail.some((cp) => !isValidEmail(cp.email));
+            const validContacts = contactList.filter((cp) => (cp.name || '').trim() && (cp.email || '').trim() && isValidEmail(cp.email));
+            if (hasInvalidEmail) {
+                newErrors.contact_persons = "Please enter a valid email address for each contact person.";
+            } else if (validContacts.length === 0) {
+                newErrors.contact_persons = "At least one contact person (name and email) is required.";
+            }
         }
 
-        if (currentStepLabel === "Final Step" && (!Number.isInteger(formData.teamSize) || formData.teamSize < 1)) {
-            newErrors.teamSize = "Team size must be at least 1.";
+        if (currentStepLabel === "Final Step") {
+            const catSettings = activeSteps.length && formData.is_uvt_collective
+                ? uvtCategories.find(c => c.slug === formData.uvt_category || String(c.id) === String(formData.uvt_category))
+                : null;
+            const mode = catSettings?.application_mode || 'both';
+            const teamSize = Number.isInteger(formData.teamSize) ? formData.teamSize : 0;
+            if (mode === 'individual_only' && teamSize !== 1) {
+                newErrors.teamSize = "This category allows only individual applications (team size 1).";
+            } else if (mode === 'team_only' && teamSize < 2) {
+                newErrors.teamSize = "This category allows only team applications (minimum 2 members).";
+            } else if (!Number.isInteger(formData.teamSize) || formData.teamSize < 1) {
+                newErrors.teamSize = "Team size must be at least 1.";
+            }
         }
 
         setErrors(newErrors);
@@ -135,6 +188,9 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                     if (formData.milestones && formData.milestones.length > 0) {
                         payload.append("milestones", JSON.stringify(formData.milestones));
                     }
+                    if (formData.contact_persons && formData.contact_persons.length > 0) {
+                        payload.append("contact_persons", JSON.stringify(formData.contact_persons));
+                    }
 
                     if (formData.is_uvt_collective) {
                         payload.append("is_uvt_collective", "true");
@@ -164,6 +220,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         application_questions: formData.application_questions || [],
                         team_application_questions: formData.team_application_questions || [],
                         milestones: formData.milestones || [],
+                        contact_persons: formData.contact_persons || [],
                         is_uvt_collective: formData.is_uvt_collective || false,
                         uvt_restrictions: formData.is_uvt_collective ? (formData.uvt_restrictions || []) : [],
                         uvt_category: formData.is_uvt_collective ? (formData.uvt_category || null) : null,
@@ -232,15 +289,15 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
         const label = activeSteps[stepIndex].label;
         switch (label) {
             case "Share Idea":
-                return <StepOne data={formData} setData={setFormData} errors={errors} userRole={formData.userRole} />;
+                return <StepOne data={formData} setData={setFormData} errors={errors} userRole={formData.userRole} uvtCategories={uvtCategories} />;
             case "UVT Restrictions":
-                return <StepFacultyRestrictions data={formData} setData={setFormData} />;
+                return <StepFacultyRestrictions data={formData} setData={setFormData} categorySettings={uvtCategories.find(c => c.slug === formData.uvt_category || String(c.id) === String(formData.uvt_category))} />;
             case "Add Description":
-                return <StepTwo data={formData} setData={setFormData} errors={errors} />;
+                return <StepTwo data={formData} setData={setFormData} errors={errors} currentUser={formData.currentUser} />;
             case "Add Questions":
-                return <StepQuestions data={formData} setData={setFormData} />;
+                return <StepQuestions data={formData} setData={setFormData} categorySettings={uvtCategories.find(c => c.slug === formData.uvt_category || String(c.id) === String(formData.uvt_category))} />;
             case "Final Step":
-                return <StepThree data={formData} setData={setFormData} errors={errors} onPreview={() => onPreview(formData)} />;
+                return <StepThree data={formData} setData={setFormData} errors={errors} onPreview={() => onPreview(formData)} categorySettings={uvtCategories.find(c => c.slug === formData.uvt_category || String(c.id) === String(formData.uvt_category))} />;
             default:
                 return null;
         }
@@ -256,6 +313,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
             )}
 
             <Box
+                ref={stepContentRef}
                 flexGrow={1}
                 p={isMobile ? 2 : 4}
                 sx={{

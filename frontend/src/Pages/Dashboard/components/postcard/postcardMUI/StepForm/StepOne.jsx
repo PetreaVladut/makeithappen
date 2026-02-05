@@ -25,17 +25,39 @@ import { LocalizationProvider, DatePicker } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs from "dayjs";
 
-const StepOne = ({ data, setData, errors, userRole, isEditMode }) => {
+const StepOne = ({ data, setData, errors, userRole, isEditMode, uvtCategories: uvtCategoriesProp }) => {
     const theme = useTheme();
     const isDark = theme.palette.mode === "dark";
-    const [uvtCategories, setUvtCategories] = useState([]);
+    const [uvtCategoriesLocal, setUvtCategoriesLocal] = useState([]);
+    const uvtCategories = Array.isArray(uvtCategoriesProp) && uvtCategoriesProp.length > 0 ? uvtCategoriesProp : uvtCategoriesLocal;
     useEffect(() => {
-        if (data.is_uvt_collective) {
+        if (data.is_uvt_collective && !(Array.isArray(uvtCategoriesProp) && uvtCategoriesProp.length > 0)) {
             fetchUvtCategories()
-                .then((list) => setUvtCategories(Array.isArray(list) ? list : []))
-                .catch(() => setUvtCategories([]));
+                .then((list) => setUvtCategoriesLocal(Array.isArray(list) ? list : []))
+                .catch(() => setUvtCategoriesLocal([]));
         }
-    }, [data.is_uvt_collective]);
+    }, [data.is_uvt_collective, uvtCategoriesProp]);
+
+    const selectedCategory = data.is_uvt_collective && data.uvt_category
+        ? uvtCategories.find((c) => c.slug === data.uvt_category || String(c.id) === String(data.uvt_category))
+        : null;
+    const categoryLockEndDate = !!selectedCategory?.restrict_end_date && !!selectedCategory?.fixed_end_date;
+
+    // When category with fixed end date is selected, set and lock end date
+    useEffect(() => {
+        if (!data.is_uvt_collective || !selectedCategory?.restrict_end_date || !selectedCategory?.fixed_end_date) return;
+        const fixed = selectedCategory.fixed_end_date;
+        const want = typeof fixed === "string" ? fixed : (fixed && dayjs(fixed).format("YYYY-MM-DD"));
+        if (want && data.endDate !== want) setData((prev) => ({ ...prev, endDate: want }));
+    }, [selectedCategory?.id, selectedCategory?.restrict_end_date, selectedCategory?.fixed_end_date, data.is_uvt_collective]);
+
+    // When end date is restricted: ensure start date does not exceed end date
+    useEffect(() => {
+        if (!categoryLockEndDate || !data.endDate || !data.startDate) return;
+        if (dayjs(data.startDate).isAfter(dayjs(data.endDate))) {
+            setData((prev) => ({ ...prev, startDate: prev.endDate }));
+        }
+    }, [categoryLockEndDate, data.endDate, data.startDate]);
 
     // Stiluri comune pentru input-uri
     const inputStyles = {
@@ -197,6 +219,18 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode }) => {
 
     const milestones = data.milestones || [];
 
+    // Ensure first milestone (Application deadline) exists by default when start/end dates are set
+    useEffect(() => {
+        if (!data.startDate || !data.endDate) return;
+        const list = data.milestones || [];
+        if (list.length === 0) {
+            setData((prev) => ({
+                ...prev,
+                milestones: [{ title: "Application deadline", date: "", is_deadline: true }]
+            }));
+        }
+    }, [data.startDate, data.endDate, data.milestones?.length]);
+
     const addMilestone = () => {
         setData({
             ...data,
@@ -205,6 +239,7 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode }) => {
     };
 
     const removeMilestone = (index) => {
+        if (index === 0) return; // First (application deadline) cannot be removed
         const newMilestones = milestones.filter((_, i) => i !== index);
         setData({ ...data, milestones: newMilestones });
     };
@@ -274,7 +309,7 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode }) => {
                                     ml: 0.5
                                 }}
                             >
-                                UVT Collective Project
+                                Check this if you want to restrict this project for UVT Students
                             </Typography>
                         </Box>
                     )}
@@ -474,6 +509,7 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode }) => {
                         }
                         format="DD/MM/YYYY"
                         minDate={dayjs()}
+                        maxDate={categoryLockEndDate && data.endDate ? dayjs(data.endDate) : undefined}
                         slotProps={{
                             textField: {
                                 fullWidth: true,
@@ -502,11 +538,12 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode }) => {
                         }
                         format="DD/MM/YYYY"
                         minDate={data.startDate ? dayjs(data.startDate) : dayjs()}
+                        disabled={categoryLockEndDate}
                         slotProps={{
                             textField: {
                                 fullWidth: true,
                                 error: !!errors.endDate,
-                                helperText: errors.endDate || "",
+                                helperText: categoryLockEndDate ? "" : (errors.endDate || ""),
                                 sx: inputStyles,
                                 inputProps: {
                                     style: {
@@ -520,14 +557,14 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode }) => {
                 </Box>
 
 
-                {/* Milestones Section */}
+                {/* Milestones Section – first = Application deadline (mandatory, date only); rest = optional */}
                 <Box sx={{ mt: 4 }}>
                     <Typography variant="h6" sx={{ color: "white", mb: 2, textAlign: "center" }}>
                         <Place sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18, color: '#ff9800' }} />
-                        Project Milestones (Optional)
+                        Project Milestones
                     </Typography>
                     <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.7)", mb: 2, textAlign: "center" }}>
-                        Add important deadlines between start and end date
+                        Set the application deadline (first). You can add other milestones below.
                     </Typography>
 
                     {milestones.map((milestone, index) => (
@@ -536,30 +573,44 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode }) => {
                             sx={{
                                 p: 2,
                                 mb: 2,
-                                background: 'rgba(255,255,255,0.05)',
+                                background: index === 0 ? 'rgba(255, 152, 0, 0.08)' : 'rgba(255,255,255,0.05)',
+                                border: index === 0 ? '1px solid rgba(255, 152, 0, 0.3)' : 'none',
                                 borderRadius: 2,
                             }}
                         >
                             <Box display="flex" gap={2} alignItems="center" flexWrap="wrap">
-                                <TextField
-                                    placeholder="Milestone title"
-                                    value={milestone.title}
-                                    onChange={(e) => updateMilestone(index, 'title', e.target.value)}
-                                    sx={{
-                                        flex: 1,
-                                        minWidth: 150,
-                                        ...inputStyles
-                                    }}
-                                    inputProps={{
-                                        style: { color: "white" }
-                                    }}
-                                />
+                                {index === 0 ? (
+                                    <Typography sx={{ color: 'white', fontWeight: 600, minWidth: 180 }}>
+                                        Application deadline
+                                    </Typography>
+                                ) : (
+                                    <TextField
+                                        placeholder="Milestone title"
+                                        value={milestone.title}
+                                        onChange={(e) => updateMilestone(index, 'title', e.target.value)}
+                                        sx={{
+                                            flex: 1,
+                                            minWidth: 150,
+                                            ...inputStyles
+                                        }}
+                                        inputProps={{
+                                            style: { color: "white" }
+                                        }}
+                                    />
+                                )}
                                 <DatePicker
                                     label="Date"
                                     value={milestone.date ? dayjs(milestone.date) : null}
-                                    onChange={(newDate) =>
-                                        updateMilestone(index, 'date', newDate ? dayjs(newDate).format('YYYY-MM-DD') : '')
-                                    }
+                                    onChange={(newDate) => {
+                                        const newVal = newDate ? dayjs(newDate).format('YYYY-MM-DD') : '';
+                                        if (index === 0) {
+                                            const next = [...milestones];
+                                            next[0] = { title: 'Application deadline', date: newVal, is_deadline: true };
+                                            setData({ ...data, milestones: next });
+                                        } else {
+                                            updateMilestone(index, 'date', newVal);
+                                        }
+                                    }}
                                     format="DD/MM/YYYY"
                                     minDate={data.startDate ? dayjs(data.startDate) : dayjs()}
                                     maxDate={data.endDate ? dayjs(data.endDate) : undefined}
@@ -577,33 +628,15 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode }) => {
                                         ...datePickerSlotProps,
                                     }}
                                 />
-                                <IconButton
-                                    onClick={() => removeMilestone(index)}
-                                    sx={{ color: '#f44336' }}
-                                >
-                                    <Delete />
-                                </IconButton>
+                                {index > 0 && (
+                                    <IconButton
+                                        onClick={() => removeMilestone(index)}
+                                        sx={{ color: '#f44336' }}
+                                    >
+                                        <Delete />
+                                    </IconButton>
+                                )}
                             </Box>
-                            <FormControlLabel
-                                control={
-                                    <Checkbox
-                                        checked={milestone.is_deadline || false}
-                                        onChange={(e) => updateMilestone(index, 'is_deadline', e.target.checked)}
-                                        sx={{
-                                            color: 'rgba(255,255,255,0.7)',
-                                            '&.Mui-checked': {
-                                                color: '#ff9800',
-                                            },
-                                        }}
-                                    />
-                                }
-                                label={
-                                    <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.9)' }}>
-                                        Set as Application Deadline
-                                    </Typography>
-                                }
-                                sx={{ mt: 1 }}
-                            />
                         </Paper>
                     ))}
 
@@ -621,7 +654,7 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode }) => {
                             }
                         }}
                     >
-                        Add Milestone
+                        Add other milestone
                     </Button>
                     {(!data.startDate || !data.endDate) && (
                         <Typography variant="caption" sx={{ display: 'block', color: 'rgba(255,255,255,0.5)', mt: 1 }}>

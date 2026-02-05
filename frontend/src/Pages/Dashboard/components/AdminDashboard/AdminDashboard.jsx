@@ -19,7 +19,20 @@ import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import SettingsIcon from '@mui/icons-material/Settings';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import Checkbox from '@mui/material/Checkbox';
+import Radio from '@mui/material/Radio';
+import RadioGroup from '@mui/material/RadioGroup';
+import FormControl from '@mui/material/FormControl';
+import InputLabel from '@mui/material/InputLabel';
+import Select from '@mui/material/Select';
+import MenuItem from '@mui/material/MenuItem';
+import { LocalizationProvider, DatePicker } from '@mui/x-date-pickers';
+import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
+import dayjs from 'dayjs';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { UVT_FACULTY_STUDY_YEARS, getFacultyLabel, getSpecsForFacultyAndStudyType, getYearsForFacultyAndStudyType } from '../postcard/postcardMUI/utils/uvtFacultiesData';
 import {
     ChartSection, FilterBar, ProjectGrid, ProjectDetailsDialog
 } from '.';
@@ -67,7 +80,12 @@ export default function AdminDashboard() {
     const [uvtCategoryEditDialog, setUvtCategoryEditDialog] = useState({ open: false, category: null });
     const [uvtCategorySaving, setUvtCategorySaving] = useState(false);
     const [categoryProjectsDialog, setCategoryProjectsDialog] = useState({ open: false, category: null });
+    const [manageSettingsDialog, setManageSettingsDialog] = useState({ open: false, category: null });
+    const [manageSettingsSaving, setManageSettingsSaving] = useState(false);
     const [collectiveStatusFilter, setCollectiveStatusFilter] = useState('all');
+
+    const FACULTY_KEYS = Object.keys(UVT_FACULTY_STUDY_YEARS || {});
+    const ALL_UVT_VALUE = 'ALL_UVT'; // Category restriction "ALL UVT" = project visible to all UVT students
 
     // Classic projects only (for Projects tab); Collective tab has its own list. Memoize to avoid new ref every render (prevents useEffect loop).
     const projectsList = React.useMemo(() => (Array.isArray(projects) ? projects : []), [projects]);
@@ -356,6 +374,75 @@ export default function AdminDashboard() {
             setSnackbar({ open: true, message: 'Failed to update category.', severity: 'error' });
         } finally {
             setUvtCategorySaving(false);
+        }
+    };
+
+    const handleOpenManageSettings = (cat) => {
+        setManageSettingsDialog({
+            open: true,
+            category: cat ? {
+                id: cat.id,
+                name: cat.name,
+                slug: cat.slug,
+                restrict_end_date: !!cat.restrict_end_date,
+                fixed_end_date: cat.fixed_end_date || null,
+                restriction_faculty: cat.restriction_faculty || '',
+                restriction_study_type: cat.restriction_study_type || '',
+                restriction_specializations: Array.isArray(cat.restriction_specializations) ? [...cat.restriction_specializations] : [],
+                restriction_study_years: Array.isArray(cat.restriction_study_years) ? [...cat.restriction_study_years] : [],
+                application_mode: cat.application_mode || 'both',
+                allow_initiator_modify_restrictions: cat.allow_initiator_modify_restrictions !== false,
+                allowed_apply_emails_text: Array.isArray(cat.allowed_apply_emails) ? cat.allowed_apply_emails.join('\n') : '',
+            } : null,
+        });
+    };
+
+    const handleManageSettingsChange = (field, value) => {
+        setManageSettingsDialog(prev => ({
+            ...prev,
+            category: prev.category ? { ...prev.category, [field]: value } : null,
+        }));
+    };
+
+    const handleSaveManageSettings = async () => {
+        const cat = manageSettingsDialog.category;
+        if (!cat || !cat.id) return;
+        setManageSettingsSaving(true);
+        try {
+            const payload = {
+                name: cat.name,
+                slug: cat.slug,
+                restrict_end_date: cat.restrict_end_date,
+                fixed_end_date: cat.restrict_end_date && cat.fixed_end_date ? (typeof cat.fixed_end_date === 'string' ? cat.fixed_end_date : dayjs(cat.fixed_end_date).format('YYYY-MM-DD')) : null,
+                restriction_faculty: cat.restriction_faculty || null,
+                restriction_study_type: cat.restriction_study_type || null,
+                restriction_specializations: cat.restriction_specializations || [],
+                restriction_study_years: cat.restriction_study_years || [],
+                application_mode: cat.application_mode || 'both',
+                allow_initiator_modify_restrictions: cat.allow_initiator_modify_restrictions !== false,
+                allowed_apply_emails: (cat.allowed_apply_emails_text ?? '')
+                    .split(/\r?\n/)
+                    .map((e) => String(e).trim())
+                    .filter(Boolean),
+            };
+            const res = await authFetch(`/posts/uvt-categories/admin/${cat.id}/`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            if (res.ok) {
+                const updated = await res.json();
+                setUvtCategories(prev => prev.map(c => c.id === updated.id ? updated : c).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
+                setManageSettingsDialog({ open: false, category: null });
+                setSnackbar({ open: true, message: 'Category settings saved.', severity: 'success' });
+            } else {
+                const err = await res.json().catch(() => ({}));
+                setSnackbar({ open: true, message: err.error || 'Failed to save settings.', severity: 'error' });
+            }
+        } catch (e) {
+            setSnackbar({ open: true, message: 'Failed to save settings.', severity: 'error' });
+        } finally {
+            setManageSettingsSaving(false);
         }
     };
 
@@ -669,12 +756,13 @@ export default function AdminDashboard() {
                                         sx={{
                                             display: 'flex',
                                             alignItems: 'center',
-                                            flexWrap: 'wrap',
+                                            justifyContent: 'space-between',
+                                            flexWrap: 'nowrap',
                                             gap: 2,
                                             py: 1.5,
                                         }}
                                     >
-                                        <Box sx={{ width: 260, flexShrink: 0 }}>
+                                        <Box sx={{ minWidth: 0, flex: '1 1 auto' }}>
                                             <ListItemText
                                                 primary={cat.name}
                                                 secondary={`${cat.slug} • ${cat.slug === 'uncategorized' ? (categoryProjectCount.uncategorized ?? 0) : (categoryProjectCount[cat.id] ?? 0)} approved project(s)`}
@@ -689,6 +777,17 @@ export default function AdminDashboard() {
                                             >
                                                 View projects
                                             </Button>
+                                            {!isReadOnlyAdmin && cat.slug !== 'uncategorized' && (
+                                                <Button
+                                                    size="small"
+                                                    variant="outlined"
+                                                    startIcon={<SettingsIcon fontSize="small" />}
+                                                    onClick={() => handleOpenManageSettings(cat)}
+                                                    sx={{ textTransform: 'none', flexShrink: 0 }}
+                                                >
+                                                    Manage
+                                                </Button>
+                                            )}
                                             {!isReadOnlyAdmin && (
                                                 <>
                                                     {cat.slug !== 'uncategorized' && (
@@ -759,6 +858,164 @@ export default function AdminDashboard() {
                                 <Button onClick={() => setUvtCategoryEditDialog({ open: false, category: null })}>Cancel</Button>
                                 <Button variant="contained" onClick={handleUpdateUvtCategory} disabled={uvtCategorySaving || !uvtCategoryEditDialog.category?.name?.trim() || !uvtCategoryEditDialog.category?.slug?.trim()}>
                                     {uvtCategorySaving ? 'Saving...' : 'Save'}
+                                </Button>
+                            </DialogActions>
+                        </Dialog>
+
+                        {/* Manage Category Settings */}
+                        <Dialog
+                            open={manageSettingsDialog.open}
+                            onClose={() => setManageSettingsDialog({ open: false, category: null })}
+                            maxWidth="sm"
+                            fullWidth
+                        >
+                            <DialogTitle>Manage Category Settings for {manageSettingsDialog.category?.name ?? '…'}</DialogTitle>
+                            <DialogContent dividers>
+                                {manageSettingsDialog.category && (
+                                    <LocalizationProvider dateAdapter={AdapterDayjs}>
+                                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, pt: 0.5 }}>
+                                            <Typography variant="subtitle2" color="primary">End date when adding post</Typography>
+                                            <FormControlLabel
+                                                control={
+                                                    <Checkbox
+                                                        checked={!!manageSettingsDialog.category.restrict_end_date}
+                                                        onChange={(e) => handleManageSettingsChange('restrict_end_date', e.target.checked)}
+                                                    />
+                                                }
+                                                label="Restrict end date (fixed, cannot be changed by user)"
+                                            />
+                                            {manageSettingsDialog.category.restrict_end_date && (
+                                                <DatePicker
+                                                    label="Fixed end date"
+                                                    value={manageSettingsDialog.category.fixed_end_date ? dayjs(manageSettingsDialog.category.fixed_end_date) : null}
+                                                    onChange={(d) => handleManageSettingsChange('fixed_end_date', d ? d.format('YYYY-MM-DD') : null)}
+                                                    slotProps={{ textField: { fullWidth: true, size: 'small' } }}
+                                                />
+                                            )}
+
+                                            <Typography variant="subtitle2" color="primary" sx={{ mt: 1 }}>Restrictions (read-only in Add project)</Typography>
+                                            <FormControl fullWidth size="small">
+                                                <InputLabel>Faculty (optional)</InputLabel>
+                                                <Select
+                                                    label="Faculty (optional)"
+                                                    value={manageSettingsDialog.category.restriction_faculty || ''}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value || '';
+                                                        handleManageSettingsChange('restriction_faculty', val);
+                                                        handleManageSettingsChange('restriction_study_type', '');
+                                                        handleManageSettingsChange('restriction_specializations', []);
+                                                        handleManageSettingsChange('restriction_study_years', []);
+                                                    }}
+                                                >
+                                                    <MenuItem value="">— None —</MenuItem>
+                                                    <MenuItem value={ALL_UVT_VALUE}>ALL UVT</MenuItem>
+                                                    {FACULTY_KEYS.map((f) => (
+                                                        <MenuItem key={f} value={f}>{getFacultyLabel(f) || f}</MenuItem>
+                                                    ))}
+                                                </Select>
+                                            </FormControl>
+                                            {manageSettingsDialog.category.restriction_faculty && manageSettingsDialog.category.restriction_faculty !== ALL_UVT_VALUE && (
+                                                <>
+                                                    <FormControl fullWidth size="small">
+                                                        <InputLabel>Study type (optional)</InputLabel>
+                                                        <Select
+                                                            label="Study type (optional)"
+                                                            value={manageSettingsDialog.category.restriction_study_type || ''}
+                                                            onChange={(e) => {
+                                                                handleManageSettingsChange('restriction_study_type', e.target.value || '');
+                                                                handleManageSettingsChange('restriction_specializations', []);
+                                                                handleManageSettingsChange('restriction_study_years', []);
+                                                            }}
+                                                        >
+                                                            <MenuItem value="">— None —</MenuItem>
+                                                            {Object.keys(UVT_FACULTY_STUDY_YEARS[manageSettingsDialog.category.restriction_faculty] || {}).map((st) => (
+                                                                <MenuItem key={st} value={st}>{st}</MenuItem>
+                                                            ))}
+                                                        </Select>
+                                                    </FormControl>
+                                                    <FormControl fullWidth size="small">
+                                                        <InputLabel>Specializations (optional)</InputLabel>
+                                                        <Select
+                                                            multiple
+                                                            label="Specializations (optional)"
+                                                            value={manageSettingsDialog.category.restriction_specializations || []}
+                                                            onChange={(e) => handleManageSettingsChange('restriction_specializations', e.target.value)}
+                                                            renderValue={(sel) => (sel || []).join(', ')}
+                                                        >
+                                                            {Object.keys(getSpecsForFacultyAndStudyType(manageSettingsDialog.category.restriction_faculty, manageSettingsDialog.category.restriction_study_type || null) || {}).map((spec) => (
+                                                                <MenuItem key={spec} value={spec}>{spec}</MenuItem>
+                                                            ))}
+                                                        </Select>
+                                                    </FormControl>
+                                                    <FormControl fullWidth size="small">
+                                                        <InputLabel>Study years (optional)</InputLabel>
+                                                        <Select
+                                                            multiple
+                                                            label="Study years (optional)"
+                                                            value={manageSettingsDialog.category.restriction_study_years || []}
+                                                            onChange={(e) => handleManageSettingsChange('restriction_study_years', e.target.value)}
+                                                            renderValue={(sel) => (sel || []).join(', ')}
+                                                        >
+                                                            {(getYearsForFacultyAndStudyType(manageSettingsDialog.category.restriction_faculty, manageSettingsDialog.category.restriction_study_type || null) || []).map((y) => (
+                                                                <MenuItem key={y} value={y}>Year {y}</MenuItem>
+                                                            ))}
+                                                        </Select>
+                                                    </FormControl>
+                                                </>
+                                            )}
+
+                                            {manageSettingsDialog.category.restriction_faculty && manageSettingsDialog.category.restriction_faculty !== ALL_UVT_VALUE && (
+                                                <FormControl component="fieldset" fullWidth sx={{ mt: 1 }}>
+                                                    <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                                                        Do you want the rest of the restriction settings to be modifiable by the initiator?
+                                                    </Typography>
+                                                    <RadioGroup
+                                                        row
+                                                        value={manageSettingsDialog.category.allow_initiator_modify_restrictions !== false ? 'yes' : 'no'}
+                                                        onChange={(e) => handleManageSettingsChange('allow_initiator_modify_restrictions', e.target.value === 'yes')}
+                                                    >
+                                                        <FormControlLabel value="yes" control={<Radio />} label="Yes" />
+                                                        <FormControlLabel value="no" control={<Radio />} label="No" />
+                                                    </RadioGroup>
+                                                </FormControl>
+                                            )}
+
+                                            <Typography variant="subtitle2" color="primary" sx={{ mt: 1 }}>Application</Typography>
+                                            <FormControl component="fieldset">
+                                                <RadioGroup
+                                                    row
+                                                    value={manageSettingsDialog.category.application_mode || 'both'}
+                                                    onChange={(e) => handleManageSettingsChange('application_mode', e.target.value)}
+                                                >
+                                                    <FormControlLabel value="both" control={<Radio />} label="Both (individual and team)" />
+                                                    <FormControlLabel value="individual_only" control={<Radio />} label="Individual only" />
+                                                    <FormControlLabel value="team_only" control={<Radio />} label="Team only" />
+                                                </RadioGroup>
+                                            </FormControl>
+
+                                            <Typography variant="subtitle2" color="primary" sx={{ mt: 2 }}>Allow apply by email (e.g. recontractare/restanta)</Typography>
+                                            <TextField
+                                                fullWidth
+                                                size="small"
+                                                multiline
+                                                minRows={2}
+                                                placeholder="One email per line. These users can apply regardless of faculty/specialization/year."
+                                                value={manageSettingsDialog.category.allowed_apply_emails_text ?? ''}
+                                                onChange={(e) => handleManageSettingsChange('allowed_apply_emails_text', e.target.value ?? '')}
+                                                sx={{ mt: 0.5 }}
+                                            />
+
+                                            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 2 }}>
+                                                Siglele pe /uvt-projects sunt alocate automat: fără restricție → uvt.png, restricție la o facultate → sigla acelei facultăți (din src/Assets/faculty-logos).
+                                            </Typography>
+                                        </Box>
+                                    </LocalizationProvider>
+                                )}
+                            </DialogContent>
+                            <DialogActions>
+                                <Button onClick={() => setManageSettingsDialog({ open: false, category: null })}>Cancel</Button>
+                                <Button variant="contained" onClick={handleSaveManageSettings} disabled={manageSettingsSaving}>
+                                    {manageSettingsSaving ? 'Saving...' : 'Save'}
                                 </Button>
                             </DialogActions>
                         </Dialog>

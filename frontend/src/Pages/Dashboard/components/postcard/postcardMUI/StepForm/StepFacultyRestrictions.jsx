@@ -36,12 +36,57 @@ function sortStudyTypes(types) {
   });
 }
 
-const StepFacultyRestrictions = ({ data, setData }) => {
+const StepFacultyRestrictions = ({ data, setData, categorySettings }) => {
     const [selectedFaculty, setSelectedFaculty] = useState("");
     const [selectedStudyType, setSelectedStudyType] = useState("");
     const [selectedSpecs, setSelectedSpecs] = useState([]);
     const [selectedYears, setSelectedYears] = useState([]);
     const [editingIndex, setEditingIndex] = useState(null);
+
+    const hasCategoryAllUvt = categorySettings?.restriction_faculty === 'ALL_UVT';
+    const hasCategoryRestriction = !!(categorySettings?.restriction_faculty) && categorySettings.restriction_faculty !== 'ALL_UVT';
+    const allowInitiatorModify = categorySettings?.allow_initiator_modify_restrictions !== false;
+    const categoryRestrictionEntry = hasCategoryRestriction ? {
+        faculty: categorySettings.restriction_faculty,
+        study_type: categorySettings.restriction_study_type || undefined,
+        specializations: Array.isArray(categorySettings.restriction_specializations) ? categorySettings.restriction_specializations : [],
+        years: Array.isArray(categorySettings.restriction_study_years) ? categorySettings.restriction_study_years : undefined,
+    } : null;
+    const categoryStudyTypeSet = !!(categorySettings?.restriction_study_type);
+    const categorySpecsSet = Array.isArray(categorySettings?.restriction_specializations) && categorySettings.restriction_specializations.length > 0;
+    const categoryYearsSet = Array.isArray(categorySettings?.restriction_study_years) && categorySettings.restriction_study_years.length > 0;
+
+    // ALL_UVT: force no restrictions, project available to all UVT students
+    useEffect(() => {
+        if (!hasCategoryAllUvt) return;
+        setData((prev) => {
+            const current = prev.uvt_restrictions || [];
+            if (Array.isArray(current) && current.length === 0) return prev;
+            return { ...prev, uvt_restrictions: [] };
+        });
+    }, [hasCategoryAllUvt, setData]);
+
+    // Sync category restrictions into form when category has a specific faculty set
+    useEffect(() => {
+        if (!hasCategoryRestriction || !categoryRestrictionEntry) return;
+        setData((prev) => {
+            const current = prev.uvt_restrictions || [];
+            if (allowInitiatorModify && current.length > 0) {
+                const cur = current[0];
+                const merged = {
+                    faculty: categorySettings.restriction_faculty,
+                    study_type: categoryStudyTypeSet ? (categorySettings.restriction_study_type || undefined) : (cur.study_type || undefined),
+                    specializations: categorySpecsSet ? (categorySettings.restriction_specializations || []) : (cur.specializations || []),
+                    years: categoryYearsSet ? (categorySettings.restriction_study_years || []) : (cur.years || []),
+                };
+                if (JSON.stringify([merged]) === JSON.stringify(current)) return prev;
+                return { ...prev, uvt_restrictions: [merged] };
+            }
+            const expected = [categoryRestrictionEntry];
+            if (JSON.stringify(current) === JSON.stringify(expected)) return prev;
+            return { ...prev, uvt_restrictions: expected };
+        });
+    }, [hasCategoryRestriction, categorySettings?.restriction_faculty, categorySettings?.restriction_study_type, categorySettings?.restriction_specializations, categorySettings?.restriction_study_years, allowInitiatorModify, categoryStudyTypeSet, categorySpecsSet, categoryYearsSet, setData]);
 
     const studyTypesForFaculty = selectedFaculty && UVT_FACULTY_STUDY_YEARS[selectedFaculty]
         ? sortStudyTypes(Object.keys(UVT_FACULTY_STUDY_YEARS[selectedFaculty]))
@@ -52,10 +97,11 @@ const StepFacultyRestrictions = ({ data, setData }) => {
     const isEditing = editingIndex !== null;
 
     useEffect(() => {
+        if (hasCategoryRestriction || hasCategoryAllUvt) return;
         if (!data.uvt_restrictions) {
             setData(prev => ({ ...prev, uvt_restrictions: [] }));
         }
-    }, [setData]);
+    }, [setData, hasCategoryRestriction, hasCategoryAllUvt]);
 
     useEffect(() => {
         if (!isEditing) setSelectedYears([]);
@@ -152,6 +198,29 @@ const StepFacultyRestrictions = ({ data, setData }) => {
         setData({ ...data, uvt_restrictions: newRestrictions });
     };
 
+    const firstRestriction = data.uvt_restrictions?.[0];
+    const categoryFaculty = categorySettings?.restriction_faculty;
+    const studyTypesForCategory = categoryFaculty && UVT_FACULTY_STUDY_YEARS[categoryFaculty]
+        ? sortStudyTypes(Object.keys(UVT_FACULTY_STUDY_YEARS[categoryFaculty]))
+        : [];
+    const specsForCategory = getSpecsForFacultyAndStudyType(categoryFaculty, firstRestriction?.study_type || null);
+    const yearsForCategory = getYearsForFacultyAndStudyType(categoryFaculty, firstRestriction?.study_type || null);
+    const specsKeysForCategory = Object.keys(specsForCategory || {});
+
+    const handleUpdateFirstRestriction = (field, value) => {
+        setData((prev) => ({
+            ...prev,
+            uvt_restrictions: prev.uvt_restrictions?.length
+                ? [{ ...prev.uvt_restrictions[0], [field]: value }]
+                : prev.uvt_restrictions,
+        }));
+    };
+    const handleToggleFirstRestrictionYear = (year) => {
+        const current = firstRestriction?.years || [];
+        const next = current.includes(year) ? current.filter((y) => y !== year) : [...current, year];
+        handleUpdateFirstRestriction("years", next.length > 0 ? next : undefined);
+    };
+
     const getFacultyLabel = getFacultyLabelUtil;
     const getSpecLabel = getSpecLabelUtil;
 
@@ -222,6 +291,20 @@ const StepFacultyRestrictions = ({ data, setData }) => {
             </Box>
 
             <Paper sx={{ p: 3, background: 'rgba(61, 170, 74, 0.08)', border: '1px solid rgba(61, 170, 74, 0.2)', borderRadius: 2 }}>
+                {hasCategoryAllUvt ? (
+                    <Typography variant="body2" color="rgba(255,255,255,0.8)" mb={2}>
+                        This category is for all UVT students. The project will be available to everyone. You cannot add restrictions.
+                    </Typography>
+                ) : hasCategoryRestriction && !allowInitiatorModify ? (
+                    <Typography variant="body2" color="rgba(255,255,255,0.8)" mb={2}>
+                        Eligibility is fixed by the selected category. You cannot change it here.
+                    </Typography>
+                ) : hasCategoryRestriction && allowInitiatorModify ? (
+                    <Typography variant="body2" color="rgba(255,255,255,0.8)" mb={2}>
+                        The category sets the faculty. You can set study type, specializations and years below if the category left them free.
+                    </Typography>
+                ) : (
+                    <>
                 <Typography variant="subtitle1" color="#3daa4a" fontWeight={600} mb={2} display="flex" alignItems="center" gap={1}>
                     <SchoolIcon fontSize="small" /> Define Eligibility Rules
                 </Typography>
@@ -367,6 +450,8 @@ const StepFacultyRestrictions = ({ data, setData }) => {
                         </Button>
                     )}
                 </Box>
+                    </>
+                )}
 
                 {/* Display current restrictions */}
                 {data.uvt_restrictions && data.uvt_restrictions.length > 0 ? (
@@ -382,12 +467,23 @@ const StepFacultyRestrictions = ({ data, setData }) => {
                                                 ({restriction.study_type})
                                             </Typography>
                                         )}
-                                        {editingIndex === fIndex && (
+                                        {editingIndex === fIndex && !hasCategoryRestriction && (
                                             <Typography component="span" variant="caption" color="#3daa4a" sx={{ ml: 1, fontStyle: 'italic' }}>
                                                 (editing)
                                             </Typography>
                                         )}
+                                        {hasCategoryRestriction && !allowInitiatorModify && (
+                                            <Typography component="span" variant="caption" color="rgba(255,255,255,0.5)" sx={{ ml: 1, fontStyle: 'italic' }}>
+                                                (set by category)
+                                            </Typography>
+                                        )}
+                                        {hasCategoryRestriction && allowInitiatorModify && fIndex === 0 && (
+                                            <Typography component="span" variant="caption" color="#81c784" sx={{ ml: 1, fontStyle: 'italic' }}>
+                                                (you can edit below)
+                                            </Typography>
+                                        )}
                                     </Typography>
+                                    {!hasCategoryRestriction && (
                                     <Box display="flex" gap={0.5}>
                                         <IconButton size="small" onClick={() => handleStartEdit(fIndex)} sx={{ color: '#2196f3', bgcolor: 'rgba(33, 150, 243, 0.1)' }} title="Edit restriction">
                                             <EditIcon fontSize="small" />
@@ -396,7 +492,101 @@ const StepFacultyRestrictions = ({ data, setData }) => {
                                             <DeleteIcon fontSize="small" />
                                         </IconButton>
                                     </Box>
+                                    )}
                                 </Box>
+                                {fIndex === 0 && hasCategoryRestriction && allowInitiatorModify && (
+                                    <Box sx={{ mt: 1.5, pl: 0 }}>
+                                        {categoryStudyTypeSet && restriction.study_type && (
+                                            <Typography variant="caption" color="rgba(255,255,255,0.7)" sx={{ display: 'block', mb: 1 }}>Study type (set by category): {restriction.study_type}</Typography>
+                                        )}
+                                        {!categoryStudyTypeSet && (
+                                            <FormControl fullWidth size="small" sx={{ mb: 1.5, ...inputStyles }}>
+                                                <InputLabel id="cat-study-type-label">Study type</InputLabel>
+                                                <Select
+                                                    labelId="cat-study-type-label"
+                                                    value={restriction.study_type || ""}
+                                                    label="Study type"
+                                                    onChange={(e) => handleUpdateFirstRestriction("study_type", e.target.value || undefined)}
+                                                    MenuProps={{ PaperProps: { sx: { bgcolor: '#1e2a3a', color: 'white' } } }}
+                                                >
+                                                    <MenuItem value="">All types of studies</MenuItem>
+                                                    {studyTypesForCategory.map((st) => (
+                                                        <MenuItem key={st} value={st}>{st}</MenuItem>
+                                                    ))}
+                                                </Select>
+                                            </FormControl>
+                                        )}
+                                        {categorySpecsSet && (restriction.specializations?.length > 0 ? (
+                                            <Box display="flex" gap={0.8} flexWrap="wrap" mb={1.5}>
+                                                {restriction.specializations.map((spec) => (
+                                                    <Chip key={spec} label={getSpecLabel(restriction.faculty, spec)} size="small" sx={{ bgcolor: 'rgba(33,150,243,0.15)', color: 'rgba(255,255,255,0.9)' }} />
+                                                ))}
+                                            </Box>
+                                        ) : (
+                                            <Typography variant="caption" color="rgba(255,255,255,0.6)" sx={{ display: 'block', mb: 1.5 }}>All specializations (set by category)</Typography>
+                                        ))}
+                                        {!categorySpecsSet && (
+                                            <Autocomplete
+                                                multiple
+                                                size="small"
+                                                options={specsKeysForCategory}
+                                                getOptionLabel={(option) => (restriction.faculty ? getSpecLabel(restriction.faculty, option) : option)}
+                                                value={restriction.specializations || []}
+                                                onChange={(_, newValue) => handleUpdateFirstRestriction("specializations", newValue)}
+                                                renderInput={(params) => (
+                                                    <TextField {...params} label="Specializations" sx={inputStyles} />
+                                                )}
+                                                renderTags={(value, getTagProps) =>
+                                                    value.map((option, index) => (
+                                                        <Chip
+                                                            key={option}
+                                                            label={restriction.faculty ? getSpecLabel(restriction.faculty, option) : option}
+                                                            size="small"
+                                                            {...getTagProps({ index })}
+                                                            sx={{ bgcolor: 'rgba(33,150,243,0.3)', color: 'white' }}
+                                                        />
+                                                    ))
+                                                }
+                                                sx={{ mb: 1.5 }}
+                                                PaperComponent={({ children }) => <Paper sx={{ bgcolor: '#1e2a3a', color: 'white' }}>{children}</Paper>}
+                                            />
+                                        )}
+                                        {categoryYearsSet && restriction.years?.length > 0 && (
+                                            <Box display="flex" gap={0.8} flexWrap="wrap" mb={1}>
+                                                <Typography variant="caption" color="rgba(255,255,255,0.6)" sx={{ alignSelf: 'center' }}>Years (set by category):</Typography>
+                                                {restriction.years.map((y) => (
+                                                    <Chip key={y} label={`Year ${y}`} size="small" sx={{ bgcolor: 'rgba(156, 39, 176, 0.2)', color: '#ce93d8' }} />
+                                                ))}
+                                            </Box>
+                                        )}
+                                        {!categoryYearsSet && yearsForCategory.length > 0 && (
+                                            <Box sx={{ mb: 1 }}>
+                                                <Typography variant="caption" color="rgba(255,255,255,0.8)" sx={{ display: 'block', mb: 0.5 }}>Years</Typography>
+                                                <Box display="flex" flexWrap="wrap" gap={0.8}>
+                                                    {yearsForCategory.map((y) => {
+                                                        const isSelected = (restriction.years || []).includes(y);
+                                                        return (
+                                                            <Chip
+                                                                key={y}
+                                                                label={isSelected ? `Year ${y} ✓` : `Year ${y}`}
+                                                                size="small"
+                                                                onClick={() => handleToggleFirstRestrictionYear(y)}
+                                                                sx={{
+                                                                    bgcolor: isSelected ? '#2e7d32' : 'rgba(255,255,255,0.08)',
+                                                                    color: 'white',
+                                                                    border: isSelected ? '2px solid #4caf50' : '1px solid rgba(255,255,255,0.2)',
+                                                                    cursor: 'pointer',
+                                                                }}
+                                                            />
+                                                        );
+                                                    })}
+                                                </Box>
+                                            </Box>
+                                        )}
+                                    </Box>
+                                )}
+                                {!(fIndex === 0 && hasCategoryRestriction && allowInitiatorModify) && (
+                                <>
                                 <Box display="flex" gap={0.8} flexWrap="wrap">
                                     {restriction.specializations && restriction.specializations.length > 0 ? (
                                         restriction.specializations.map((spec) => (
@@ -404,7 +594,7 @@ const StepFacultyRestrictions = ({ data, setData }) => {
                                                 key={spec}
                                                 label={getSpecLabel(restriction.faculty, spec)}
                                                 size="small"
-                                                onDelete={() => handleRemoveSpec(fIndex, spec)}
+                                                onDelete={hasCategoryRestriction ? undefined : () => handleRemoveSpec(fIndex, spec)}
                                                 sx={{ bgcolor: 'rgba(33,150,243,0.15)', color: 'rgba(255,255,255,0.9)', border: '1px solid rgba(33,150,243,0.3)', '& .MuiChip-deleteIcon': { color: 'rgba(255,255,255,0.5)', '&:hover': { color: '#ef5350' } } }}
                                             />
                                         ))
@@ -424,11 +614,13 @@ const StepFacultyRestrictions = ({ data, setData }) => {
                                                 key={y}
                                                 label={`Year ${y}`}
                                                 size="small"
-                                                onDelete={() => handleRemoveYear(fIndex, y)}
+                                                onDelete={hasCategoryRestriction ? undefined : () => handleRemoveYear(fIndex, y)}
                                                 sx={{ bgcolor: 'rgba(156, 39, 176, 0.2)', color: '#ce93d8', border: '1px solid rgba(156, 39, 176, 0.4)', '& .MuiChip-deleteIcon': { color: 'rgba(255,255,255,0.5)', '&:hover': { color: '#ef5350' } } }}
                                             />
                                         ))}
                                     </Box>
+                                )}
+                                </>
                                 )}
                             </Paper>
                         ))}
@@ -436,7 +628,9 @@ const StepFacultyRestrictions = ({ data, setData }) => {
                 ) : (
                     <Box sx={{ p: 2, textAlign: 'center', bgcolor: 'rgba(255,255,255,0.03)', borderRadius: 1, border: '1px dashed rgba(255,255,255,0.1)' }}>
                         <Typography variant="caption" color="rgba(255,255,255,0.5)">
-                            No restrictions added yet. The project will be available to ALL UVT students.
+                            {hasCategoryAllUvt
+                                ? 'Set by category: this project is available to all UVT students.'
+                                : 'No restrictions added yet. The project will be available to ALL UVT students.'}
                         </Typography>
                     </Box>
                 )}

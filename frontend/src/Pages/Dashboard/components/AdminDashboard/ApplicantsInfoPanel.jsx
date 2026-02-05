@@ -182,7 +182,7 @@ export default function ApplicantsInfoPanel({ projectId, readOnly = false }) {
                     startIcon={<FileDownloadIcon />}
                     onClick={handleDownloadExport}
                     size="small"
-                    sx={{ mb: 2 }}
+                    sx={{ mb: 2, color: '#4caf50', borderColor: '#4caf50', '&:hover': { borderColor: '#66bb6a', bgcolor: 'rgba(76, 175, 80, 0.08)' } }}
                 >
                     Download participants Excel
                 </Button>

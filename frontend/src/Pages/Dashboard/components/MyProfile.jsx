@@ -193,7 +193,7 @@ export default function ProfilePage() {
     study_program: "",
     specialization: "",
     study_year: "",
-    has_password: false,
+    sso: true,
   });
   const [cvFile, setCvFile] = React.useState(null);
   const [cvUrl, setCvUrl] = React.useState(null);
@@ -846,7 +846,7 @@ export default function ProfilePage() {
           </Stack>
         </Card>
 
-        {profileData.has_password && (
+        {!profileData.sso && (
           <Card
             sx={{
               p: { xs: 2, sm: 3 },

@@ -31,6 +31,7 @@ class IdeaPost(models.Model):
     application_questions = JSONField(blank=True, null=True, default=list)  # For individual applicants
     team_application_questions = JSONField(blank=True, null=True, default=list)  # For team applicants
     milestones = JSONField(blank=True, null=True, default=list)  # List of {title: str, date: str} between start and end
+    contact_persons = JSONField(blank=True, null=True, default=list)  # List of {name: str, email: str}
     partner_institution = models.CharField(max_length=255, blank=True, null=True)
     is_uvt_collective = models.BooleanField(default=False)  # UVT-exclusive collective projects
     uvt_restrictions = JSONField(blank=True, null=True, default=list)  # List of {faculty: str, specializations: [str]}
@@ -62,7 +63,7 @@ class IdeaPost(models.Model):
             raise ValidationError({"data_final": "End date must be after start date."})
         
         # Normalize JSON list fields (single object from old/corrupt save -> wrap in list)
-        for field in ('application_questions', 'team_application_questions', 'milestones'):
+        for field in ('application_questions', 'team_application_questions', 'milestones', 'contact_persons'):
             val = getattr(self, field, None)
             if val is not None and isinstance(val, dict) and not isinstance(val, list):
                 setattr(self, field, [val])
@@ -98,9 +99,43 @@ class IdeaPost(models.Model):
 
 class UVTProjectCategory(models.Model):
     """Categories for UVT collective projects. Admin-only create/edit; order for display."""
+    APPLICATION_MODES = [
+        ('both', 'Both (individual and team)'),
+        ('individual_only', 'Individual only'),
+        ('team_only', 'Team only'),
+    ]
     name = models.CharField(max_length=100)
     slug = models.SlugField(max_length=100, unique=True)
     order = models.PositiveIntegerField(default=0, help_text="Display order; lower = first")
+
+    # End date: when adding a post in this category, end date can be fixed and locked
+    restrict_end_date = models.BooleanField(default=False)
+    fixed_end_date = models.DateField(null=True, blank=True, help_text="Used when restrict_end_date is True")
+
+    # Restrictions shown as read-only in add project (faculty / study type / specialization / year)
+    restriction_faculty = models.CharField(max_length=200, blank=True, null=True)
+    restriction_study_type = models.CharField(max_length=100, blank=True, null=True)
+    restriction_specializations = JSONField(default=list, blank=True)  # list of strings
+    restriction_study_years = JSONField(default=list, blank=True)  # list of strings e.g. ["1","2"]
+
+    application_mode = models.CharField(
+        max_length=20, choices=APPLICATION_MODES, default='both',
+        help_text="Restrict application to individual only, team only, or both"
+    )
+
+    # If True, initiator can edit restriction fields not set by category (e.g. study type, specializations, years).
+    # If False, only category preset is used and initiator cannot change restrictions.
+    allow_initiator_modify_restrictions = models.BooleanField(
+        default=True,
+        help_text="Allow initiator to modify restriction fields (study type, specializations, years) not fixed by this category"
+    )
+
+    # Emails that can apply to projects in this category regardless of academic context (e.g. recontractare/restanta)
+    allowed_apply_emails = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="List of email addresses that may apply regardless of faculty/specialization/year"
+    )
 
     class Meta:
         ordering = ['order', 'name']

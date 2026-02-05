@@ -61,6 +61,7 @@ import SideMenuMobile from "./components/SideMenuMobile.jsx";
 import { CreateDialogProvider, useCreateDialog } from "./CreateDialogContext.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { authFetch } from "../Auth/Utilities/authFetch.jsx";
+import { getFacultyLogoUrl, getCategoryLogoFilename } from "../../utils/getFacultyLogoUrl.js";
 
 // helper pentru preview
 const stripHtml = (html) => {
@@ -81,6 +82,27 @@ const getCategoryIcon = (category) => {
         "Tourism, Health and Quality of Life": <Public sx={{ ...iconStyle, color: '#00bcd4' }} />,
     };
     return icons[category] || <RocketLaunch sx={{ ...iconStyle, color: '#2196f3' }} />;
+};
+
+const UvtCategoryIcon = ({ logoPath }) => {
+    const [imgFailed, setImgFailed] = useState(false);
+    if (!logoPath || imgFailed) return <RocketLaunch sx={{ fontSize: 48, color: "#33A749" }} />;
+    return (
+        <Box sx={{ width: 48, height: 48, flexShrink: 0 }}>
+            <Box
+                component="img"
+                src={logoPath}
+                alt=""
+                onError={() => setImgFailed(true)}
+                sx={{
+                    maxWidth: 48,
+                    maxHeight: 48,
+                    objectFit: "contain",
+                    filter: "brightness(0) invert(1)",
+                }}
+            />
+        </Box>
+    );
 };
 
 const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startDate, endDate, applicationStatus, partnerInstitution, createdAt, hideActiveStatus = false, showUvtLabel = false }) => {
@@ -275,7 +297,7 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <CalendarToday sx={{ fontSize: 13, color: 'primary.main' }} />
                         <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
-                            Posted at: {formatDate(startDate)}
+                            Posted at: {formatDate(createdAt)}
                         </Typography>
                     </Box>
 
@@ -362,6 +384,7 @@ function DashboardContent(props) {
     });
     const [uvtCategories, setUvtCategories] = React.useState([]);
     const [uvtCategoriesLoading, setUvtCategoriesLoading] = React.useState(false);
+    const uvtCategoriesFetchedRef = React.useRef(false);
     const { categorySlug } = useParams();
     const navigate = useNavigate();
 
@@ -442,6 +465,7 @@ function DashboardContent(props) {
                     application_questions: p.application_questions || [],
                     team_application_questions: p.team_application_questions || [],
                     milestones: p.milestones || [],
+                    contact_persons: p.contact_persons || [],
                     partner_institution: p.partner_institution || null,
                     initiator_institution: p.initiator_institution || null,
                     created_at: p.created_at || null,
@@ -474,6 +498,7 @@ function DashboardContent(props) {
                 application_questions: p.application_questions || [],
                 team_application_questions: p.team_application_questions || [],
                 milestones: p.milestones || [],
+                contact_persons: p.contact_persons || [],
                 partner_institution: p.partner_institution || null,
                 initiator_institution: p.initiator_institution || null,
                 created_at: p.created_at || null,
@@ -483,11 +508,12 @@ function DashboardContent(props) {
                 actual_poster_name: p.actual_poster_name,
             }));
 
-            // Fetch UVT collective posts first so we can attach application status and include in Applied/Accepted/Rejected
+            // Fetch all UVT collective posts the user has access to (one request; backend filters by academic eligibility). Search is client-side for instant filtering.
             let uvtCollectivePosts = [];
             const uvtMapById = {};
+            const uvtUrl = "/api/posts/uvt-collective/";
             try {
-                const uvtRes = await fetch("/api/posts/uvt-collective/", {
+                const uvtRes = await fetch(uvtUrl, {
                     headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
                 });
                 if (uvtRes.ok) {
@@ -509,12 +535,14 @@ function DashboardContent(props) {
                             application_questions: p.application_questions || [],
                             team_application_questions: p.team_application_questions || [],
                             milestones: p.milestones || [],
+                            contact_persons: p.contact_persons || [],
                             partner_institution: p.partner_institution || null,
                             initiator_institution: p.initiator_institution || null,
                             created_at: p.created_at || null,
                             is_uvt_collective: true,
                             uvt_restrictions: p.uvt_restrictions || [],
-                            uvt_category: p.uvt_category || null,
+                            uvt_category: p.uvt_category ?? null,
+                            uvt_category_details: p.uvt_category_details ?? (typeof p.uvt_category === 'object' && p.uvt_category !== null ? p.uvt_category : null),
                         };
                         uvtMapById[entry.id] = entry;
                         return entry;
@@ -546,16 +574,19 @@ function DashboardContent(props) {
                 });
             }
 
-            setPosts({
+            const newPosts = {
                 home: Object.values(postMap),
                 applied: grouped.applied,
                 accepted: grouped.accepted,
                 rejected: grouped.rejected,
                 myIdeas: myIdeasParsed,
                 uvtCollective: uvtCollectivePosts,
-            });
+            };
+            setPosts(newPosts);
+            return newPosts;
         } catch (e) {
             console.error(e);
+            return null;
         }
     };
 
@@ -566,18 +597,23 @@ function DashboardContent(props) {
     // Fetch UVT categories when on UVT projects pages
     React.useEffect(() => {
         if (location.pathname === "/uvt-projects" || location.pathname.startsWith("/uvt-projects/category/")) {
+            uvtCategoriesFetchedRef.current = false;
             setUvtCategoriesLoading(true);
             authFetch("/posts/uvt-categories/", { method: "GET" })
                 .then((res) => res.json())
                 .then((data) => setUvtCategories(Array.isArray(data) ? data : []))
                 .catch(() => setUvtCategories([]))
-                .finally(() => setUvtCategoriesLoading(false));
+                .finally(() => {
+                    setUvtCategoriesLoading(false);
+                    uvtCategoriesFetchedRef.current = true;
+                });
         }
     }, [location.pathname]);
 
-    // Redirect to /uvt-projects if category slug does not exist
+    // Redirect to /uvt-projects only if category slug does not exist (after categories have loaded)
     React.useEffect(() => {
-        if (!location.pathname.startsWith("/uvt-projects/category/") || uvtCategoriesLoading) return;
+        if (!location.pathname.startsWith("/uvt-projects/category/")) return;
+        if (uvtCategoriesLoading || !uvtCategoriesFetchedRef.current) return;
         const slug = location.pathname.replace("/uvt-projects/category/", "").split("/")[0];
         if (!slug) {
             navigate("/uvt-projects", { replace: true });
@@ -624,8 +660,9 @@ function DashboardContent(props) {
         else if (location.pathname === "/accepted-projects") list = posts.accepted;
         else if (location.pathname === "/rejected-projects") list = posts.rejected;
         else if (location.pathname === "/my-ideas") list = posts.myIdeas;
-        else if (location.pathname === "/uvt-projects") list = []; // Categories view; no list
-        else if (location.pathname.startsWith("/uvt-projects/category/")) {
+        else if (location.pathname === "/uvt-projects") {
+            list = searchTerm ? posts.uvtCollective : []; // With search: show results from all categories; without: show category cards (no list)
+        } else if (location.pathname.startsWith("/uvt-projects/category/")) {
             const slug = location.pathname.replace("/uvt-projects/category/", "").split("/")[0];
             list = posts.uvtCollective.filter((p) =>
                 slug === "uncategorized"
@@ -748,6 +785,35 @@ function DashboardContent(props) {
                                 <Box sx={{ ml: { xs: 0, md: 8 } }}>
                                     <MyProfile />
                                 </Box>
+                            ) : location.pathname === "/uvt-projects" && searchTerm ? (
+                                <Box display="flex" flexWrap="wrap" gap={{ xs: 1.5, sm: 2 }} justifyContent="space-around" sx={{ width: "100%" }}>
+                                    {filteredPosts.length === 0 ? (
+                                        <Typography variant="h6" color="text.secondary">
+                                            No projects match your search.
+                                        </Typography>
+                                    ) : (
+                                        filteredPosts.map((p) => {
+                                            const isAppliedSection = location.pathname === "/applied-projects" || location.pathname === "/accepted-projects" || location.pathname === "/rejected-projects";
+                                            const statusBadge = isAppliedSection && p.application_type === "team" ? `Team: ${p.team_name}` : null;
+                                            return (
+                                                <PostPreviewCard
+                                                    key={`${p.id}-${p.application_type || 'default'}`}
+                                                    title={p.title}
+                                                    statusBadge={statusBadge}
+                                                    startDate={p.start}
+                                                    endDate={p.end}
+                                                    createdAt={p.created_at}
+                                                    applicationStatus={p.status}
+                                                    partnerInstitution={p.initiator_institution || p.partner_institution}
+                                                    post={p}
+                                                    onSelect={handleCardSelect}
+                                                    hideActiveStatus={false}
+                                                    showUvtLabel={isAppliedSection}
+                                                />
+                                            );
+                                        })
+                                    )}
+                                </Box>
                             ) : location.pathname === "/uvt-projects" ? (
                                 <Box display="flex" flexWrap="wrap" gap={2} justifyContent="center" sx={{ maxWidth: 1200, mx: "auto" }}>
                                     {uvtCategoriesLoading ? (
@@ -777,9 +843,9 @@ function DashboardContent(props) {
                                                     whileHover={{ scale: 1.02 }}
                                                     whileTap={{ scale: 0.98 }}
                                                     sx={{
-                                                        minWidth: 200,
-                                                        maxWidth: 280,
-                                                        flex: "1 1 200px",
+                                                        minWidth: 240,
+                                                        maxWidth: 320,
+                                                        flex: "1 1 240px",
                                                         background: (t) =>
                                                             t.palette.mode === "dark"
                                                                 ? "linear-gradient(135deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.95) 100%)"
@@ -795,7 +861,9 @@ function DashboardContent(props) {
                                                         sx={{ p: 2, height: "100%", display: "flex", flexDirection: "column", alignItems: "stretch" }}
                                                     >
                                                         <CardContent sx={{ flexGrow: 1, display: "flex", alignItems: "center", gap: 1.5 }}>
-                                                            <RocketLaunch sx={{ fontSize: 28, color: "#33A749" }} />
+                                                            <UvtCategoryIcon
+                                                                logoPath={getFacultyLogoUrl(getCategoryLogoFilename(cat))}
+                                                            />
                                                             <Typography variant="h6" fontWeight={600} color="text.primary">
                                                                 {cat.name}
                                                             </Typography>
@@ -956,6 +1024,8 @@ function DashboardContent(props) {
                             onClose={() => setSelectedPost(null)}
                             activeColor="primary"
                             isOwner={userData && selectedPost && userData.username === selectedPost.username}
+                            isAdmin={role === "admin"}
+                            isSubAdmin={role === "sub_admin"}
                         />
                         <Box
                             sx={{
@@ -973,10 +1043,25 @@ function DashboardContent(props) {
                                 posts={[selectedPost]}
                                 activeTab={activeTab}
                                 colorButtons="primary"
+                                canManageParticipants={role === "admin" || !!(userData && selectedPost && (userData.username === selectedPost.username || userData.username === selectedPost.actual_poster_username))}
                                 onApplySuccess={fetchAll}
-                                onEditSuccess={() => {
-                                    fetchAll();
-                                    setSelectedPost(null);
+                                onEditSuccess={(updatedPostFromEdit) => {
+                                    fetchAll().then((newPosts) => {
+                                        if (updatedPostFromEdit?.id && newPosts) {
+                                            const id = updatedPostFromEdit.id;
+                                            const found =
+                                                newPosts.myIdeas?.find((p) => p.id === id) ||
+                                                newPosts.home?.find((p) => p.id === id) ||
+                                                newPosts.uvtCollective?.find((p) => p.id === id) ||
+                                                newPosts.applied?.find((p) => p.id === id) ||
+                                                newPosts.accepted?.find((p) => p.id === id) ||
+                                                newPosts.rejected?.find((p) => p.id === id);
+                                            if (found) setSelectedPost(found);
+                                            else setSelectedPost(null);
+                                        } else {
+                                            setSelectedPost(null);
+                                        }
+                                    });
                                 }}
                             />
                         </Box>

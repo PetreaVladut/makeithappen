@@ -13,7 +13,7 @@ class UserSerializer(serializers.ModelSerializer):
     phone = serializers.SerializerMethodField()
     position = serializers.SerializerMethodField()
     needs_role_selection = serializers.SerializerMethodField()
-    has_password = serializers.SerializerMethodField()
+    sso = serializers.SerializerMethodField()
     study_type = serializers.SerializerMethodField()
     study_program = serializers.SerializerMethodField()
     specialization = serializers.SerializerMethodField()
@@ -21,7 +21,7 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'faculty', 'university', 'cv_url', 'phone', 'position', 'needs_role_selection', 'has_password', 'study_type', 'study_program', 'specialization', 'study_year']
+        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'faculty', 'university', 'cv_url', 'phone', 'position', 'needs_role_selection', 'sso', 'study_type', 'study_program', 'specialization', 'study_year']
 
     def get_role(self, obj):
         return obj.profile.role if hasattr(obj, 'profile') else None
@@ -42,9 +42,9 @@ class UserSerializer(serializers.ModelSerializer):
         # User needs role selection if they're from social login and haven't selected a role yet
         return is_social_user and not obj.profile.role_selected
 
-    def get_has_password(self, obj):
-        """True dacă userul are parolă în DB (câmp password non-gol). SSO = password gol."""
-        return user_has_password(obj)
+    def get_sso(self, obj):
+        """True dacă userul s-a autentificat prin SSO (fără parolă setată în DB). Folosit pentru a ascunde schimbarea parolei."""
+        return not user_has_password(obj)
 
     def get_faculty(self, obj):
         return obj.profile.faculty if hasattr(obj, 'profile') else None

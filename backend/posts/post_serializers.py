@@ -13,7 +13,22 @@ from posts.models import IdeaPost, Industry, Team, TeamMember, UVTProjectCategor
 class UVTProjectCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = UVTProjectCategory
-        fields = ['id', 'name', 'slug', 'order']
+        fields = [
+            'id', 'name', 'slug', 'order',
+            'restrict_end_date', 'fixed_end_date',
+            'restriction_faculty', 'restriction_study_type',
+            'restriction_specializations', 'restriction_study_years',
+            'application_mode',
+            'allow_initiator_modify_restrictions',
+            'allowed_apply_emails',
+        ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        # Expose allowed_apply_emails only when explicitly requested (e.g. admin dashboard Manage Category Settings)
+        if not self.context.get('include_allowed_apply_emails'):
+            data.pop('allowed_apply_emails', None)
+        return data
 
 
 class PostSerializer(serializers.ModelSerializer):
@@ -50,7 +65,7 @@ class PostSerializer(serializers.ModelSerializer):
             'id', 'user', 'nume', 'industrie', 'descriere',
             'data_inceput', 'data_final', 'nr_de_utilizatori',
             'nr_max_de_utilizatori', 'enable_disable',
-            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'uvt_category', 'uvt_category_details', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name', 'actual_poster_username'
+            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'uvt_category', 'uvt_category_details', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name', 'actual_poster_username'
         )
         read_only_fields = ['user', 'created_at']
     
@@ -124,7 +139,7 @@ class PostSerializer(serializers.ModelSerializer):
                 })
         
         # Normalize JSON list fields: ensure lists (single dict from FormData/encoding -> wrap in list)
-        for key in ('application_questions', 'team_application_questions', 'milestones'):
+        for key in ('application_questions', 'team_application_questions', 'milestones', 'contact_persons'):
             val = data.get(key)
             if val is None:
                 continue
@@ -158,6 +173,32 @@ class PostSerializer(serializers.ModelSerializer):
                     raise serializers.ValidationError({"milestones": f"Milestone {idx + 1} has invalid date format."})
                 valid_milestones.append(milestone)
             data['milestones'] = valid_milestones
+
+        # Contact persons: required (create) or when provided (update); at least one with name and valid email
+        import re
+        email_re = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+        is_create = not self.instance
+        contact_persons = data.get('contact_persons') if not is_create else data.get('contact_persons', [])
+        if is_create or 'contact_persons' in data:
+            if not isinstance(contact_persons, list):
+                contact_persons = []
+            valid_contacts = []
+            for idx, cp in enumerate(contact_persons):
+                if not isinstance(cp, dict):
+                    continue
+                name = (cp.get('name') or '').strip()
+                email = (cp.get('email') or '').strip()
+                if name and email:
+                    if not email_re.match(email):
+                        raise serializers.ValidationError({
+                            "contact_persons": "Please enter a valid email address for each contact person."
+                        })
+                    valid_contacts.append({'name': name, 'email': email})
+            if len(valid_contacts) == 0:
+                raise serializers.ValidationError({
+                    "contact_persons": "At least one contact person with name and email is required."
+                })
+            data['contact_persons'] = valid_contacts
         
         return data
 
@@ -231,7 +272,7 @@ class PublicPostSerializer(serializers.ModelSerializer):
         model = IdeaPost
         fields = ('id', 'user', 'nume', 'industrie', 'descriere',
                   'data_inceput', 'data_final', 'nr_de_utilizatori',
-                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'uvt_category', 'created_at', 'initiator_institution', 'posted_by_delegate', 'posted_on_behalf_of_name', 'actual_poster_name', 'actual_poster_username')
+                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'uvt_category', 'created_at', 'initiator_institution', 'posted_by_delegate', 'posted_on_behalf_of_name', 'actual_poster_name', 'actual_poster_username')
         read_only_fields = ['user', 'created_at']
 
     def get_username(self, obj):

@@ -15,6 +15,79 @@ from posts.views import send_notification
 from posts.models import TeamMember, Team
 from authmain.models import UserProfile
 
+
+def _check_uvt_eligibility(profile, idea):
+    """
+    Check if a user profile meets the idea's uvt_restrictions.
+    Returns (allowed: bool, reason: str). reason is only set when allowed is False.
+    """
+    if not idea.uvt_restrictions:
+        return True, ""
+    if not profile:
+        return False, "Profile is missing or incomplete."
+    user_faculty = (profile.faculty or '').strip()
+    user_spec = (profile.specialization or '').strip()
+    user_study_type = (profile.study_type or '').strip()
+    user_year = (profile.study_year or '').strip() if getattr(profile, 'study_year', None) else ''
+    for restriction in idea.uvt_restrictions:
+        if not isinstance(restriction, dict):
+            continue
+        r_faculty = (restriction.get('faculty') or '').strip()
+        if not user_faculty or not r_faculty or user_faculty.lower() != r_faculty.lower():
+            continue
+        r_study_type = (restriction.get('study_type') or '').strip()
+        if r_study_type and user_study_type.lower() != r_study_type.lower():
+            continue
+        allowed_specs = [s.strip().lower() for s in (restriction.get('specializations') or []) if isinstance(s, str)]
+        if allowed_specs and (not user_spec or user_spec.lower() not in allowed_specs):
+            continue
+        allowed_years = restriction.get('years') or []
+        if allowed_years and (not user_year or str(user_year).strip() not in [str(y).strip() for y in allowed_years]):
+            continue
+        return True, ""
+    return False, (
+        f"Faculty '{user_faculty}', study type '{user_study_type}', "
+        f"specialization '{user_spec}' or year '{user_year}' does not match the project's eligibility criteria."
+    )
+
+
+def check_can_apply_to_uvt_idea(user, idea):
+    """
+    Check if user can apply to a UVT collective idea (eligibility: UVT student + faculty/email).
+    Idea must be loaded with select_related('uvt_category').
+    Returns (can_apply: bool, error_message: str | None). error_message is set only when can_apply is False.
+    """
+    if not getattr(idea, 'is_uvt_collective', False):
+        return True, None
+    profile = getattr(user, 'profile', None)
+    if profile and profile.role == 'initiator':
+        return False, "Initiators cannot apply to UVT Collective projects. You can apply to normal projects."
+    is_uvt_student = (
+        profile and profile.university and 'west university' in (profile.university or '').lower()
+    ) or (user.email and (user.email or '').strip().lower().endswith('@e-uvt.ro'))
+    if not is_uvt_student:
+        return False, "This project is exclusively for students from West University of Timisoara."
+    # Email in category's allowed_apply_emails → allowed regardless of faculty/spec/year
+    user_email = (user.email or '').strip().lower()
+    if not user_email and getattr(user, 'username', None) and '@' in (user.username or ''):
+        user_email = (user.username or '').strip().lower()
+    category = getattr(idea, 'uvt_category', None)
+    raw_allowed = getattr(category, 'allowed_apply_emails', None) if category else None
+    if isinstance(raw_allowed, list):
+        cat_allowed_set = set((e or '').strip().lower() for e in raw_allowed if e)
+        if user_email and user_email in cat_allowed_set:
+            return True, None
+    # Else check faculty/spec/year restrictions
+    if not idea.uvt_restrictions:
+        return True, None
+    allowed, reason = _check_uvt_eligibility(profile, idea)
+    if allowed:
+        return True, None
+    return False, (
+        reason or "Your faculty, specialization or year is not eligible for this project."
+    )
+
+
 def check_profile_complete(user):
     """Check if user profile is complete. Returns (is_complete, missing_fields)"""
     missing_fields = []
@@ -45,12 +118,24 @@ def check_profile_complete(user):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def check_profile_complete_endpoint(request):
-    """Endpoint to check if user profile is complete"""
+    """Endpoint to check if user profile is complete. Optional ?idea_id= to also check if user can apply to that UVT idea."""
     is_complete, missing_fields = check_profile_complete(request.user)
-    return Response({
+    payload = {
         "is_complete": is_complete,
-        "missing_fields": missing_fields
-    })
+        "missing_fields": missing_fields,
+    }
+    idea_id = request.query_params.get('idea_id')
+    if idea_id:
+        try:
+            idea = IdeaPost.objects.select_related('uvt_category').get(id=int(idea_id))
+        except (ValueError, IdeaPost.DoesNotExist):
+            idea = None
+        if idea and getattr(idea, 'is_uvt_collective', False):
+            can_apply, reason = check_can_apply_to_uvt_idea(request.user, idea)
+            payload["can_apply_to_idea"] = can_apply
+            if not can_apply and reason:
+                payload["can_apply_reason"] = reason
+    return Response(payload)
 
 def actualizeaza_nr_de_utilizatori(idea):
     # Count individual accepted applications
@@ -69,7 +154,7 @@ def actualizeaza_nr_de_utilizatori(idea):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def apply_to_idea(request, idea_id):
-    idea = get_object_or_404(IdeaPost, id=idea_id)
+    idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
     # Initiators cannot apply to their own project; admins can apply to projects they created
     profile = getattr(request.user, 'profile', None)
     if profile and profile.role == 'initiator':
@@ -89,52 +174,13 @@ def apply_to_idea(request, idea_id):
             "message": "Please complete your profile before applying. Missing fields: " + ", ".join(missing_fields)
         }, status=status.HTTP_400_BAD_REQUEST)
     
-    # Check if this is a UVT collective project - initiators cannot apply; only UVT students can
-    if idea.is_uvt_collective:
-        profile = getattr(request.user, 'profile', None)
-        if profile and profile.role == 'initiator':
-            return Response({
-                "error": "Initiators cannot apply to UVT Collective projects. You can apply to normal projects."
-            }, status=status.HTTP_403_FORBIDDEN)
-        is_uvt_student = (
-            profile and 
-            profile.university and 
-            'west university' in profile.university.lower() or
-            (request.user.email and request.user.email.endswith('@e-uvt.ro'))
-        )
-        if not is_uvt_student:
-            return Response({
-                "error": "This project is exclusively for students from West University of Timisoara."
-            }, status=status.HTTP_403_FORBIDDEN)
-            
-        # Check faculty restrictions (and year when present)
-        if idea.uvt_restrictions:
-            user_faculty = profile.faculty
-            user_spec = profile.specialization
-            user_year = (profile.study_year or '').strip() if getattr(profile, 'study_year', None) else ''
-            
-            allowed = False
-            for restriction in idea.uvt_restrictions:
-                # Check faculty match (case-insensitive)
-                r_faculty = restriction.get('faculty', '')
-                if user_faculty and r_faculty and user_faculty.lower() == r_faculty.lower():
-                    # If faculty matches, check specializations
-                    allowed_specs = [s.lower() for s in restriction.get('specializations', [])]
-                    if not allowed_specs or (user_spec and user_spec.lower() in allowed_specs):
-                        # If restriction has years, user's study_year must be in the list
-                        allowed_years = restriction.get('years') or []
-                        if not allowed_years:
-                            allowed = True
-                            break
-                        if user_year and str(user_year) in [str(y).strip() for y in allowed_years]:
-                            allowed = True
-                            break
-            
-            if not allowed:
-                 return Response({
-                    "error": "This project is restricted to specific faculties, specializations or years.",
-                    "details": f"Your faculty '{user_faculty}', specialization '{user_spec}' or year '{user_year}' is not eligible for this project."
-                }, status=status.HTTP_403_FORBIDDEN)
+    # Check UVT collective eligibility (incl. allowed_apply_emails) via shared helper
+    can_apply, uvt_error = check_can_apply_to_uvt_idea(request.user, idea)
+    if not can_apply and uvt_error:
+        return Response({
+            "error": uvt_error,
+            "details": uvt_error,
+        }, status=status.HTTP_403_FORBIDDEN)
 
     # Check application deadline
     deadline = idea.data_final
@@ -266,7 +312,7 @@ def mark_all_notifications_as_read(request):
 @permission_classes([IsAuthenticated])
 def apply_team_to_idea(request, idea_id):
     """Apply as a team to an idea post - only team leader can apply"""
-    idea = get_object_or_404(IdeaPost, id=idea_id)
+    idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
     # Initiators cannot apply to their own project; admins can apply to projects they created
     profile = getattr(request.user, 'profile', None)
     if profile and profile.role == 'initiator':
@@ -312,35 +358,26 @@ def apply_team_to_idea(request, idea_id):
                 "error": "This project is exclusively for students from West University of Timisoara."
             }, status=status.HTTP_403_FORBIDDEN)
             
-        # Check faculty restrictions (faculty, study_type/TIPSTUDII, specializations, years)
-        if idea.uvt_restrictions:
-            user_faculty = (profile.faculty or '').strip()
-            user_spec = (profile.specialization or '').strip()
-            user_study_type = (profile.study_type or '').strip()
-            user_year = (profile.study_year or '').strip() if getattr(profile, 'study_year', None) else ''
-            
-            allowed = False
-            for restriction in idea.uvt_restrictions:
-                r_faculty = (restriction.get('faculty') or '').strip()
-                if not user_faculty or not r_faculty or user_faculty.lower() != r_faculty.lower():
+        # All team members must meet eligibility (faculty, study type, specialization, year) or be in category's allowed_apply_emails
+        category = getattr(idea, 'uvt_category', None)
+        raw_allowed = getattr(category, 'allowed_apply_emails', None) if category else None
+        if not isinstance(raw_allowed, list):
+            raw_allowed = []
+        cat_allowed_emails = set((e or '').strip().lower() for e in raw_allowed if e)
+        if idea.uvt_restrictions or cat_allowed_emails:
+            team_members = TeamMember.objects.filter(team=team).select_related('user')
+            for member in team_members:
+                member_email = (member.user.email or '').strip().lower()
+                if member_email and member_email in cat_allowed_emails:
                     continue
-                r_study_type = (restriction.get('study_type') or '').strip()
-                if r_study_type and user_study_type.lower() != r_study_type.lower():
-                    continue
-                allowed_specs = [s.strip().lower() for s in restriction.get('specializations', [])]
-                if allowed_specs and (not user_spec or user_spec.lower() not in allowed_specs):
-                    continue
-                allowed_years = restriction.get('years') or []
-                if allowed_years and (not user_year or str(user_year) not in [str(y).strip() for y in allowed_years]):
-                    continue
-                allowed = True
-                break
-            
-            if not allowed:
-                 return Response({
-                    "error": "This project is restricted to specific faculties, study types, specializations or years.",
-                    "details": f"Your faculty '{user_faculty}', study type '{user_study_type}', specialization '{user_spec}' or year '{user_year}' is not eligible for this project."
-                }, status=status.HTTP_403_FORBIDDEN)
+                member_profile = getattr(member.user, 'profile', None)
+                allowed, reason = _check_uvt_eligibility(member_profile, idea)
+                if not allowed:
+                    member_name = (member.user.get_full_name() or member.user.username or 'Unknown').strip() or 'Unknown'
+                    return Response({
+                        "error": "Application could not be completed. Not all team members meet the eligibility criteria.",
+                        "details": f"Team member {member_name} does not meet the eligibility criteria (faculty, study type, specialization or year). {reason}"
+                    }, status=status.HTTP_403_FORBIDDEN)
     
     # Check if team already applied
     if TeamApplication.objects.filter(team=team, idea_post=idea).exists():

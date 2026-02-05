@@ -14,14 +14,26 @@ import RemoveIcon from '@mui/icons-material/Remove';
 import AddIcon from '@mui/icons-material/Add';
 import GpsFixed from '@mui/icons-material/GpsFixed';
 
-const StepThree = ({ data = {}, setData, errors = {}, onPreview }) => {
+const StepThree = ({ data = {}, setData, errors = {}, onPreview, categorySettings }) => {
     const theme = useTheme();
+    const applicationMode = categorySettings?.application_mode || 'both';
+    const individualOnly = applicationMode === 'individual_only';
+    const teamOnly = applicationMode === 'team_only';
 
     useEffect(() => {
+        if (individualOnly) {
+            if (data.teamSize !== 1) setData(prev => ({ ...prev, teamSize: 1 }));
+            return;
+        }
+        if (teamOnly) {
+            const n = Number.isInteger(data.teamSize) ? data.teamSize : 2;
+            if (n < 2) setData(prev => ({ ...prev, teamSize: 2 }));
+            return;
+        }
         if (!Number.isInteger(data.teamSize)) {
             setData(prev => ({ ...prev, teamSize: 1 }));
         }
-    }, [data.teamSize, setData]);
+    }, [data.teamSize, setData, individualOnly, teamOnly]);
 
     return (
         <Box sx={{ width: "100%", maxWidth: 550, mx: "auto", px: 2, mt: 15 }}>
@@ -36,15 +48,28 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview }) => {
                 Final Step: Define Your Team
             </Typography>
 
+            {individualOnly && (
+                <Typography variant="body2" color="rgba(255,255,255,0.8)" textAlign="center" mb={2}>
+                    This category allows only individual applications. Team size is fixed to 1.
+                </Typography>
+            )}
+            {teamOnly && (
+                <Typography variant="body2" color="rgba(255,255,255,0.8)" textAlign="center" mb={2}>
+                    This category allows only team applications. Minimum team size is 2.
+                </Typography>
+            )}
+
             <NumberInput
                 aria-label="Team Members Needed"
-                min={1}
+                min={teamOnly ? 2 : 1}
                 max={99}
-                value={Number.isInteger(data.teamSize) ? data.teamSize : 1}
+                value={individualOnly ? 1 : (Number.isInteger(data.teamSize) ? data.teamSize : (teamOnly ? 2 : 1))}
                 onChange={(_, val) => {
-                    const safeValue = typeof val === "number" && !isNaN(val) ? val : 1;
-                    setData({ ...data, teamSize: safeValue });
+                    const safeValue = typeof val === "number" && !isNaN(val) ? val : (teamOnly ? 2 : 1);
+                    const clamped = individualOnly ? 1 : (teamOnly && safeValue < 2 ? 2 : safeValue);
+                    setData({ ...data, teamSize: clamped });
                 }}
+                disabled={individualOnly}
             />
 
             {errors.teamSize && (

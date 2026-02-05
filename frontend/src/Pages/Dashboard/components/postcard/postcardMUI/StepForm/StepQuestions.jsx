@@ -15,9 +15,12 @@ import PersonIcon from '@mui/icons-material/Person';
 import GroupsIcon from '@mui/icons-material/Groups';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 
-const StepQuestions = ({ data, setData }) => {
+const StepQuestions = ({ data, setData, categorySettings }) => {
     const theme = useTheme();
     const isDark = theme.palette.mode === "dark";
+    const applicationMode = categorySettings?.application_mode || 'both';
+    const showIndividual = !data.is_uvt_collective || applicationMode === 'both' || applicationMode === 'individual_only';
+    const showTeam = !data.is_uvt_collective || applicationMode === 'both' || applicationMode === 'team_only';
 
     const individualQuestions = data.application_questions || [];
     const teamQuestions = data.team_application_questions || [];
@@ -110,6 +113,7 @@ const StepQuestions = ({ data, setData }) => {
 
             <Box sx={{ width: "100%", maxWidth: 650, mx: "auto" }}>
                 {/* Individual Applicants Section */}
+                {showIndividual && (
                 <Box sx={{ mb: 4 }}>
                     <Box display="flex" alignItems="center" gap={1} mb={2}>
                         <PersonIcon sx={{ color: "#4caf50" }} />
@@ -152,12 +156,13 @@ const StepQuestions = ({ data, setData }) => {
                         Add Individual Question
                     </Button>
                 </Box>
+                )}
 
-                {!data.is_uvt_collective && (
+                {showTeam && (
                     <>
-                        <Divider sx={{ my: 3, borderColor: "rgba(255,255,255,0.2)" }} />
+                        {showIndividual && <Divider sx={{ my: 3, borderColor: "rgba(255,255,255,0.2)" }} />}
 
-                        {/* Team Applicants Section - hidden for UVT Collective (no team applications) */}
+                        {/* Team Applicants Section */}
                         <Box>
                             <Box display="flex" alignItems="center" gap={1} mb={2}>
                                 <GroupsIcon sx={{ color: "#2196f3" }} />

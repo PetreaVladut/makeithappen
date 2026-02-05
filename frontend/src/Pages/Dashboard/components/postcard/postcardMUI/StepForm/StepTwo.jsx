@@ -5,7 +5,11 @@ import {
     useTheme,
     Button,
     Stack,
-    Tooltip
+    Tooltip,
+    TextField,
+    Checkbox,
+    Paper,
+    IconButton
 } from "@mui/material";
 import ReactQuill from "react-quill";
 import "react-quill/dist/quill.snow.css";
@@ -14,11 +18,15 @@ import AttachFileIcon from '@mui/icons-material/AttachFile';
 import Edit from '@mui/icons-material/Edit';
 import Description from '@mui/icons-material/Description';
 import Cancel from '@mui/icons-material/Cancel';
+import Person from '@mui/icons-material/Person';
+import PersonAdd from '@mui/icons-material/PersonAdd';
+import Delete from '@mui/icons-material/Delete';
+import { isValidEmail } from "../utils/validation";
 
 const MAX_WORDS = 150;
 const MAX_CHARACTERS = 1000;
 
-const StepTwo = ({ data, setData, errors }) => {
+const StepTwo = ({ data, setData, errors, currentUser }) => {
     const theme = useTheme();
     const isDark = theme.palette.mode === "dark";
 
@@ -26,6 +34,34 @@ const StepTwo = ({ data, setData, errors }) => {
     const [charCount, setCharCount] = useState(0);
 
     const quillRef = useRef(null);
+
+    const contactPersons = data.contact_persons || [];
+    const currentUserFullName = currentUser
+        ? ([(currentUser.first_name || '').trim(), (currentUser.last_name || '').trim()].join(' ').trim() || currentUser.email || '')
+        : '';
+    const isCurrentUserContact = currentUser && currentUser.email && contactPersons.some((cp) => (cp.email || '').trim().toLowerCase() === (currentUser.email || '').trim().toLowerCase());
+
+    const setContactPersons = (next) => setData({ ...data, contact_persons: next });
+
+    const handleIAmContactChange = (checked) => {
+        if (checked) {
+            if (!currentUser || !currentUser.email) return;
+            const already = contactPersons.some((cp) => (cp.email || '').trim().toLowerCase() === (currentUser.email || '').trim().toLowerCase());
+            if (!already) {
+                setContactPersons([{ name: currentUserFullName || currentUser.email, email: currentUser.email }, ...contactPersons]);
+            }
+        } else {
+            setContactPersons(contactPersons.filter((cp) => (cp.email || '').trim().toLowerCase() !== (currentUser && currentUser.email ? currentUser.email : '').trim().toLowerCase()));
+        }
+    };
+
+    const addContactPerson = () => setContactPersons([...contactPersons, { name: '', email: '' }]);
+    const removeContactPerson = (index) => setContactPersons(contactPersons.filter((_, i) => i !== index));
+    const updateContactPerson = (index, field, value) => {
+        const next = [...contactPersons];
+        next[index] = { ...next[index], [field]: value };
+        setContactPersons(next);
+    };
 
     const handleClear = () => {
         setData({ ...data, description: "" });
@@ -364,6 +400,115 @@ const StepTwo = ({ data, setData, errors }) => {
                     ))}
                 </Box>
             )}
+
+            {/* Contact Person(s) Section */}
+            <Box sx={{ mt: 4, maxWidth: 650, mx: 'auto' }}>
+                <Typography variant="h6" sx={{ color: 'white', mb: 1.5, textAlign: 'center', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5 }}>
+                    <Person sx={{ fontSize: 20, color: '#2196f3' }} />
+                    Contact Person(s)
+                </Typography>
+                <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.7)', mb: 2, textAlign: 'center' }}>
+                    Who can be reached for additional information about this project. You can add yourself by checking the option below, or add other contact persons.
+                </Typography>
+
+                {(currentUser && currentUser.email) && (
+                    <Box sx={{ mb: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: 0.5 }}>
+                        <Checkbox
+                            size="small"
+                            checked={isCurrentUserContact}
+                            onChange={(e) => handleIAmContactChange(e.target.checked)}
+                            sx={{
+                                color: 'rgba(255,255,255,0.7)',
+                                '&.Mui-checked': { color: '#2196f3' },
+                            }}
+                        />
+                        <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.9)' }}>
+                            I am a contact person (use my name and email)
+                        </Typography>
+                    </Box>
+                )}
+
+                {contactPersons.map((cp, index) => {
+                    const isCurrentUserRow = currentUser && currentUser.email && (cp.email || '').trim().toLowerCase() === (currentUser.email || '').trim().toLowerCase();
+                    return (
+                        <Paper
+                            key={index}
+                            sx={{
+                                p: 2,
+                                mb: 1.5,
+                                background: 'rgba(255,255,255,0.05)',
+                                borderRadius: 2,
+                            }}
+                        >
+                            <Box display="flex" gap={2} alignItems="center" flexWrap="wrap">
+                                <TextField
+                                    placeholder="Full name"
+                                    value={cp.name || ''}
+                                    onChange={(e) => updateContactPerson(index, 'name', e.target.value)}
+                                    size="small"
+                                    inputProps={{ readOnly: isCurrentUserRow }}
+                                    sx={{
+                                        flex: 1,
+                                        minWidth: 140,
+                                        '& .MuiOutlinedInput-root': {
+                                            backgroundColor: 'rgba(30, 42, 58, 0.8)',
+                                            borderRadius: 2,
+                                            '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.2)' },
+                                            '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.4)' },
+                                        },
+                                        '& input': { color: isCurrentUserRow ? 'rgba(255,255,255,0.5)' : 'white' },
+                                    }}
+                                />
+                                <TextField
+                                    placeholder="Email"
+                                    type="email"
+                                    value={cp.email || ''}
+                                    onChange={(e) => updateContactPerson(index, 'email', e.target.value)}
+                                    size="small"
+                                    inputProps={{ readOnly: isCurrentUserRow }}
+                                    error={!(cp.email || '').trim() ? false : !isValidEmail(cp.email)}
+                                    helperText={!(cp.email || '').trim() ? '' : !isValidEmail(cp.email) ? 'Enter a valid email address' : ''}
+                                    FormHelperTextProps={{ sx: { color: 'rgba(255,200,200,0.9)' } }}
+                                    sx={{
+                                        flex: 1,
+                                        minWidth: 160,
+                                        '& .MuiOutlinedInput-root': {
+                                            backgroundColor: 'rgba(30, 42, 58, 0.8)',
+                                            borderRadius: 2,
+                                            '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.2)' },
+                                            '&:hover .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.4)' },
+                                        },
+                                        '& input': { color: isCurrentUserRow ? 'rgba(255,255,255,0.5)' : 'white' },
+                                    }}
+                                />
+                                <IconButton onClick={() => removeContactPerson(index)} sx={{ color: '#f44336' }} size="small">
+                                    <Delete />
+                                </IconButton>
+                            </Box>
+                        </Paper>
+                    );
+                })}
+
+                <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<PersonAdd />}
+                    onClick={addContactPerson}
+                    sx={{
+                        mt: 1,
+                        color: 'white',
+                        borderColor: 'rgba(255,255,255,0.3)',
+                        '&:hover': { borderColor: 'white' },
+                    }}
+                >
+                    Add contact person
+                </Button>
+                {errors.contact_persons && (
+                    <Typography color="error" sx={{ mt: 1.5, textAlign: 'center', fontSize: '0.9rem', fontStyle: 'italic' }}>
+                        {errors.contact_persons}
+                    </Typography>
+                )}
+            </Box>
         </Box>
     );
 };

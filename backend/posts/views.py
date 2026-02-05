@@ -103,7 +103,7 @@ def create_post(request):
             return Response({"error": "The specified user does not exist."}, status=status.HTTP_404_NOT_FOUND)
             
     # Parse JSON fields when sent as strings (FormData sends everything as string)
-    for key in ('uvt_restrictions', 'application_questions', 'team_application_questions', 'milestones'):
+    for key in ('uvt_restrictions', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons'):
         if key in data and isinstance(data.get(key), str):
             try:
                 data[key] = json.loads(data[key])
@@ -157,7 +157,7 @@ def create_post(request):
         # Send notification to the represented person (not the delegate)
         send_notification(notification_recipient, mesaj)
         
-        return Response({'message': 'Post created successfully!', 'post': PostSerializer(post).data}, status=status.HTTP_201_CREATED)
+        return Response({'message': 'Post created successfully!', 'post': PostSerializer(post, context={'request': request}).data}, status=status.HTTP_201_CREATED)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 @api_view(['GET'])
@@ -166,13 +166,13 @@ def get_posts(request):
     if request.user.profile.role not in ("admin", "sub_admin"):
         return Response({"error": "Only admins can access all posts."}, status=status.HTTP_403_FORBIDDEN)
     posts = IdeaPost.objects.all().order_by("id")
-    serializer = PostSerializer(posts, many=True)
+    serializer = PostSerializer(posts, many=True, context={'request': request})
     return Response(serializer.data)
 
 @api_view(['GET'])
 def get_public_posts(request):
     posts = IdeaPost.objects.filter(enable_disable=True, is_uvt_collective=False).order_by("id")
-    serializer = PublicPostSerializer(posts, many=True)
+    serializer = PublicPostSerializer(posts, many=True, context={'request': request})
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 @api_view(['GET'])
@@ -203,7 +203,7 @@ def get_uvt_collective_posts(request):
             status=status.HTTP_403_FORBIDDEN
         )
 
-    posts = IdeaPost.objects.filter(enable_disable=True, is_uvt_collective=True).order_by("-created_at")
+    posts = IdeaPost.objects.filter(enable_disable=True, is_uvt_collective=True).select_related('uvt_category').order_by("-created_at")
 
     # Optional filter by category slug (query param: category=slug)
     category_slug = request.query_params.get('category', '').strip()
@@ -213,47 +213,43 @@ def get_uvt_collective_posts(request):
         else:
             posts = posts.filter(uvt_category__slug=category_slug)
 
+    # Optional filter by search term (query param: search=...) – title (nume) contains, case-insensitive
+    search_term = request.query_params.get('search', '').strip()
+    if search_term:
+        posts = posts.filter(nume__icontains=search_term)
+
     # If admin or initiator, return all (initiators can see but not apply)
     if is_admin or is_initiator:
-        serializer = PublicPostSerializer(posts, many=True)
+        serializer = PublicPostSerializer(posts, many=True, context={'request': request})
         return Response(serializer.data, status=status.HTTP_200_OK)
 
-    # Filter for students
+    # Filter for students: by faculty or by allowed_apply_emails on the post's category (e.g. recontractare/restanta)
     filtered_posts = []
-    user_faculty = profile.faculty.strip().lower() if profile.faculty else ""
-    user_specialization = profile.specialization.strip().lower() if profile.specialization else ""
-    user_study_type = (profile.study_type or '').strip().lower()
-    user_year = (profile.study_year or '').strip() if getattr(profile, 'study_year', None) else ''
+    user_faculty = (profile.faculty or '').strip().lower()
+    user_email = (user.email or '').strip().lower()
 
     for post in posts:
-        # If no restrictions are defined, assume it's open to all UVT students
+        # Allowed by email (category override) regardless of academic context
+        if post.uvt_category:
+            cat_emails = getattr(post.uvt_category, 'allowed_apply_emails', None) or []
+            if user_email and any((e or '').strip().lower() == user_email for e in cat_emails if e):
+                filtered_posts.append(post)
+                continue
         if not post.uvt_restrictions:
             filtered_posts.append(post)
             continue
-
         is_eligible = False
         for restriction in post.uvt_restrictions:
-            res_faculty = restriction.get('faculty', '').strip().lower()
-            if not res_faculty or user_faculty != res_faculty:
+            if not isinstance(restriction, dict):
                 continue
-            res_study_type = (restriction.get('study_type') or '').strip().lower()
-            if res_study_type and user_study_type != res_study_type:
-                continue
-            res_years = restriction.get('years') or []
-            if res_years and (not user_year or str(user_year).strip() not in [str(y).strip() for y in res_years]):
-                continue
-            res_specs = [s.strip().lower() for s in restriction.get('specializations', [])]
-            if not res_specs:
+            res_faculty = (restriction.get('faculty') or '').strip().lower()
+            if res_faculty and user_faculty and res_faculty == user_faculty:
                 is_eligible = True
                 break
-            if user_specialization in res_specs:
-                is_eligible = True
-                break
-
         if is_eligible:
             filtered_posts.append(post)
 
-    serializer = PublicPostSerializer(filtered_posts, many=True)
+    serializer = PublicPostSerializer(filtered_posts, many=True, context={'request': request})
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 def _can_delete_post(user, post):
@@ -439,7 +435,7 @@ def update_post(request, post_id):
         data['industrie'] = int(data['industrie'])
     if isinstance(data.get('nr_max_de_utilizatori'), str) and str(data.get('nr_max_de_utilizatori')).isdigit():
         data['nr_max_de_utilizatori'] = int(data['nr_max_de_utilizatori'])
-    for key in ('application_questions', 'team_application_questions', 'milestones'):
+    for key in ('application_questions', 'team_application_questions', 'milestones', 'contact_persons'):
         if key in data and isinstance(data[key], str):
             try:
                 data[key] = json.loads(data[key])
@@ -484,7 +480,7 @@ def update_post(request, post_id):
     if 'uvt_restrictions' in data and not isinstance(data['uvt_restrictions'], (list, dict)):
         data['uvt_restrictions'] = []
 
-    serializer = PostSerializer(post, data=data, partial=True)
+    serializer = PostSerializer(post, data=data, partial=True, context={'request': request})
     if serializer.is_valid():
         serializer.save()
         # Apply document list (removed + new files already handled above)
@@ -539,7 +535,7 @@ def get_user_posts(request):
     user = request.user
     # Include posts created by the user (as initiator or delegate) and posts posted on their behalf
     posts = IdeaPost.objects.filter(Q(user=user) | Q(posted_on_behalf_of=user)).order_by("id")
-    serializer = PostSerializer(posts, many=True)
+    serializer = PostSerializer(posts, many=True, context={'request': request})
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 @api_view(['POST'])
@@ -749,7 +745,23 @@ def list_uvt_categories(request):
             status=status.HTTP_403_FORBIDDEN
         )
     categories = UVTProjectCategory.objects.all().order_by('order', 'name')
-    serializer = UVTProjectCategorySerializer(categories, many=True)
+    # For non-admins: return only categories the user is allowed to see (faculty, open/ALL_UVT, or email in allowed_apply_emails)
+    if not is_admin:
+        user_faculty = (profile.faculty or '').strip().lower()
+        user_email = (request.user.email or '').strip().lower()
+        filtered = []
+        for cat in categories:
+            cat_faculty = (cat.restriction_faculty or '').strip()
+            cat_allowed = getattr(cat, 'allowed_apply_emails', None) or []
+            email_ok = user_email and user_email in set((e or '').strip().lower() for e in cat_allowed if e)
+            if not cat_faculty or cat_faculty.upper() == 'ALL_UVT':
+                filtered.append(cat)
+            elif user_faculty and cat_faculty.lower() == user_faculty:
+                filtered.append(cat)
+            elif email_ok:
+                filtered.append(cat)
+        categories = filtered
+    serializer = UVTProjectCategorySerializer(categories, many=True, context={'request': request})
     return Response(serializer.data)
 
 
@@ -764,7 +776,7 @@ def admin_uvt_categories(request):
         return Response({"error": "Only administrators can create categories."}, status=status.HTTP_403_FORBIDDEN)
     if request.method == 'GET':
         categories = UVTProjectCategory.objects.all().order_by('order', 'name')
-        return Response(UVTProjectCategorySerializer(categories, many=True).data)
+        return Response(UVTProjectCategorySerializer(categories, many=True, context={'include_allowed_apply_emails': True}).data)
     # POST
     name = request.data.get('name')
     slug = request.data.get('slug') or (name and name.lower().replace(' ', '-').replace('/', '-')[:100])
@@ -775,7 +787,7 @@ def admin_uvt_categories(request):
         return Response({"error": "A category with this slug already exists."}, status=status.HTTP_400_BAD_REQUEST)
     max_order = UVTProjectCategory.objects.aggregate(Max('order'))['order__max'] or 0
     cat = UVTProjectCategory.objects.create(name=name.strip(), slug=slug, order=max_order + 1)
-    return Response(UVTProjectCategorySerializer(cat).data, status=status.HTTP_201_CREATED)
+    return Response(UVTProjectCategorySerializer(cat, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
 
 @api_view(['PUT', 'DELETE'])
@@ -804,8 +816,39 @@ def admin_uvt_category_detail(request, category_id):
             return Response({"error": "A category with this slug already exists."}, status=status.HTTP_400_BAD_REQUEST)
     if order is not None:
         cat.order = int(order)
+    # Category settings
+    if 'restrict_end_date' in request.data:
+        cat.restrict_end_date = bool(request.data['restrict_end_date'])
+    if 'fixed_end_date' in request.data:
+        from datetime import datetime
+        val = request.data['fixed_end_date']
+        if val is None or val == '':
+            cat.fixed_end_date = None
+        elif isinstance(val, str):
+            cat.fixed_end_date = datetime.strptime(val, '%Y-%m-%d').date()
+        else:
+            cat.fixed_end_date = val
+    if 'restriction_faculty' in request.data:
+        cat.restriction_faculty = (request.data['restriction_faculty'] or '').strip() or None
+    if 'restriction_study_type' in request.data:
+        cat.restriction_study_type = (request.data['restriction_study_type'] or '').strip() or None
+    if 'restriction_specializations' in request.data:
+        v = request.data['restriction_specializations']
+        cat.restriction_specializations = list(v) if isinstance(v, list) else []
+    if 'restriction_study_years' in request.data:
+        v = request.data['restriction_study_years']
+        cat.restriction_study_years = [str(x) for x in v] if isinstance(v, list) else []
+    if 'application_mode' in request.data:
+        mode = request.data.get('application_mode')
+        if mode in ('both', 'individual_only', 'team_only'):
+            cat.application_mode = mode
+    if 'allow_initiator_modify_restrictions' in request.data:
+        cat.allow_initiator_modify_restrictions = bool(request.data['allow_initiator_modify_restrictions'])
+    if 'allowed_apply_emails' in request.data:
+        v = request.data['allowed_apply_emails']
+        cat.allowed_apply_emails = [str(x).strip() for x in v] if isinstance(v, list) else []
     cat.save()
-    return Response(UVTProjectCategorySerializer(cat).data)
+    return Response(UVTProjectCategorySerializer(cat, context={'include_allowed_apply_emails': True}).data)
 
 
 @api_view(['POST'])
@@ -820,4 +863,4 @@ def admin_uvt_categories_reorder(request):
     for idx, cat_id in enumerate(order_ids):
         UVTProjectCategory.objects.filter(id=cat_id).update(order=idx)
     categories = UVTProjectCategory.objects.all().order_by('order', 'name')
-    return Response(UVTProjectCategorySerializer(categories, many=True).data)
+    return Response(UVTProjectCategorySerializer(categories, many=True, context={'request': request}).data)

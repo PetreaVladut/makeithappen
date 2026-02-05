@@ -28,14 +28,15 @@ import StepThree from "./StepThree.jsx";
 import StepQuestions from "./StepQuestions.jsx";
 import StepFacultyRestrictions from "./StepFacultyRestrictions.jsx";
 import PreviewDialog from "../PreviewDialog.jsx";
-import { fetchIndustries, fetchUserInfo, updatePost } from "../Services/api";
+import { fetchIndustries, fetchUserInfo, updatePost, fetchUvtCategories } from "../Services/api";
+import { isValidEmail } from "../utils/validation";
 
 const STEP_GENERAL = { label: "General Info", icon: <InfoIcon /> };
 const STEP_UVT = { label: "UVT Restrictions", icon: <PolicyIcon /> };
 const STEP_DESCRIPTION = { label: "Description", icon: <DescriptionIcon /> };
 const STEP_QUESTIONS = { label: "Questions", icon: <HelpIcon /> };
 const STEP_TEAM = { label: "Team & Final", icon: <GroupIcon /> };
-const STEP_FINAL = { label: "Final", icon: <GroupIcon /> }; // UVT Collective: no team applications
+const STEP_FINAL = { label: "Final", icon: <GroupIcon /> };
 
 const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
     const [currentStep, setCurrentStep] = useState(0);
@@ -52,6 +53,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
         application_questions: [],
         team_application_questions: [],
         milestones: [],
+        contact_persons: [],
         is_uvt_collective: false,
         uvt_restrictions: [],
         uvt_category: null,
@@ -61,10 +63,16 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
     const [isSaving, setIsSaving] = useState(false);
     const [isPreviewOpen, setIsPreviewOpen] = useState(false);
     const [previewData, setPreviewData] = useState(null);
+    const [uvtCategories, setUvtCategories] = useState([]);
     const previewDocUrlsRef = useRef([]);
+    const stepContentRef = useRef(null);
 
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+
+    useEffect(() => {
+        if (stepContentRef.current) stepContentRef.current.scrollTop = 0;
+    }, [currentStep]);
 
     useEffect(() => {
         fetchIndustries()
@@ -77,11 +85,24 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
             .then(user =>
                 setFormData(fd => ({
                     ...fd,
-                    author: `${user.first_name} ${user.last_name} (${user.username})`,
+                    author: `${user.first_name} ${user.last_name}`,
+                    currentUser: user ? { first_name: user.first_name, last_name: user.last_name, email: user.email } : null,
                 }))
             )
             .catch(console.error);
     }, []);
+
+    useEffect(() => {
+        if (formData.is_uvt_collective) {
+            fetchUvtCategories()
+                .then(list => setUvtCategories(Array.isArray(list) ? list : []))
+                .catch(() => setUvtCategories([]));
+        } else {
+            setUvtCategories([]);
+        }
+    }, [formData.is_uvt_collective]);
+
+    const editCategorySettings = uvtCategories.find(c => c.slug === formData.uvt_category || String(c.id) === String(formData.uvt_category));
 
     useEffect(() => {
         if (project && formData.industries.length > 0) {
@@ -119,6 +140,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
             const application_questions = norm(project.application_questions);
             const team_application_questions = norm(project.team_application_questions);
             const milestones = toList(project.milestones).filter((m) => m && typeof m === "object" && m.date != null && m.title != null);
+            const contact_persons = toList(project.contact_persons).filter((c) => c && typeof c === "object" && (c.name != null || c.email != null)).map((c) => ({ name: c.name || "", email: c.email || "" }));
             const rawUvt = project.uvt_restrictions;
             const uvt_restrictions = Array.isArray(rawUvt) ? rawUvt : (rawUvt && typeof rawUvt === "object" ? [rawUvt] : []);
             setFormData(prev => ({
@@ -132,6 +154,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                 application_questions,
                 team_application_questions,
                 milestones,
+                contact_persons,
                 documents: existingDocs,
                 is_uvt_collective: project.is_uvt_collective || false,
                 uvt_restrictions,
@@ -174,8 +197,43 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
     };
 
     const handleSave = async () => {
-        setIsSaving(true);
         setBackendErrors(null);
+        const contactList = formData.contact_persons || [];
+        const withEmail = contactList.filter((cp) => (cp.email || '').trim());
+        const hasInvalidEmail = withEmail.some((cp) => !isValidEmail(cp.email));
+        const validContacts = contactList.filter((cp) => (cp.name || '').trim() && (cp.email || '').trim() && isValidEmail(cp.email));
+        if (hasInvalidEmail) {
+            setErrors({ contact_persons: "Please enter a valid email address for each contact person." });
+            const descIdx = steps.findIndex((s) => s.label === "Description");
+            if (descIdx >= 0) setCurrentStep(descIdx);
+            return;
+        }
+        if (validContacts.length === 0) {
+            setErrors({ contact_persons: "At least one contact person (name and email) is required." });
+            const descIdx = steps.findIndex((s) => s.label === "Description");
+            if (descIdx >= 0) setCurrentStep(descIdx);
+            return;
+        }
+        const ms = formData.milestones || [];
+        if (formData.startDate && formData.endDate && ms.length > 0) {
+            const firstDate = (ms[0] && ms[0].date) ? (ms[0].date || '').trim() : '';
+            if (!firstDate) {
+                setErrors({ milestones: "Application deadline date is required." });
+                const generalIdx = steps.findIndex((s) => s.label === "General Info");
+                if (generalIdx >= 0) setCurrentStep(generalIdx);
+                return;
+            }
+            const d = new Date(firstDate);
+            const start = new Date(formData.startDate);
+            const end = new Date(formData.endDate);
+            if (d < start || d > end) {
+                setErrors({ milestones: "Application deadline must be between start and end date." });
+                const generalIdx = steps.findIndex((s) => s.label === "General Info");
+                if (generalIdx >= 0) setCurrentStep(generalIdx);
+                return;
+            }
+        }
+        setIsSaving(true);
 
         try {
             const industryId = getCurrentIndustryId();
@@ -204,6 +262,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                 payload.append("application_questions", JSON.stringify(formData.application_questions || []));
                 payload.append("team_application_questions", JSON.stringify(formData.team_application_questions || []));
                 payload.append("milestones", JSON.stringify(formData.milestones || []));
+                payload.append("contact_persons", JSON.stringify(formData.contact_persons || []));
 
                 if (formData.is_uvt_collective) {
                     payload.append("is_uvt_collective", "true");
@@ -234,6 +293,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                     application_questions: formData.application_questions || [],
                     team_application_questions: formData.team_application_questions || [],
                     milestones: formData.milestones || [],
+                    contact_persons: formData.contact_persons || [],
                     is_uvt_collective: formData.is_uvt_collective || false,
                     uvt_restrictions: formData.is_uvt_collective ? (formData.uvt_restrictions || []) : [],
                     uvt_category: formData.is_uvt_collective ? (formData.uvt_category || null) : null,
@@ -380,6 +440,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
             )}
 
             <Box
+                ref={stepContentRef}
                 flexGrow={1}
                 p={{ xs: 2, md: 4 }}
                 sx={{ maxHeight: '100%', overflowY: 'auto', position: 'relative', display: 'flex', flexDirection: 'column' }}
@@ -404,16 +465,16 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                 {/* Content Area - stretches to fill available space */}
                 <Box sx={{ color: 'white', flexGrow: 1, mt: 4 }}>
                     {currentStep === 0 && (
-                        <StepOne data={formData} setData={setFormData} errors={errors} isEditMode={true} />
+                        <StepOne data={formData} setData={setFormData} errors={errors} isEditMode={true} uvtCategories={uvtCategories} />
                     )}
                     {formData.is_uvt_collective && currentStep === 1 && (
-                        <StepFacultyRestrictions data={formData} setData={setFormData} />
+                        <StepFacultyRestrictions data={formData} setData={setFormData} categorySettings={editCategorySettings} />
                     )}
                     {currentStep === (formData.is_uvt_collective ? 2 : 1) && (
-                        <StepTwo data={formData} setData={setFormData} errors={errors} isEditMode={true} />
+                        <StepTwo data={formData} setData={setFormData} errors={errors} currentUser={formData.currentUser} isEditMode={true} />
                     )}
                     {currentStep === (formData.is_uvt_collective ? 3 : 2) && (
-                        <StepQuestions data={formData} setData={setFormData} isEditMode={true} />
+                        <StepQuestions data={formData} setData={setFormData} isEditMode={true} categorySettings={editCategorySettings} />
                     )}
                     {currentStep === (formData.is_uvt_collective ? 4 : 3) && (
                         <StepThree
@@ -423,6 +484,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                             onPreview={handlePreview}
                             hideSubmit={true}
                             isEditMode={true}
+                            categorySettings={editCategorySettings}
                         />
                     )}
                 </Box>

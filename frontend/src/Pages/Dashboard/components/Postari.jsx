@@ -12,8 +12,7 @@ import {
     DialogActions,
     TextField,
     Tooltip,
-    Snackbar,
-    Alert
+    CircularProgress
 } from "@mui/material";
 import {
     ThumbUpAlt,
@@ -45,7 +44,8 @@ import {
     EmojiEvents,
     WorkspacePremium,
     Edit,
-    FileDownload
+    FileDownload,
+    Email
 } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -159,7 +159,7 @@ const renderFormattedHTML = (html) => (
     />
 );
 
-const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
+const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManageParticipants = true }) => {
     const navigate = useNavigate();
     const [individuals, setIndividuals] = useState(posts[0].individuals);
     const [teams, setTeams] = useState(posts[0].teams);
@@ -202,6 +202,14 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
     const [deleteCodeSent, setDeleteCodeSent] = useState(false);
     const [deleteCode, setDeleteCode] = useState('');
     const [deleteLoading, setDeleteLoading] = useState(false);
+    const [errorDialogOpen, setErrorDialogOpen] = useState(false);
+    const [errorDialogMessage, setErrorDialogMessage] = useState('');
+    const [updatedPostAfterEdit, setUpdatedPostAfterEdit] = useState(null);
+
+    const showErrorDialog = (message) => {
+        setErrorDialogMessage(message);
+        setErrorDialogOpen(true);
+    };
 
     const post = posts[0];
     // individuals now includes both individual applicants and team members
@@ -247,6 +255,10 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
     const isApplicationClosed = todayCheck > deadlineDate;
     // Initiators can see UVT Collective projects but cannot apply (only to normal projects)
     const isInitiatorOnUvtCollective = post.is_uvt_collective && currentUser?.role === "initiator";
+    // UVT category application_mode: both | individual_only | team_only (from category settings)
+    const applicationMode = post.is_uvt_collective ? (post.uvt_category_details?.application_mode ?? post.uvt_category?.application_mode ?? 'both') : 'both';
+    const allowIndividualApply = !post.is_uvt_collective || applicationMode === 'both' || applicationMode === 'individual_only';
+    const allowTeamApply = !post.is_uvt_collective || applicationMode === 'both' || applicationMode === 'team_only';
     // Initiators cannot apply to their own project; admins can apply to projects they created
     const isOwnerAndInitiator =
         currentUser?.role === "initiator" &&
@@ -300,11 +312,11 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
             if (res.status === 200) {
                 setDeleteCodeSent(true);
             } else {
-                alert(res.data?.error || 'Failed to send code.');
+                showErrorDialog(res.data?.error || 'Failed to send code.');
             }
         } catch (err) {
             console.error("Send delete code:", err);
-            alert(err.response?.data?.error || "Failed to send confirmation code. Please try again.");
+            showErrorDialog(err.response?.data?.error || "Failed to send confirmation code. Please try again.");
         } finally {
             setDeleteLoading(false);
         }
@@ -312,7 +324,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
 
     const handleConfirmDeleteProject = async () => {
         if (!deleteCode.trim()) {
-            alert("Please enter the 6-digit code.");
+            showErrorDialog("Please enter the 6-digit code.");
             return;
         }
         setDeleteLoading(true);
@@ -328,11 +340,11 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                 setDeleteCode('');
                 window.location.reload();
             } else {
-                alert(res.data?.error || 'Delete failed.');
+                showErrorDialog(res.data?.error || 'Delete failed.');
             }
         } catch (err) {
             console.error("Confirm delete:", err);
-            alert(err.response?.data?.error || "Failed to delete project. Please try again.");
+            showErrorDialog(err.response?.data?.error || "Failed to delete project. Please try again.");
         } finally {
             setDeleteLoading(false);
         }
@@ -514,9 +526,11 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
         }
     };
 
-    const checkProfileComplete = async () => {
+    const checkProfileComplete = async (ideaId) => {
         try {
+            const params = ideaId != null ? { idea_id: ideaId } : {};
             const response = await axios.get('/api/applications/profile/check-complete/', {
+                params,
                 headers: {
                     Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
                 },
@@ -528,15 +542,91 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
         }
     };
 
+    /**
+     * Check if current user is eligible for this UVT project (faculty, study type, specialization, year).
+     * Returns { eligible: boolean, message?: string, details?: string }. Only runs for UVT projects with restrictions.
+     */
+    const checkUvtEligibility = (type) => {
+        if (!post.is_uvt_collective) return { eligible: true };
+        const restrictions = Array.isArray(post.uvt_restrictions) ? post.uvt_restrictions : (post.uvt_restrictions && typeof post.uvt_restrictions === 'object' ? [post.uvt_restrictions] : []);
+        if (restrictions.length === 0) return { eligible: true };
+
+        if (!currentUser) {
+            return { eligible: false, message: "Unable to verify eligibility.", details: "Please refresh the page and try again." };
+        }
+
+        const userFaculty = (currentUser.faculty || '').trim().toLowerCase();
+        const userSpec = (currentUser.specialization || '').trim().toLowerCase();
+        const userStudyType = (currentUser.study_type || '').trim().toLowerCase();
+        const userYear = (currentUser.study_year != null && currentUser.study_year !== undefined) ? String(currentUser.study_year).trim() : '';
+
+        for (const restriction of restrictions) {
+            if (!restriction || typeof restriction !== 'object') continue;
+            const rFaculty = (restriction.faculty || '').trim().toLowerCase();
+            if (!userFaculty || !rFaculty || userFaculty !== rFaculty) continue;
+
+            if (type === 'team') {
+                const rStudyType = (restriction.study_type || '').trim().toLowerCase();
+                if (rStudyType && userStudyType !== rStudyType) continue;
+            }
+
+            const allowedSpecs = (restriction.specializations || []).map(s => String(s).trim().toLowerCase()).filter(Boolean);
+            if (allowedSpecs.length && (!userSpec || !allowedSpecs.includes(userSpec))) continue;
+
+            const allowedYears = (restriction.years || []).map(y => String(y).trim());
+            if (allowedYears.length && (!userYear || !allowedYears.includes(userYear))) continue;
+
+            return { eligible: true };
+        }
+
+        const profileParts = [];
+        if (currentUser.faculty) profileParts.push(`Faculty: ${currentUser.faculty}`);
+        if (currentUser.study_type) profileParts.push(`Study type: ${currentUser.study_type}`);
+        if (currentUser.specialization) profileParts.push(`Specialization: ${currentUser.specialization}`);
+        if (currentUser.study_year != null && currentUser.study_year !== undefined && currentUser.study_year !== '') profileParts.push(`Year: ${currentUser.study_year}`);
+        const details = profileParts.length
+            ? `Your profile (${profileParts.join(", ")}) does not match the eligibility requirements for this project.`
+            : "Your profile does not match the eligibility requirements for this project (faculty, study type, specialization or year).";
+
+        return {
+            eligible: false,
+            message: "You are not eligible for this project.",
+            details
+        };
+    };
+
     const initiateApply = async (type) => {
-        // Check if profile is complete first
-        const profileCheck = await checkProfileComplete();
+        // Check profile complete and (for UVT projects) server-side eligibility (incl. allowed_apply_emails)
+        const profileCheck = await checkProfileComplete(post?.id);
         if (!profileCheck.is_complete) {
             setProfileIncompleteDialog({
                 open: true,
                 missingFields: profileCheck.missing_fields || []
             });
             return;
+        }
+        // Backend returns can_apply_to_idea when idea_id was sent and project is UVT collective (incl. allowed_apply_emails)
+        if (profileCheck.can_apply_to_idea === false) {
+            setApplicationErrorDialog({
+                open: true,
+                message: "You are not eligible for this project.",
+                details: profileCheck.can_apply_reason || ""
+            });
+            return;
+        }
+        if (profileCheck.can_apply_to_idea === true) {
+            // Server says eligible (e.g. on allowed_apply_emails); skip client-side check
+        } else {
+            // Fallback: client-side eligibility when backend didn't return can_apply_to_idea (e.g. non-UVT)
+            const uvtCheck = checkUvtEligibility(type);
+            if (!uvtCheck.eligible) {
+                setApplicationErrorDialog({
+                    open: true,
+                    message: uvtCheck.message || "You are not eligible for this project.",
+                    details: uvtCheck.details || ""
+                });
+                return;
+            }
         }
 
         // Select correct questions based on application type
@@ -589,7 +679,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                         {post.title}
                     </Typography>
                     <Typography color="text.secondary" mb={post.initiator_institution ? 1 : 3}>
-                        Posted by: {post.numePrenume} ({post.username})
+                        Posted by: {post.numePrenume}
                     </Typography>
                     {post.initiator_institution && (
                         <Typography color="primary.main" fontWeight="600" mb={3} sx={{ fontSize: '1rem', lineHeight: 1.2 }}>
@@ -886,6 +976,45 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                         {post.description ? renderFormattedHTML(post.description) : "No description provided."}
                     </Box>
 
+                    {post.contact_persons && post.contact_persons.length > 0 && (
+                        <>
+                            <Typography variant="h6" fontWeight="bold" mb={1.5} sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, mt: 3 }}>
+                                <Person sx={{ fontSize: 20, color: '#2196f3' }} />
+                                Contact Person(s)
+                            </Typography>
+                            <Box display="flex" flexDirection="column" alignItems="center" gap={1} mb={3} maxWidth={400} mx="auto">
+                                {post.contact_persons.map((cp, idx) => (
+                                    <Paper
+                                        key={idx}
+                                        sx={{
+                                            p: 1.5,
+                                            width: '100%',
+                                            maxWidth: 380,
+                                            ...glassStyle,
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            gap: 1,
+                                            flexWrap: 'wrap',
+                                        }}
+                                    >
+                                        <Person sx={{ fontSize: 18, color: 'rgba(255,255,255,0.8)' }} />
+                                        <Typography component="span" fontSize="1rem">
+                                            {cp.name || '—'}
+                                        </Typography>
+                                        {cp.email && (
+                                            <>
+                                                <Email sx={{ fontSize: 16, color: 'rgba(255,255,255,0.6)' }} />
+                                                <Typography component="span" fontSize="0.9rem" color="rgba(255,255,255,0.85)">
+                                                    {cp.email}
+                                                </Typography>
+                                            </>
+                                        )}
+                                    </Paper>
+                                ))}
+                            </Box>
+                        </>
+                    )}
+
                     <Divider sx={{ width: "60%", mx: "auto", my: 3 }} />
 
                     {post.documents?.length > 0 ? (
@@ -986,7 +1115,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                         <EditProjectWizard
                             project={post}
                             onClose={() => setEditDialogOpen(false)}
-                            onUpdateSuccess={() => {
+                            onUpdateSuccess={(updated) => {
+                                setUpdatedPostAfterEdit(updated?.post ?? null);
                                 setEditDialogOpen(false);
                                 setSuccessDialogOpen(true);
                             }}
@@ -1000,7 +1130,25 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                             {!deleteCodeSent ? (
                                 <>
                                     <Typography sx={{ mb: 2 }}>A confirmation code will be sent to your email. Click the button below to receive it.</Typography>
-                                    <Button variant="contained" onClick={handleSendDeleteCode} disabled={deleteLoading}>
+                                    <Button
+                                        color="error"
+                                        variant="contained"
+                                        onClick={handleSendDeleteCode}
+                                        disabled={deleteLoading}
+                                        startIcon={deleteLoading ? <CircularProgress size={18} color="inherit" /> : null}
+                                        sx={{
+                                            minWidth: 200,
+                                            ...(deleteLoading && {
+                                                bgcolor: 'error.main',
+                                                color: 'error.contrastText',
+                                                '&.Mui-disabled': {
+                                                    bgcolor: 'error.main',
+                                                    color: 'error.contrastText',
+                                                    opacity: 0.9,
+                                                },
+                                            }),
+                                        }}
+                                    >
                                         {deleteLoading ? 'Sending...' : 'Send code to my email'}
                                     </Button>
                                 </>
@@ -1020,9 +1168,27 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                         <DialogActions>
                             <Button onClick={() => { setDeleteDialogOpen(false); setDeleteCodeSent(false); setDeleteCode(''); }}>Cancel</Button>
                             {deleteCodeSent && (
-                                <Button color="error" variant="contained" onClick={handleConfirmDeleteProject} disabled={deleteLoading || deleteCode.length !== 6}>
-                                    {deleteLoading ? 'Deleting...' : 'Confirm delete'}
-                                </Button>
+                                <Button
+                                color="error"
+                                variant="contained"
+                                onClick={handleConfirmDeleteProject}
+                                disabled={deleteLoading || deleteCode.length !== 6}
+                                startIcon={deleteLoading ? <CircularProgress size={18} color="inherit" /> : null}
+                                sx={{
+                                    minWidth: 160,
+                                    ...(deleteLoading && {
+                                        bgcolor: 'error.main',
+                                        color: 'error.contrastText',
+                                        '&.Mui-disabled': {
+                                            bgcolor: 'error.main',
+                                            color: 'error.contrastText',
+                                            opacity: 0.9,
+                                        },
+                                    }),
+                                }}
+                            >
+                                {deleteLoading ? 'Deleting...' : 'Confirm delete'}
+                            </Button>
                             )}
                         </DialogActions>
                     </Dialog>
@@ -1066,28 +1232,30 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                         gap={2}
                         mt={2}
                     >
-                        <Button
-                            fullWidth
-                            variant="contained"
-                            color="success"
-                            disabled={isFull || applicationStatus.has_individual_application || applicationStatus.has_team_application || applicationStatus.loading || isApplicationClosed}
-                            onClick={() => initiateApply("individual")}
-                            sx={{
-                                whiteSpace: "normal",
-                                textAlign: "center",
-                                px: 2,
-                                py: 1,
-                                minWidth: 120,
-                            }}
-                        >
-                            {applicationStatus.has_individual_application ? (
-                                <>
-                                    <CheckCircleOutline sx={{ mr: 1, verticalAlign: 'middle', color: '#4caf50' }} />
-                                    ALREADY APPLIED
-                                </>
-                            ) : "APPLY INDIVIDUALLY"}
-                        </Button>
-                        {!post.is_uvt_collective && (
+                        {allowIndividualApply && (
+                            <Button
+                                fullWidth
+                                variant="contained"
+                                color="success"
+                                disabled={isFull || applicationStatus.has_individual_application || applicationStatus.has_team_application || applicationStatus.loading || isApplicationClosed}
+                                onClick={() => initiateApply("individual")}
+                                sx={{
+                                    whiteSpace: "normal",
+                                    textAlign: "center",
+                                    px: 2,
+                                    py: 1,
+                                    minWidth: 120,
+                                }}
+                            >
+                                {applicationStatus.has_individual_application ? (
+                                    <>
+                                        <CheckCircleOutline sx={{ mr: 1, verticalAlign: 'middle', color: '#4caf50' }} />
+                                        ALREADY APPLIED
+                                    </>
+                                ) : "APPLY INDIVIDUALLY"}
+                            </Button>
+                        )}
+                        {allowTeamApply && (
                             <Button
                                 fullWidth
                                 variant="contained"
@@ -1221,7 +1389,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                         </Box>
                     )}
 
-                    {!post.is_uvt_collective && !userTeamStatus.has_team && !loadingTeamStatus && !applicationStatus.has_any_application && (
+                    {allowTeamApply && !userTeamStatus.has_team && !loadingTeamStatus && !applicationStatus.has_any_application && (
                         <Typography mt={2} color="warning.main" textAlign="center">
                             <Lightbulb sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18, color: '#ffc107' }} />
                             You are not part of a team. Create or join a team to apply as a team!
@@ -1257,18 +1425,20 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
 
             {activeTab === "participants" && (
                 <Box sx={{ mt: 4 }}>
-                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2, mb: 2 }}>
-                        <Typography variant="h4">Individual Applicants</Typography>
+                    <Box sx={{ display: 'flex', justifyContent: 'center', mb: 2 }}>
                         <Button
                             variant="outlined"
                             startIcon={<FileDownload />}
                             onClick={handleExportAcceptedParticipants}
                             disabled={exportExcelLoading}
-                            sx={{ borderColor: '#4caf50', color: '#4caf50', '&:hover': { borderColor: '#66bb6a', bgcolor: 'rgba(76, 175, 80, 0.08)' } }}
+                            sx={{ borderColor: '#4caf50', color: '#4caf50', '&:hover': { borderColor: '#66bb6a', bgcolor: 'rgba(76, 175, 80, 0.08)' }, '&.Mui-disabled': { color: 'rgba(76, 175, 80, 0.6)', borderColor: 'rgba(76, 175, 80, 0.4)' } }}
                         >
                             {exportExcelLoading ? 'Downloading...' : 'Export participants (Excel)'}
                         </Button>
                     </Box>
+                    {allowIndividualApply && (
+                    <>
+                    <Typography variant="h4" textAlign="center" sx={{ mb: 2 }}>Individual Applicants</Typography>
                     {loadingParticipants ? (
                         <Typography>Loading...</Typography>
                     ) : participants.length === 0 ? (
@@ -1298,7 +1468,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
 
                                     {/* Buttons container - stacked layout */}
                                     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, minWidth: { xs: "100%", md: "auto" } }}>
-                                        {/* Row 1: Decision buttons */}
+                                        {/* Row 1: Decision buttons (hidden for sub_admin - view only) */}
+                                        {canManageParticipants && (
                                         <Box display="flex" gap={1} justifyContent={{ xs: "stretch", md: "flex-end" }}>
                                             <Box
                                                 sx={{
@@ -1349,8 +1520,9 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                                                 Reject
                                             </Box>
                                         </Box>
+                                        )}
 
-                                        {/* Row 2: Action buttons */}
+                                        {/* Row 2: CV, Answers, Profile - visible for all (including sub_admin) */}
                                         <Box display="flex" gap={1} justifyContent={{ xs: "stretch", md: "flex-end" }}>
                                             <Box
                                                 sx={{
@@ -1439,12 +1611,14 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                             );
                         })
                     )}
+                    </>
+                    )}
 
-                    {!post.is_uvt_collective && (
+                    {allowTeamApply && (
                     <>
-                    <Divider sx={{ my: 4, borderColor: "rgba(255,255,255,0.2)" }} />
-
-                    <Typography variant="h4" mb={2}>Team Applicants</Typography>
+                    {allowIndividualApply && <Divider sx={{ my: 4, borderColor: "rgba(255,255,255,0.2)" }} />}
+                    {!allowIndividualApply && <Typography variant="h4" textAlign="center" sx={{ mb: 2 }}>Team Applicants</Typography>}
+                    {allowIndividualApply && <Typography variant="h4" textAlign="center" sx={{ mb: 2 }}>Team Applicants</Typography>}
                     {teamParticipants.length === 0 ? (
                         <Typography>No team applicants yet.</Typography>
                     ) : (
@@ -1470,6 +1644,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                                         </Typography>
                                     </Box>
                                     <Box display="flex" gap={2}>
+                                        {canManageParticipants && (
+                                        <>
                                         <Box
                                             sx={{
                                                 width: 100,
@@ -1508,6 +1684,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                                         >
                                             Reject
                                         </Box>
+                                        </>
+                                        )}
                                     </Box>
 
                                     {teamApp.answers && teamApp.answers.length > 0 && (
@@ -1951,13 +2129,14 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                 userId={profileDialog.userId}
             />
 
-            {/* Success dialog after project update – modern popup, OK closes all */}
+            {/* Success dialog after project update – refetch and stay on card with fresh data */}
             <Dialog
                 open={successDialogOpen}
                 onClose={() => {
                     setSuccessDialogOpen(false);
                     if (onApplySuccess) onApplySuccess();
-                    if (onEditSuccess) onEditSuccess();
+                    if (onEditSuccess) onEditSuccess(updatedPostAfterEdit);
+                    setUpdatedPostAfterEdit(null);
                 }}
                 PaperProps={{
                     sx: {
@@ -1975,7 +2154,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                         Project updated successfully
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                        Your changes have been saved. The list will refresh when you close this message.
+                        Your changes have been saved. Click OK to refresh and stay on this project.
                     </Typography>
                 </DialogContent>
                 <DialogActions sx={{ justifyContent: 'center', pb: 2, pt: 0 }}>
@@ -1985,9 +2164,44 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess }) => {
                         onClick={() => {
                             setSuccessDialogOpen(false);
                             if (onApplySuccess) onApplySuccess();
-                            if (onEditSuccess) onEditSuccess();
+                            if (onEditSuccess) onEditSuccess(updatedPostAfterEdit);
+                            setUpdatedPostAfterEdit(null);
                         }}
                         sx={{ minWidth: 120 }}
+                    >
+                        OK
+                    </Button>
+                </DialogActions>
+            </Dialog>
+
+            <Dialog
+                open={errorDialogOpen}
+                onClose={() => setErrorDialogOpen(false)}
+                PaperProps={{
+                    sx: {
+                        borderRadius: 2,
+                        minWidth: 320,
+                        maxWidth: 420,
+                        boxShadow: '0 24px 48px rgba(0,0,0,0.2)',
+                        border: '1px solid',
+                        borderColor: 'error.main',
+                        bgcolor: 'rgba(30, 30, 40, 0.98)',
+                    }
+                }}
+                sx={{ zIndex: 1400 }}
+            >
+                <DialogTitle sx={{ color: '#fff', fontWeight: 700 }}>
+                    Error
+                </DialogTitle>
+                <DialogContent>
+                    <Typography sx={{ color: 'rgba(255,255,255,0.9)' }}>{errorDialogMessage}</Typography>
+                </DialogContent>
+                <DialogActions sx={{ justifyContent: 'center', pb: 2, pt: 0 }}>
+                    <Button
+                        variant="contained"
+                        color="error"
+                        onClick={() => setErrorDialogOpen(false)}
+                        sx={{ minWidth: 100 }}
                     >
                         OK
                     </Button>
