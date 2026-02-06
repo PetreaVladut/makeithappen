@@ -6,11 +6,13 @@ import {
 import StarIcon from '@mui/icons-material/Star';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import { motion, AnimatePresence } from 'framer-motion';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { API_BASE } from '../../../../Auth/Utilities/contants.js';
 
 function stripHtml(html) {
     const tempDiv = document.createElement("div");
@@ -33,6 +35,7 @@ export default function ProjectCard({
     selectedIds = [],
     handleOpenDetails,
     onRequestDelete,
+    onEditProject,
     getIndustryLabel,
     index = 0,
     pinnedProjects = [],
@@ -54,10 +57,10 @@ export default function ProjectCard({
         const fetchCount = async () => {
             try {
                 const [indRes, teamRes] = await Promise.all([
-                    fetch(`/api/applications/posts/applicants/${project.id}/`, {
+                    fetch(`${API_BASE}/applications/posts/applicants/${project.id}/`, {
                         headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` }
                     }),
-                    fetch(`/api/applications/posts/team-applicants/${project.id}/`, {
+                    fetch(`${API_BASE}/applications/posts/team-applicants/${project.id}/`, {
                         headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` }
                     })
                 ]);
@@ -263,6 +266,16 @@ export default function ProjectCard({
                                     >
                                         Delete
                                     </Button>
+                                    {onEditProject && (
+                                        <Button
+                                            size="small"
+                                            variant="outlined"
+                                            onClick={() => onEditProject(project)}
+                                            startIcon={<EditOutlinedIcon />}
+                                        >
+                                            Edit
+                                        </Button>
+                                    )}
                                 </>
                             )}
                             <Button size="small" variant="outlined" onClick={() => handleOpenDetails(project)}>

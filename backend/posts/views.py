@@ -2,6 +2,7 @@ import json
 import os
 import random
 import string
+import unicodedata
 from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -15,8 +16,94 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from applications.models import Notification, IdeaApplication, TeamApplication
+from authmain.models import ActivityLog
+from authmain.utils import get_client_ip
 from .models import IdeaPost, Industry, TeamMember, Team, UVTProjectCategory
 from .post_serializers import PostSerializer, IndustrySerializer, TeamSerializer, PublicPostSerializer, UVTProjectCategorySerializer
+
+
+def _normalize_faculty_for_match(s):
+    """Normalize faculty string for comparison: NFC unicode, lowercase, strip. Handles diacritics (e.g. ă vs a)."""
+    if not s or not isinstance(s, str):
+        return ""
+    s = (s or "").strip().lower()
+    s = unicodedata.normalize("NFC", s)
+    # Collapse common Romanian diacritics so "informatică" matches "informatica" if API returns ASCII
+    for old, new in [("\u0103", "a"), ("\u0219", "s"), ("\u021b", "t"), ("\u00ee", "i"), ("\u0163", "t")]:
+        s = s.replace(old, new)
+    return s
+
+
+def _uvt_restrictions_list(uvt_restrictions):
+    """Return a list of restriction dicts. DB can store one dict (legacy), list of dicts, or sometimes JSON string."""
+    if uvt_restrictions is None:
+        return []
+    if isinstance(uvt_restrictions, str):
+        try:
+            uvt_restrictions = json.loads(uvt_restrictions)
+        except (TypeError, ValueError):
+            return []
+    if not uvt_restrictions:
+        return []
+    if isinstance(uvt_restrictions, dict):
+        return [uvt_restrictions]
+    if isinstance(uvt_restrictions, list):
+        return [r for r in uvt_restrictions if isinstance(r, dict)]
+    return []
+
+
+def _post_allowed_faculties(post):
+    """Set of normalized faculty strings from post's uvt_restrictions. Empty = no faculty restriction at post level."""
+    out = set()
+    for r in _uvt_restrictions_list(getattr(post, 'uvt_restrictions', None)):
+        f = (r.get('faculty') or '').strip()
+        if f:
+            out.add(_normalize_faculty_for_match(f))
+    return out
+
+
+def user_eligible_for_uvt_post(user, post, profile=None):
+    """
+    Returns True if the user is allowed to see and apply to this UVT post.
+    Same rules as list visibility: allowed_apply_emails, or faculty match (post uvt_restrictions / category restriction_faculty), or ALL_UVT / null category restriction.
+    Post must have uvt_category loaded (select_related).
+    """
+    profile = profile or getattr(user, 'profile', None)
+    user_faculty_norm = _normalize_faculty_for_match(getattr(profile, 'faculty', None) or '') if profile else ''
+    user_email = (user.email or '').strip().lower()
+    # 1) Category allowed_apply_emails
+    if post.uvt_category:
+        raw_allowed = getattr(post.uvt_category, 'allowed_apply_emails', None)
+        cat_emails = list(raw_allowed) if isinstance(raw_allowed, list) else []
+        if user_email and any((e or '').strip().lower() == user_email for e in cat_emails if e):
+            return True
+    # 2) Post uvt_restrictions: if category has a specific faculty, post-level faculty must match; if category is open (null/ALL_UVT), visibility allowed (apply checks eligibility later)
+    cat_faculty_raw = (getattr(post.uvt_category, 'restriction_faculty', None) or '').strip() if post.uvt_category else ''
+    category_is_open = not cat_faculty_raw or str(cat_faculty_raw).upper() == 'ALL_UVT'
+    restrictions_list = _uvt_restrictions_list(getattr(post, 'uvt_restrictions', None))
+    if restrictions_list and not category_is_open:
+        has_restriction_with_faculty = False
+        for restriction in restrictions_list:
+            res_faculty = restriction.get('faculty') or ''
+            if not res_faculty:
+                continue
+            has_restriction_with_faculty = True
+            res_faculty_norm = _normalize_faculty_for_match(res_faculty)
+            if user_faculty_norm and res_faculty_norm == user_faculty_norm:
+                return True
+        if has_restriction_with_faculty:
+            return False
+    # 3) Category restriction_faculty: ALL_UVT or null/empty = open (show); else must match user faculty
+    if post.uvt_category:
+        cat_faculty = (getattr(post.uvt_category, 'restriction_faculty', None) or '').strip()
+        if not cat_faculty or str(cat_faculty).upper() == 'ALL_UVT':
+            return True
+        cat_faculty_norm = _normalize_faculty_for_match(cat_faculty)
+        if user_faculty_norm and cat_faculty_norm == user_faculty_norm:
+            return True
+        return False
+    return True
+
 
 def send_notification(user, message, subject="New notification - MakeItHappen"):
     Notification.objects.create(user=user, message=message)
@@ -218,36 +305,27 @@ def get_uvt_collective_posts(request):
     if search_term:
         posts = posts.filter(nume__icontains=search_term)
 
-    # If admin or initiator, return all (initiators can see but not apply)
+    # Admin, sub_admin and initiators see the full list. Students get only: their faculty, ALL_UVT, null restriction, or allowed_apply_emails.
     if is_admin or is_initiator:
         serializer = PublicPostSerializer(posts, many=True, context={'request': request})
         return Response(serializer.data, status=status.HTTP_200_OK)
 
-    # Filter for students: by faculty or by allowed_apply_emails on the post's category (e.g. recontractare/restanta)
+    # For students: show projects from their faculty, from open categories (restriction_faculty null/ALL_UVT), or allowed_apply_emails.
+    # When category is open (null/ALL_UVT), show all projects there; apply will still be blocked if not eligible (post uvt_restrictions).
+    user_faculty_norm = _normalize_faculty_for_match(getattr(profile, 'faculty', None) or '') if profile else ''
+    posts_list = list(posts)
     filtered_posts = []
-    user_faculty = (profile.faculty or '').strip().lower()
-    user_email = (user.email or '').strip().lower()
-
-    for post in posts:
-        # Allowed by email (category override) regardless of academic context
-        if post.uvt_category:
-            cat_emails = getattr(post.uvt_category, 'allowed_apply_emails', None) or []
-            if user_email and any((e or '').strip().lower() == user_email for e in cat_emails if e):
-                filtered_posts.append(post)
-                continue
-        if not post.uvt_restrictions:
-            filtered_posts.append(post)
+    for p in posts_list:
+        if not user_eligible_for_uvt_post(user, p, profile):
             continue
-        is_eligible = False
-        for restriction in post.uvt_restrictions:
-            if not isinstance(restriction, dict):
+        # Only exclude by post-level faculty when category has a specific faculty (not open)
+        cat_faculty = (getattr(p.uvt_category, 'restriction_faculty', None) or '').strip() if p.uvt_category else ''
+        category_is_open = not cat_faculty or str(cat_faculty).upper() == 'ALL_UVT'
+        if not category_is_open:
+            post_faculties = _post_allowed_faculties(p)
+            if post_faculties and (not user_faculty_norm or user_faculty_norm not in post_faculties):
                 continue
-            res_faculty = (restriction.get('faculty') or '').strip().lower()
-            if res_faculty and user_faculty and res_faculty == user_faculty:
-                is_eligible = True
-                break
-        if is_eligible:
-            filtered_posts.append(post)
+        filtered_posts.append(p)
 
     serializer = PublicPostSerializer(filtered_posts, many=True, context={'request': request})
     return Response(serializer.data, status=status.HTTP_200_OK)
@@ -316,6 +394,78 @@ def confirm_delete_post(request, post_id):
         return Response({"error": "Invalid confirmation code."}, status=status.HTTP_400_BAD_REQUEST)
     post_name = post.nume
     owner_user = post.posted_on_behalf_of or post.user
+    # Institution: partner_institution on post or owner's profile university
+    institution = (post.partner_institution or '').strip()
+    if not institution and owner_user:
+        try:
+            institution = (owner_user.profile.university or '').strip() if getattr(owner_user, 'profile', None) else ''
+        except Exception:
+            pass
+    # Build snapshot of project and all participants (before delete) for audit log (JSON-serializable)
+    def _dt_iso(d):
+        return d.isoformat() if d else None
+    individual_apps = list(
+        IdeaApplication.objects.filter(idea_post=post).values('id', 'user_id', 'status', 'applied_at', 'accepted_at')
+    )
+    for app in individual_apps:
+        app['applied_at'] = _dt_iso(app.get('applied_at'))
+        app['accepted_at'] = _dt_iso(app.get('accepted_at'))
+        u = User.objects.filter(pk=app['user_id']).values('username', 'email', 'first_name', 'last_name').first()
+        if u:
+            app['username'] = u.get('username')
+            app['email'] = u.get('email')
+            app['first_name'] = u.get('first_name')
+            app['last_name'] = u.get('last_name')
+    team_apps = list(
+        TeamApplication.objects.filter(idea_post=post).values('id', 'team_id', 'applied_by_id', 'status', 'applied_at', 'accepted_at')
+    )
+    for app in team_apps:
+        app['applied_at'] = _dt_iso(app.get('applied_at'))
+        app['accepted_at'] = _dt_iso(app.get('accepted_at'))
+        app['team_name'] = Team.objects.filter(pk=app['team_id']).values_list('name', flat=True).first()
+        app['applied_by_username'] = User.objects.filter(pk=app['applied_by_id']).values_list('username', flat=True).first()
+        members = list(TeamMember.objects.filter(team_id=app['team_id']).values('user_id', 'is_leader'))
+        for m in members:
+            u = User.objects.filter(pk=m['user_id']).values('username', 'email', 'first_name', 'last_name').first()
+            if u:
+                m['username'] = u.get('username')
+                m['email'] = u.get('email')
+        app['members'] = members
+    log_snapshot = {
+        'post_id': post.id,
+        'post_title': post_name,
+        'institution': institution,
+        'deleted_by_user_id': request.user.id,
+        'deleted_by_username': request.user.username,
+        'individual_applications': individual_apps,
+        'team_applications': team_apps,
+    }
+    ActivityLog.objects.create(
+        user=request.user,
+        action='post_deleted',
+        description=f"Project '{post_name}' (id={post.id}) deleted by {request.user.username}. Institution: {institution or 'N/A'}.",
+        ip_address=get_client_ip(request),
+        user_agent=(request.META.get('HTTP_USER_AGENT') or '')[:255],
+        method=request.method,
+        path=request.path,
+        status_code=200,
+        request_data=log_snapshot,
+    )
+    # Collect all users to notify (accepted/pending/confirmed applicants – individual + team members)
+    users_to_notify = set()
+    for app in IdeaApplication.objects.filter(idea_post=post).select_related('user'):
+        users_to_notify.add(app.user)
+    for team_app in TeamApplication.objects.filter(idea_post=post).select_related('team'):
+        for m in TeamMember.objects.filter(team=team_app.team).select_related('user'):
+            users_to_notify.add(m.user)
+    # Don't notify the deleter; optionally skip owner if admin deleted
+    users_to_notify.discard(request.user)
+    msg = f"The project '{post_name}' has been deleted by the initiator."
+    if institution:
+        msg += f" It was proposed by: {institution}."
+    email_subject = f"Project deleted: {post_name} – MakeItHappen"
+    for u in users_to_notify:
+        send_notification(u, msg, subject=email_subject)
     for file_path in post.documents or []:
         full_path = os.path.join(settings.MEDIA_ROOT, file_path)
         if os.path.isfile(full_path):
@@ -425,6 +575,7 @@ def update_post(request, post_id):
     data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
     data.pop('documents_to_remove', None)
     data.pop('documents', None)
+    data.pop('skip_notifications', None)
     # Unpack single-element lists from FormData
     for k in list(data.keys()):
         if isinstance(data.get(k), list) and len(data[k]) == 1 and k != 'uvt_restrictions':
@@ -480,6 +631,14 @@ def update_post(request, post_id):
     if 'uvt_restrictions' in data and not isinstance(data['uvt_restrictions'], (list, dict)):
         data['uvt_restrictions'] = []
 
+    # Silent edit: admin can update without notifying owner or participants (e.g. fix category)
+    skip_notifications = (
+        request.query_params.get('skip_notifications') == 'true' or
+        request.data.get('skip_notifications') in (True, 'true', '1')
+    )
+    if skip_notifications and not is_admin:
+        skip_notifications = False
+
     serializer = PostSerializer(post, data=data, partial=True, context={'request': request})
     if serializer.is_valid():
         serializer.save()
@@ -499,25 +658,26 @@ def update_post(request, post_id):
             cache.set(cache_key, recent, timeout=60 * 60 * 25)
             post.last_edited_at = now_utc
             post.save(update_fields=['last_edited_at'])
-        # Notify Owner
-        mesaj = f"Your idea '{post.nume}' has been updated successfully!"
-        send_notification(post.user, mesaj, subject="Project Update - MakeItHappen")
+        if not skip_notifications:
+            # Notify Owner
+            mesaj = f"Your idea '{post.nume}' has been updated successfully!"
+            send_notification(post.user, mesaj, subject="Project Update - MakeItHappen")
 
-        # Notify Accepted Individual Participants
-        accepted_apps = IdeaApplication.objects.filter(idea_post=post, status='accepted')
-        for app in accepted_apps:
-            if app.user != post.user:
-                participant_msg = f"The project '{post.nume}' you have joined has been updated."
-                send_notification(app.user, participant_msg, subject="Project Update - MakeItHappen")
+            # Notify Accepted Individual Participants
+            accepted_apps = IdeaApplication.objects.filter(idea_post=post, status='accepted')
+            for app in accepted_apps:
+                if app.user != post.user:
+                    participant_msg = f"The project '{post.nume}' you have joined has been updated."
+                    send_notification(app.user, participant_msg, subject="Project Update - MakeItHappen")
 
-        # Notify Accepted Team Participants
-        accepted_teams = TeamApplication.objects.filter(idea_post=post, status='accepted')
-        for t_app in accepted_teams:
-            members = TeamMember.objects.filter(team=t_app.team)
-            for m in members:
-                if m.user != post.user:
-                    participant_msg = f"The project '{post.nume}' your team has joined has been updated."
-                    send_notification(m.user, participant_msg, subject="Project Update - MakeItHappen")
+            # Notify Accepted Team Participants
+            accepted_teams = TeamApplication.objects.filter(idea_post=post, status='accepted')
+            for t_app in accepted_teams:
+                members = TeamMember.objects.filter(team=t_app.team)
+                for m in members:
+                    if m.user != post.user:
+                        participant_msg = f"The project '{post.nume}' your team has joined has been updated."
+                        send_notification(m.user, participant_msg, subject="Project Update - MakeItHappen")
 
         return Response({'message': 'The post has been updated successfully!', 'post': serializer.data}, status=status.HTTP_200_OK)
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -745,9 +905,9 @@ def list_uvt_categories(request):
             status=status.HTTP_403_FORBIDDEN
         )
     categories = UVTProjectCategory.objects.all().order_by('order', 'name')
-    # For non-admins: return only categories the user is allowed to see (faculty, open/ALL_UVT, or email in allowed_apply_emails)
-    if not is_admin:
-        user_faculty = (profile.faculty or '').strip().lower()
+    # Admins and initiators see all categories; students and delegates get only categories they are allowed to see (faculty, open/ALL_UVT, or email in allowed_apply_emails)
+    if not is_admin and not is_initiator:
+        user_faculty_norm = _normalize_faculty_for_match(profile.faculty)
         user_email = (request.user.email or '').strip().lower()
         filtered = []
         for cat in categories:
@@ -756,7 +916,7 @@ def list_uvt_categories(request):
             email_ok = user_email and user_email in set((e or '').strip().lower() for e in cat_allowed if e)
             if not cat_faculty or cat_faculty.upper() == 'ALL_UVT':
                 filtered.append(cat)
-            elif user_faculty and cat_faculty.lower() == user_faculty:
+            elif user_faculty_norm and _normalize_faculty_for_match(cat_faculty) == user_faculty_norm:
                 filtered.append(cat)
             elif email_ok:
                 filtered.append(cat)
@@ -847,6 +1007,15 @@ def admin_uvt_category_detail(request, category_id):
     if 'allowed_apply_emails' in request.data:
         v = request.data['allowed_apply_emails']
         cat.allowed_apply_emails = [str(x).strip() for x in v] if isinstance(v, list) else []
+    if 'acceptance_deadline_hours' in request.data:
+        v = request.data['acceptance_deadline_hours']
+        cat.acceptance_deadline_hours = int(v) if v not in (None, '') else None
+    if 'max_confirm_acceptance_projects' in request.data:
+        v = request.data['max_confirm_acceptance_projects']
+        cat.max_confirm_acceptance_projects = int(v) if v not in (None, '') else None
+    if 'max_applications_per_applicant' in request.data:
+        v = request.data['max_applications_per_applicant']
+        cat.max_applications_per_applicant = int(v) if v not in (None, '') else None
     cat.save()
     return Response(UVTProjectCategorySerializer(cat, context={'include_allowed_apply_emails': True}).data)
 

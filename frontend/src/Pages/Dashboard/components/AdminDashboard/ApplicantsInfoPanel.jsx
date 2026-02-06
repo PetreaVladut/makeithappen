@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Box, Typography, Chip, Avatar, Stack, CircularProgress, Divider, Paper, Accordion, AccordionSummary, AccordionDetails, IconButton, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions, Button } from '@mui/material';
+import { Box, Typography, Chip, Avatar, Stack, CircularProgress, Divider, Paper, Accordion, AccordionSummary, AccordionDetails, IconButton, Tooltip, Dialog, DialogTitle, DialogContent, DialogActions, Button, ToggleButtonGroup, ToggleButton, FormControlLabel, Checkbox, Radio, RadioGroup, FormControl, FormLabel } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import CancelIcon from '@mui/icons-material/Cancel';
@@ -9,12 +9,29 @@ import QuestionAnswerIcon from '@mui/icons-material/QuestionAnswer';
 import PersonIcon from '@mui/icons-material/Person';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
+import EmojiEvents from '@mui/icons-material/EmojiEvents';
+import WorkspacePremiumIcon from '@mui/icons-material/WorkspacePremium';
 import { authFetch } from '../../../Auth/Utilities/authFetch';
+
+const STATUS_OPTIONS = [
+    { value: 'all', label: 'All' },
+    { value: 'pending', label: 'Pending' },
+    { value: 'accepted', label: 'Accepted' },
+    { value: 'confirmed', label: 'Confirmed' },
+    { value: 'rejected', label: 'Rejected' },
+    { value: 'withdrawn', label: 'Withdrawn' },
+];
+const EXPORT_STATUSES = ['pending', 'accepted', 'confirmed', 'rejected', 'withdrawn'];
 
 export default function ApplicantsInfoPanel({ projectId, readOnly = false }) {
     const [individualApplicants, setIndividualApplicants] = useState([]);
     const [teamApplicants, setTeamApplicants] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [statusListFilter, setStatusListFilter] = useState('all');
+    const [exportDialogOpen, setExportDialogOpen] = useState(false);
+    const [exportApplicationType, setExportApplicationType] = useState('all');
+    const [exportStatuses, setExportStatuses] = useState([...EXPORT_STATUSES]);
+    const [exportLoading, setExportLoading] = useState(false);
     const [deleteDialog, setDeleteDialog] = useState({ open: false, type: null, id: null, name: null });
     const [answersDialog, setAnswersDialog] = useState({ open: false, answers: [], applicantName: '' });
     const [snackbarMessage, setSnackbarMessage] = useState('');
@@ -129,10 +146,7 @@ export default function ApplicantsInfoPanel({ projectId, readOnly = false }) {
 
     if (loading) return <CircularProgress size={20} />;
 
-    const hasIndividuals = individualApplicants.length > 0;
-    const hasTeams = teamApplicants.length > 0;
-
-    if (!hasIndividuals && !hasTeams) {
+    if (individualApplicants.length === 0 && teamApplicants.length === 0) {
         return (
             <Box mt={2}>
                 <Typography variant="body2" color="text.secondary">
@@ -144,61 +158,141 @@ export default function ApplicantsInfoPanel({ projectId, readOnly = false }) {
 
     const getStatusColor = (status) => {
         switch (status) {
-            case 'accepted': return 'success';
+            case 'accepted': return 'info';
+            case 'confirmed': return 'success';
             case 'rejected': return 'error';
+            case 'withdrawn': return 'default';
             default: return 'warning';
         }
     };
 
     const getStatusLabel = (status) => {
         switch (status) {
-            case 'accepted': return 'Accepted';
+            case 'accepted': return 'Accepted (awaiting confirm)';
+            case 'confirmed': return 'Confirmed';
             case 'rejected': return 'Rejected';
+            case 'withdrawn': return 'Withdrawn';
             default: return 'Pending';
         }
     };
 
-    const handleDownloadExport = async () => {
+    const filteredIndividuals = statusListFilter === 'all'
+        ? individualApplicants
+        : individualApplicants.filter(a => a.status === statusListFilter);
+    const filteredTeams = statusListFilter === 'all'
+        ? teamApplicants
+        : teamApplicants.filter(t => t.status === statusListFilter);
+    const hasIndividuals = filteredIndividuals.length > 0;
+    const hasTeams = filteredTeams.length > 0;
+
+    const handleDownloadExport = async (applicationType = 'all', statuses = null) => {
+        setExportLoading(true);
         try {
-            const res = await authFetch(`/applications/posts/${projectId}/accepted-participants-export/`, { method: 'GET' });
+            const params = new URLSearchParams();
+            if (applicationType !== 'all') params.set('application_type', applicationType);
+            if (statuses && statuses.length) params.set('status', statuses.join(','));
+            const query = params.toString();
+            const url = `/applications/posts/${projectId}/accepted-participants-export/${query ? '?' + query : ''}`;
+            const res = await authFetch(url, { method: 'GET' });
             if (!res.ok) return;
             const blob = await res.blob();
-            const url = window.URL.createObjectURL(blob);
+            const blobUrl = window.URL.createObjectURL(blob);
             const a = document.createElement('a');
-            a.href = url;
+            a.href = blobUrl;
             a.download = `participants_project_${projectId}.xlsx`;
             a.click();
-            window.URL.revokeObjectURL(url);
+            window.URL.revokeObjectURL(blobUrl);
+            setExportDialogOpen(false);
         } catch (e) {
             console.error('Export failed', e);
+        } finally {
+            setExportLoading(false);
         }
+    };
+
+    const handleExportFromDialog = () => {
+        handleDownloadExport(exportApplicationType, exportStatuses.length === EXPORT_STATUSES.length ? null : exportStatuses);
+    };
+
+    const toggleExportStatus = (status) => {
+        setExportStatuses(prev =>
+            prev.includes(status) ? prev.filter(s => s !== status) : [...prev, status]
+        );
     };
 
     return (
         <Box mt={2}>
-            {readOnly && (
+            <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1} sx={{ mb: 2 }}>
+                <Typography variant="body2" color="text.secondary" sx={{ mr: 0.5 }}>Show:</Typography>
+                <ToggleButtonGroup
+                    value={statusListFilter}
+                    exclusive
+                    onChange={(e, v) => v != null && setStatusListFilter(v)}
+                    size="small"
+                >
+                    {STATUS_OPTIONS.map(opt => (
+                        <ToggleButton key={opt.value} value={opt.value} aria-label={opt.label}>
+                            {opt.label}
+                        </ToggleButton>
+                    ))}
+                </ToggleButtonGroup>
                 <Button
                     variant="outlined"
                     startIcon={<FileDownloadIcon />}
-                    onClick={handleDownloadExport}
+                    onClick={() => setExportDialogOpen(true)}
                     size="small"
-                    sx={{ mb: 2, color: '#4caf50', borderColor: '#4caf50', '&:hover': { borderColor: '#66bb6a', bgcolor: 'rgba(76, 175, 80, 0.08)' } }}
+                    disabled={exportLoading}
+                    sx={{ ml: 1, color: '#4caf50', borderColor: '#4caf50', '&:hover': { borderColor: '#66bb6a', bgcolor: 'rgba(76, 175, 80, 0.08)' } }}
                 >
-                    Download participants Excel
+                    {exportLoading ? 'Exporting...' : 'Export Excel'}
                 </Button>
-            )}
+            </Stack>
+
+            <Dialog open={exportDialogOpen} onClose={() => setExportDialogOpen(false)} maxWidth="xs" fullWidth>
+                <DialogTitle>Export participants to Excel</DialogTitle>
+                <DialogContent>
+                    <FormControl component="fieldset" sx={{ mt: 1, display: 'block' }}>
+                        <FormLabel component="legend">Application type</FormLabel>
+                        <RadioGroup row value={exportApplicationType} onChange={(e) => setExportApplicationType(e.target.value)}>
+                            <FormControlLabel value="all" control={<Radio />} label="All" />
+                            <FormControlLabel value="individual" control={<Radio />} label="Individual" />
+                            <FormControlLabel value="team" control={<Radio />} label="Team" />
+                        </RadioGroup>
+                    </FormControl>
+                    <FormControl component="fieldset" sx={{ mt: 2, display: 'block' }}>
+                        <FormLabel component="legend">Include statuses</FormLabel>
+                        <Stack direction="row" flexWrap="wrap" sx={{ mt: 0.5 }}>
+                            {EXPORT_STATUSES.map(s => (
+                                <FormControlLabel
+                                    key={s}
+                                    control={<Checkbox checked={exportStatuses.includes(s)} onChange={() => toggleExportStatus(s)} />}
+                                    label={s.charAt(0).toUpperCase() + s.slice(1)}
+                                />
+                            ))}
+                        </Stack>
+                    </FormControl>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setExportDialogOpen(false)}>Cancel</Button>
+                    <Button variant="contained" onClick={handleExportFromDialog} disabled={exportLoading} startIcon={<FileDownloadIcon />}>
+                        {exportLoading ? 'Exporting...' : 'Export'}
+                    </Button>
+                </DialogActions>
+            </Dialog>
             {/* Individual Applicants */}
-            {hasIndividuals && (
+            {(hasIndividuals || statusListFilter !== 'all') && (
                 <Accordion defaultExpanded>
                     <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                         <Typography variant="subtitle2" fontWeight={600} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                             <PersonIcon sx={{ fontSize: 18 }} />
-                            Individual Applicants ({individualApplicants.length})
+                            Individual Applicants ({filteredIndividuals.length})
                         </Typography>
                     </AccordionSummary>
                     <AccordionDetails>
                         <Stack spacing={1}>
-                            {individualApplicants.map((applicant) => (
+                            {filteredIndividuals.length === 0 ? (
+                                <Typography variant="body2" color="text.secondary">No applicants match the selected status.</Typography>
+                            ) : filteredIndividuals.map((applicant) => (
                                 <Paper
                                     key={applicant.id}
                                     variant="outlined"
@@ -244,44 +338,48 @@ export default function ApplicantsInfoPanel({ projectId, readOnly = false }) {
                                         )}
                                         {!readOnly && (
                                             <>
-                                                <Tooltip title={applicant.status === 'accepted' ? 'Already accepted' : 'Accept'}>
-                                                    <span>
-                                                        <IconButton
-                                                            size="small"
-                                                            color="success"
-                                                            onClick={() => handleAcceptIndividual(applicant.user_id)}
-                                                            disabled={applicant.status === 'accepted'}
-                                                            sx={{
-                                                                opacity: applicant.status === 'accepted' ? 0.5 : 1,
-                                                                '&.Mui-disabled': {
-                                                                    color: 'success.main',
-                                                                    opacity: 0.5
-                                                                }
-                                                            }}
-                                                        >
-                                                            <CheckCircleIcon fontSize="small" />
-                                                        </IconButton>
-                                                    </span>
-                                                </Tooltip>
-                                                <Tooltip title={applicant.status === 'rejected' ? 'Already rejected' : 'Reject'}>
-                                                    <span>
-                                                        <IconButton
-                                                            size="small"
-                                                            color="error"
-                                                            onClick={() => handleRejectIndividual(applicant.user_id)}
-                                                            disabled={applicant.status === 'rejected'}
-                                                            sx={{
-                                                                opacity: applicant.status === 'rejected' ? 0.5 : 1,
-                                                                '&.Mui-disabled': {
-                                                                    color: 'error.main',
-                                                                    opacity: 0.5
-                                                                }
-                                                            }}
-                                                        >
-                                                            <CancelIcon fontSize="small" />
-                                                        </IconButton>
-                                                    </span>
-                                                </Tooltip>
+                                                {applicant.status !== 'withdrawn' && (
+                                                    <>
+                                                        <Tooltip title={applicant.status === 'accepted' ? 'Awaiting applicant confirm' : applicant.status === 'confirmed' ? 'Confirmed' : 'Accept'}>
+                                                            <span>
+                                                                <IconButton
+                                                                    size="small"
+                                                                    color="success"
+                                                                    onClick={() => handleAcceptIndividual(applicant.user_id)}
+                                                                    disabled={applicant.status === 'accepted' || applicant.status === 'confirmed'}
+                                                                    sx={{
+                                                                        opacity: (applicant.status === 'accepted' || applicant.status === 'confirmed') ? 0.5 : 1,
+                                                                        '&.Mui-disabled': {
+                                                                            color: 'success.main',
+                                                                            opacity: 0.5
+                                                                        }
+                                                                    }}
+                                                                >
+                                                                    <CheckCircleIcon fontSize="small" />
+                                                                </IconButton>
+                                                            </span>
+                                                        </Tooltip>
+                                                        <Tooltip title={applicant.status === 'confirmed' ? 'Confirmed – cannot change' : applicant.status === 'rejected' ? 'Already rejected' : 'Reject'}>
+                                                            <span>
+                                                                <IconButton
+                                                                    size="small"
+                                                                    color="error"
+                                                                    onClick={() => handleRejectIndividual(applicant.user_id)}
+                                                                    disabled={applicant.status === 'rejected' || applicant.status === 'confirmed'}
+                                                                    sx={{
+                                                                        opacity: (applicant.status === 'rejected' || applicant.status === 'confirmed') ? 0.5 : 1,
+                                                                        '&.Mui-disabled': {
+                                                                            color: 'error.main',
+                                                                            opacity: 0.5
+                                                                        }
+                                                                    }}
+                                                                >
+                                                                    <CancelIcon fontSize="small" />
+                                                                </IconButton>
+                                                            </span>
+                                                        </Tooltip>
+                                                    </>
+                                                )}
                                                 <Tooltip title="Delete Application">
                                                     <IconButton
                                                         size="small"
@@ -312,17 +410,19 @@ export default function ApplicantsInfoPanel({ projectId, readOnly = false }) {
             )}
 
             {/* Team Applicants */}
-            {hasTeams && (
+            {(hasTeams || statusListFilter !== 'all') && (
                 <Accordion defaultExpanded>
                     <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                         <Typography variant="subtitle2" fontWeight={600}>
                             <EmojiEvents sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18, color: '#ffd700' }} />
-                            Team Applicants ({teamApplicants.length})
+                            Team Applicants ({filteredTeams.length})
                         </Typography>
                     </AccordionSummary>
                     <AccordionDetails>
                         <Stack spacing={2}>
-                            {teamApplicants.map((teamApp) => (
+                            {filteredTeams.length === 0 ? (
+                                <Typography variant="body2" color="text.secondary">No team applicants match the selected status.</Typography>
+                            ) : filteredTeams.map((teamApp) => (
                                 <Paper
                                     key={teamApp.id}
                                     variant="outlined"
@@ -350,44 +450,48 @@ export default function ApplicantsInfoPanel({ projectId, readOnly = false }) {
                                             )}
                                             {!readOnly && (
                                                 <>
-                                                    <Tooltip title={teamApp.status === 'accepted' ? 'Already accepted' : 'Accept Team'}>
-                                                        <span>
-                                                            <IconButton
-                                                                size="small"
-                                                                color="success"
-                                                                onClick={() => handleAcceptTeam(teamApp.team)}
-                                                                disabled={teamApp.status === 'accepted'}
-                                                                sx={{
-                                                                    opacity: teamApp.status === 'accepted' ? 0.5 : 1,
-                                                                    '&.Mui-disabled': {
-                                                                        color: 'success.main',
-                                                                        opacity: 0.5
-                                                                    }
-                                                                }}
-                                                            >
-                                                                <CheckCircleIcon fontSize="small" />
-                                                            </IconButton>
-                                                        </span>
-                                                    </Tooltip>
-                                                    <Tooltip title={teamApp.status === 'rejected' ? 'Already rejected' : 'Reject Team'}>
-                                                        <span>
-                                                            <IconButton
-                                                                size="small"
-                                                                color="error"
-                                                                onClick={() => handleRejectTeam(teamApp.team)}
-                                                                disabled={teamApp.status === 'rejected'}
-                                                                sx={{
-                                                                    opacity: teamApp.status === 'rejected' ? 0.5 : 1,
-                                                                    '&.Mui-disabled': {
-                                                                        color: 'error.main',
-                                                                        opacity: 0.5
-                                                                    }
-                                                                }}
-                                                            >
-                                                                <CancelIcon fontSize="small" />
-                                                            </IconButton>
-                                                        </span>
-                                                    </Tooltip>
+                                                    {teamApp.status !== 'withdrawn' && (
+                                                        <>
+                                                            <Tooltip title={teamApp.status === 'accepted' ? 'Awaiting team confirm' : teamApp.status === 'confirmed' ? 'Confirmed' : 'Accept Team'}>
+                                                                <span>
+                                                                    <IconButton
+                                                                        size="small"
+                                                                        color="success"
+                                                                        onClick={() => handleAcceptTeam(teamApp.team)}
+                                                                        disabled={teamApp.status === 'accepted' || teamApp.status === 'confirmed'}
+                                                                        sx={{
+                                                                            opacity: (teamApp.status === 'accepted' || teamApp.status === 'confirmed') ? 0.5 : 1,
+                                                                            '&.Mui-disabled': {
+                                                                                color: 'success.main',
+                                                                                opacity: 0.5
+                                                                            }
+                                                                        }}
+                                                                    >
+                                                                        <CheckCircleIcon fontSize="small" />
+                                                                    </IconButton>
+                                                                </span>
+                                                            </Tooltip>
+                                                            <Tooltip title={teamApp.status === 'confirmed' ? 'Confirmed – cannot change' : teamApp.status === 'rejected' ? 'Already rejected' : 'Reject Team'}>
+                                                                <span>
+                                                                    <IconButton
+                                                                        size="small"
+                                                                        color="error"
+                                                                        onClick={() => handleRejectTeam(teamApp.team)}
+                                                                        disabled={teamApp.status === 'rejected' || teamApp.status === 'confirmed'}
+                                                                        sx={{
+                                                                            opacity: (teamApp.status === 'rejected' || teamApp.status === 'confirmed') ? 0.5 : 1,
+                                                                            '&.Mui-disabled': {
+                                                                                color: 'error.main',
+                                                                                opacity: 0.5
+                                                                            }
+                                                                        }}
+                                                                    >
+                                                                        <CancelIcon fontSize="small" />
+                                                                    </IconButton>
+                                                                </span>
+                                                            </Tooltip>
+                                                        </>
+                                                    )}
                                                     <Tooltip title="Delete Team Application">
                                                         <IconButton
                                                             size="small"
@@ -461,16 +565,11 @@ export default function ApplicantsInfoPanel({ projectId, readOnly = false }) {
             {/* Summary Stats */}
             <Box mt={2} p={1.5} bgcolor="rgba(0,0,0,0.02)" borderRadius={1}>
                 <Typography variant="caption" color="text.secondary">
-                    <strong>Total Applicants:</strong> {individualApplicants.length} individual + {teamApplicants.length} team(s)
+                    <strong>{statusListFilter === 'all' ? 'Total' : 'Filtered'} Applicants:</strong> {filteredIndividuals.length} individual + {filteredTeams.length} team(s)
                 </Typography>
                 <br />
                 <Typography variant="caption" color="text.secondary">
-                    <strong>Total Members:</strong> {
-                        individualApplicants.filter(a => a.status === 'accepted').length +
-                        teamApplicants.reduce((sum, team) =>
-                            team.status === 'accepted' ? sum + (team.team_members?.length || 0) : sum, 0
-                        )
-                    } accepted
+                    <strong>Total (all statuses):</strong> {individualApplicants.length} individual + {teamApplicants.length} team(s)
                 </Typography>
             </Box>
 

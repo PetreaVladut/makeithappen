@@ -41,6 +41,8 @@ class ActivityLog(models.Model):
         ('application_withdrawn', 'Application Withdrawn'),
         ('application_accepted', 'Application Accepted'),
         ('application_rejected', 'Application Rejected'),
+        ('application_confirmed', 'Application Confirmed (by applicant)'),
+        ('application_refused', 'Application Refused (by applicant)'),
         ('team_created', 'Team Created'),
         ('team_joined', 'Team Joined'),
         ('team_left', 'Team Left'),

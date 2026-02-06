@@ -1,9 +1,10 @@
 // src/api/posts.js
 import axios from "axios";
+import { API_BASE } from "../../../../../Auth/Utilities/contants.js";
 
 // Fetch industry options
 export const fetchIndustries = async () => {
-    const res = await fetch("/api/posts/industries/");
+    const res = await fetch(`${API_BASE}/posts/industries/`);
     if (!res.ok) {
         throw new Error("Failed to fetch industries");
     }
@@ -13,7 +14,7 @@ export const fetchIndustries = async () => {
 // Get current user info
 export const fetchUserInfo = async () => {
     const token = localStorage.getItem("accessToken");
-    const res = await axios.get("/api/auth/me/", {
+    const res = await axios.get(`${API_BASE}/auth/me/`, {
         headers: { Authorization: `Bearer ${token}` }
     });
     return res.data;
@@ -25,7 +26,7 @@ export const createPost = async (payload) => {
 
     const isFormData = payload instanceof FormData;
 
-    const res = await axios.post("/api/posts/create/", payload, {
+    const res = await axios.post(`${API_BASE}/posts/create/`, payload, {
         headers: {
             Authorization: `Bearer ${token}`,
             ...(isFormData
@@ -38,15 +39,15 @@ export const createPost = async (payload) => {
 };
 
 // Update an existing post
-export const updatePost = async (postId, payload) => {
+// options.skipNotifications: if true, backend will not notify owner or participants (admin silent edit)
+export const updatePost = async (postId, payload, options = {}) => {
     const token = localStorage.getItem("accessToken");
 
     const isFormData = payload instanceof FormData;
+    const query = options.skipNotifications ? "?skip_notifications=true" : "";
+    const url = `${API_BASE}/posts/update/${postId}/${query}`;
 
-    // Use PUT request for updates
-    // Note: If using FormData with PUT in Django/DRF, sometimes it's tricky. 
-    // Usually standard multipart/form-data works fine with DRF if Parsers are set right.
-    const res = await axios.put(`/api/posts/update/${postId}/`, payload, {
+    const res = await axios.put(url, payload, {
         headers: {
             Authorization: `Bearer ${token}`,
             ...(isFormData ? {} : { "Content-Type": "application/json" }), // Let axios handle FormData content-type (boundary)
@@ -59,7 +60,7 @@ export const updatePost = async (postId, payload) => {
 // Fetch list of initiators (for delegate role to post on behalf of)
 export const fetchInitiators = async () => {
     const token = localStorage.getItem("accessToken");
-    const res = await axios.get("/api/auth/initiators/", {
+    const res = await axios.get(`${API_BASE}/auth/initiators/`, {
         headers: { Authorization: `Bearer ${token}` }
     });
     return res.data;
@@ -68,7 +69,7 @@ export const fetchInitiators = async () => {
 // Fetch UVT project categories (for UVT collective project form)
 export const fetchUvtCategories = async () => {
     const token = localStorage.getItem("accessToken");
-    const res = await fetch("/api/posts/uvt-categories/", {
+    const res = await fetch(`${API_BASE}/posts/uvt-categories/`, {
         headers: { Authorization: `Bearer ${token}` },
     });
     if (!res.ok) throw new Error("Failed to fetch UVT categories");

@@ -1,5 +1,6 @@
 from django.core.mail import send_mail
 from datetime import datetime
+from django.utils.timezone import now
 from django.shortcuts import render
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -11,36 +12,60 @@ from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
 from io import BytesIO
 from backend import settings
-from posts.views import send_notification
+from posts.views import send_notification, user_eligible_for_uvt_post, _normalize_faculty_for_match, _uvt_restrictions_list, _post_allowed_faculties
 from posts.models import TeamMember, Team
 from authmain.models import UserProfile
 
 
+def _log_application_action(request, action, description, request_data=None, response_data=None):
+    """Write an activity log entry for application-related actions (inscrieri, acceptari, etc.) with JSON details."""
+    from authmain.models import ActivityLog
+    from authmain.utils import get_client_ip
+    ActivityLog.objects.create(
+        user=request.user,
+        action=action,
+        description=description,
+        ip_address=get_client_ip(request),
+        user_agent=(request.META.get('HTTP_USER_AGENT') or '')[:255],
+        method=request.method,
+        path=request.path,
+        status_code=200,
+        request_data=request_data,
+        response_data=response_data,
+    )
+
+
 def _check_uvt_eligibility(profile, idea):
     """
-    Check if a user profile meets the idea's uvt_restrictions.
+    Check if a user profile meets the idea's uvt_restrictions (post-level).
+    Uses normalized list (handles uvt_restrictions stored as one dict or list of dicts) and normalized faculty match.
     Returns (allowed: bool, reason: str). reason is only set when allowed is False.
     """
-    if not idea.uvt_restrictions:
+    restrictions_list = _uvt_restrictions_list(getattr(idea, 'uvt_restrictions', None))
+    if not restrictions_list:
         return True, ""
     if not profile:
         return False, "Profile is missing or incomplete."
     user_faculty = (profile.faculty or '').strip()
+    user_faculty_norm = _normalize_faculty_for_match(user_faculty)
     user_spec = (profile.specialization or '').strip()
     user_study_type = (profile.study_type or '').strip()
     user_year = (profile.study_year or '').strip() if getattr(profile, 'study_year', None) else ''
-    for restriction in idea.uvt_restrictions:
-        if not isinstance(restriction, dict):
-            continue
+    for restriction in restrictions_list:
         r_faculty = (restriction.get('faculty') or '').strip()
-        if not user_faculty or not r_faculty or user_faculty.lower() != r_faculty.lower():
+        if not user_faculty_norm or not r_faculty:
+            continue
+        if _normalize_faculty_for_match(r_faculty) != user_faculty_norm:
             continue
         r_study_type = (restriction.get('study_type') or '').strip()
-        if r_study_type and user_study_type.lower() != r_study_type.lower():
+        if r_study_type and _normalize_faculty_for_match(user_study_type) != _normalize_faculty_for_match(r_study_type):
             continue
-        allowed_specs = [s.strip().lower() for s in (restriction.get('specializations') or []) if isinstance(s, str)]
-        if allowed_specs and (not user_spec or user_spec.lower() not in allowed_specs):
-            continue
+        allowed_specs = [s.strip() for s in (restriction.get('specializations') or []) if isinstance(s, str) and s.strip()]
+        if allowed_specs:
+            user_spec_norm = _normalize_faculty_for_match(user_spec)
+            allowed_specs_norm = {_normalize_faculty_for_match(s) for s in allowed_specs}
+            if not user_spec_norm or user_spec_norm not in allowed_specs_norm:
+                continue
         allowed_years = restriction.get('years') or []
         if allowed_years and (not user_year or str(user_year).strip() not in [str(y).strip() for y in allowed_years]):
             continue
@@ -51,20 +76,41 @@ def _check_uvt_eligibility(profile, idea):
     )
 
 
+def _has_uvt_academic_context(user, profile=None):
+    """True if user has academic context (faculty, study_type, study_program, specialization, study_year) so they can be treated as eligible for UVT projects by faculty."""
+    profile = profile or getattr(user, 'profile', None)
+    if not profile:
+        return False
+    sy = getattr(profile, 'study_year', None)
+    study_year_ok = sy is not None and str(sy).strip() != ''
+    return bool(
+        (getattr(profile, 'faculty', None) or '').strip()
+        and (getattr(profile, 'study_type', None) or '').strip()
+        and (getattr(profile, 'study_program', None) or '').strip()
+        and (getattr(profile, 'specialization', None) or '').strip()
+        and study_year_ok
+    )
+
+
 def check_can_apply_to_uvt_idea(user, idea):
     """
     Check if user can apply to a UVT collective idea (eligibility: UVT student + faculty/email).
     Idea must be loaded with select_related('uvt_category').
+    Initiators with UVT academic context (university/email) can apply to projects for their faculty like students.
     Returns (can_apply: bool, error_message: str | None). error_message is set only when can_apply is False.
     """
     if not getattr(idea, 'is_uvt_collective', False):
         return True, None
     profile = getattr(user, 'profile', None)
-    if profile and profile.role == 'initiator':
+    # Block initiators only if they do not have UVT academic context; those with context are eligible by faculty like students
+    if profile and profile.role == 'initiator' and not _has_uvt_academic_context(user, profile):
         return False, "Initiators cannot apply to UVT Collective projects. You can apply to normal projects."
+    # Same as frontend: allow either classic UVT identity (university/email) or initiator with full academic profile (faculty, study_type, study_program, specialization, study_year)
     is_uvt_student = (
-        profile and profile.university and 'west university' in (profile.university or '').lower()
-    ) or (user.email and (user.email or '').strip().lower().endswith('@e-uvt.ro'))
+        (profile and profile.university and 'west university' in (profile.university or '').lower())
+        or (user.email and (user.email or '').strip().lower().endswith('@e-uvt.ro'))
+        or (profile and profile.role == 'initiator' and _has_uvt_academic_context(user, profile))
+    )
     if not is_uvt_student:
         return False, "This project is exclusively for students from West University of Timisoara."
     # Email in category's allowed_apply_emails → allowed regardless of faculty/spec/year
@@ -77,15 +123,15 @@ def check_can_apply_to_uvt_idea(user, idea):
         cat_allowed_set = set((e or '').strip().lower() for e in raw_allowed if e)
         if user_email and user_email in cat_allowed_set:
             return True, None
-    # Else check faculty/spec/year restrictions
-    if not idea.uvt_restrictions:
-        return True, None
-    allowed, reason = _check_uvt_eligibility(profile, idea)
-    if allowed:
-        return True, None
-    return False, (
-        reason or "Your faculty, specialization or year is not eligible for this project."
-    )
+    # Faculty/category visibility: same rules as uvt-collective list (faculty, ALL_UVT, null, or allowed_apply_emails)
+    if not user_eligible_for_uvt_post(user, idea):
+        return False, "This project is not open to your faculty."
+    # If post has uvt_restrictions (faculty/spec/year), they must match (use same normalized list as visibility)
+    if _uvt_restrictions_list(getattr(idea, 'uvt_restrictions', None)):
+        allowed, reason = _check_uvt_eligibility(profile, idea)
+        if not allowed:
+            return False, (reason or "Your faculty, specialization or year is not eligible for this project.")
+    return True, None
 
 
 def check_profile_complete(user):
@@ -138,23 +184,78 @@ def check_profile_complete_endpoint(request):
     return Response(payload)
 
 def actualizeaza_nr_de_utilizatori(idea):
-    # Count individual accepted applications
-    numar_acceptati_individual = IdeaApplication.objects.filter(idea_post=idea, status='accepted').count()
-    
-    # Count members from accepted team applications
+    # Count only CONFIRMED applications (applicant confirmed acceptance); 'accepted' = offer extended, slot not taken yet
+    numar_acceptati_individual = IdeaApplication.objects.filter(idea_post=idea, status='confirmed').count()
     numar_acceptati_echipe = 0
-    team_applications_accepted = TeamApplication.objects.filter(idea_post=idea, status='accepted')
-    for team_app in team_applications_accepted:
+    for team_app in TeamApplication.objects.filter(idea_post=idea, status='confirmed').select_related('team'):
         numar_acceptati_echipe += TeamMember.objects.filter(team=team_app.team).count()
-    
-    # Total accepted members
     total_acceptati = numar_acceptati_individual + numar_acceptati_echipe
     IdeaPost.objects.filter(id=idea.id).update(nr_de_utilizatori=total_acceptati)
+
+
+def _count_user_applications_in_category(user, category_id):
+    """
+    Count how many active (pending, accepted, confirmed) applications the user has in this category
+    across BOTH individual and team applications. Withdrawn/rejected do not count (user can re-apply).
+    """
+    if not category_id:
+        return 0
+    ind = IdeaApplication.objects.filter(
+        user=user,
+        idea_post__uvt_category_id=category_id,
+        status__in=['pending', 'accepted', 'confirmed']
+    ).count()
+    user_team_ids = TeamMember.objects.filter(user=user).values_list('team_id', flat=True)
+    team_apps = TeamApplication.objects.filter(
+        idea_post__uvt_category_id=category_id,
+        status__in=['pending', 'accepted', 'confirmed'],
+        team_id__in=user_team_ids
+    ).count()
+    return ind + team_apps
+
+
+def _count_user_confirmed_projects_in_category(user, category_id):
+    """
+    Count how many distinct projects the user has in 'confirmed' state in this category
+    (individual confirmed + team confirmed). Used to enforce max_confirm_acceptance_projects.
+    """
+    if not category_id:
+        return 0
+    idea_ids = set(
+        IdeaApplication.objects.filter(
+            user=user,
+            status='confirmed',
+            idea_post__uvt_category_id=category_id
+        ).values_list('idea_post_id', flat=True)
+    )
+    try:
+        team = TeamMember.objects.select_related('team').get(user=user).team
+        team_idea_ids = TeamApplication.objects.filter(
+            team=team,
+            status='confirmed',
+            idea_post__uvt_category_id=category_id
+        ).values_list('idea_post_id', flat=True)
+        idea_ids.update(team_idea_ids)
+    except TeamMember.DoesNotExist:
+        pass
+    return len(idea_ids)
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def apply_to_idea(request, idea_id):
     idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
+    # For UVT collective: hard block if post has faculty restriction and user's faculty is not in that set
+    if getattr(idea, 'is_uvt_collective', False):
+        post_faculties = _post_allowed_faculties(idea)
+        if post_faculties:
+            profile = getattr(request.user, 'profile', None)
+            user_faculty_norm = _normalize_faculty_for_match(getattr(profile, 'faculty', None) or '') if profile else ''
+            if user_faculty_norm not in post_faculties:
+                return Response({
+                    "error": "This project is not open to your faculty.",
+                    "details": "This project is not open to your faculty.",
+                }, status=status.HTTP_403_FORBIDDEN)
     # Initiators cannot apply to their own project; admins can apply to projects they created
     profile = getattr(request.user, 'profile', None)
     if profile and profile.role == 'initiator':
@@ -162,8 +263,28 @@ def apply_to_idea(request, idea_id):
             return Response({
                 "error": "You cannot apply to your own project as an initiator."
             }, status=status.HTTP_403_FORBIDDEN)
-    if IdeaApplication.objects.filter(user=request.user, idea_post=idea).exists():
-        return Response({"error": "You have already applied to this idea."}, status=400)
+    existing = IdeaApplication.objects.filter(user=request.user, idea_post=idea).first()
+    if existing and existing.status in ('pending', 'accepted', 'confirmed'):
+        return Response({
+            "error": "You have already applied to this idea.",
+            "current_status": existing.status,
+        }, status=400)
+
+    category = getattr(idea, 'uvt_category', None)
+    if category and getattr(category, 'max_applications_per_applicant', None) is not None:
+        max_apps = category.max_applications_per_applicant
+        current_count = _count_user_applications_in_category(request.user, category.id)
+        if current_count >= max_apps:
+            return Response({
+                "error": f"In this category you can apply to at most {max_apps} project(s) (individual + team). You already have {current_count} active application(s). Withdraw one or leave a team to free a slot."
+            }, status=400)
+    if category and getattr(category, 'max_confirm_acceptance_projects', None) is not None:
+        max_confirm = category.max_confirm_acceptance_projects
+        confirmed_count = _count_user_confirmed_projects_in_category(request.user, category.id)
+        if confirmed_count >= max_confirm:
+            return Response({
+                "error": f"In this category you can confirm at most {max_confirm} project(s). You have already confirmed {confirmed_count}. You cannot apply to more projects in this category."
+            }, status=400)
 
     # Check if profile is complete
     is_complete, missing_fields = check_profile_complete(request.user)
@@ -174,12 +295,12 @@ def apply_to_idea(request, idea_id):
             "message": "Please complete your profile before applying. Missing fields: " + ", ".join(missing_fields)
         }, status=status.HTTP_400_BAD_REQUEST)
     
-    # Check UVT collective eligibility (incl. allowed_apply_emails) via shared helper
+    # Check UVT collective eligibility: block if not eligible (always 403 when can_apply is False)
     can_apply, uvt_error = check_can_apply_to_uvt_idea(request.user, idea)
-    if not can_apply and uvt_error:
+    if not can_apply:
         return Response({
-            "error": uvt_error,
-            "details": uvt_error,
+            "error": uvt_error or "You are not eligible to apply to this project.",
+            "details": uvt_error or "You are not eligible to apply to this project.",
         }, status=status.HTTP_403_FORBIDDEN)
 
     # Check application deadline
@@ -197,17 +318,35 @@ def apply_to_idea(request, idea_id):
         return Response({"error": f"Applications for this project closed on {deadline}."}, status=400)
     
     answers = request.data.get('answers', [])
+    # Re-activate existing withdrawn/rejected application instead of creating a new record
+    if existing and existing.status in ('withdrawn', 'rejected'):
+        existing.status = 'pending'
+        existing.answers = answers or existing.answers
+        existing.accepted_at = None
+        existing.save(update_fields=['status', 'answers', 'accepted_at'])
+        application = existing
+        actualizeaza_nr_de_utilizatori(idea)
+        serializer = IdeaApplicationSerializer(application)
+        send_notification(application.user, f"You have successfully re-applied to the project: '{idea.nume}'")
+        applicant_name = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username
+        send_notification(
+            idea.user,
+            f"New application received! {applicant_name} ({request.user.username}) has re-applied to your project: '{idea.nume}'. Review their application in your dashboard.",
+            subject=f"New Application - {idea.nume}"
+        )
+        _log_application_action(request, 'application_submitted', f"Re-applied to project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'applicant_user_id': request.user.id, 'applicant_username': request.user.username, 'application_id': application.id, 'status': 'pending', 're_applied': True})
+        return Response(serializer.data, status=200)
+    # New application
     application = IdeaApplication.objects.create(user=request.user, idea_post=idea, answers=answers)
     serializer = IdeaApplicationSerializer(application)
     send_notification(application.user, f"You have successfully applied to the project: '{idea.nume}'")
-    # Notify the project initiator about the new application
     applicant_name = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username
     send_notification(
-        idea.user, 
+        idea.user,
         f"New application received! {applicant_name} ({request.user.username}) has applied to your project: '{idea.nume}'. Review their application in your dashboard.",
         subject=f"New Application - {idea.nume}"
     )
-    
+    _log_application_action(request, 'application_submitted', f"Applied to project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'applicant_user_id': request.user.id, 'applicant_username': request.user.username, 'application_id': application.id, 'status': 'pending'})
     return Response(serializer.data, status=201)
 
 @api_view(['GET'])
@@ -220,50 +359,66 @@ def get_applicants_for_idea(request, idea_id):
     serializer = IdeaApplicationSerializer(applications, many=True)
     return Response(serializer.data)
 
+def _application_payload(app, application_type, team_name=None, idea=None):
+    """Build one application entry for my-applications; idea must be loaded with uvt_category for deadline."""
+    payload = {
+        "idea_id": app.idea_post_id,
+        "status": app.status,
+        "applied_at": app.applied_at,
+        "application_type": application_type,
+        "accepted_at": app.accepted_at.isoformat() if getattr(app, 'accepted_at', None) else None,
+    }
+    if team_name is not None:
+        payload["team_name"] = team_name
+    if app.status == 'accepted' and getattr(app, 'accepted_at', None):
+        idea = idea or getattr(app, 'idea_post', None)
+        cat = getattr(idea, 'uvt_category', None) if idea else None
+        if cat:
+            hours = getattr(cat, 'acceptance_deadline_hours', None)
+            if hours is None:
+                hours = 48
+            if hours and hours > 0:
+                from datetime import timedelta
+                deadline = app.accepted_at + timedelta(hours=hours)
+                remaining = (deadline - now()).total_seconds()
+                payload["acceptance_deadline_hours"] = hours
+                payload["acceptance_deadline_utc"] = deadline.isoformat()
+                payload["remaining_seconds"] = max(0, int(remaining))
+    return payload
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_user_applied_ideas(request):
-    # Get individual applications
-    applications = IdeaApplication.objects.filter(user=request.user)
-    data = [
-        {
-            "idea_id": app.idea_post.id,
-            "status": app.status,
-            "applied_at": app.applied_at,
-            "application_type": "individual",
-        }
-        for app in applications
-    ]
-    
-    # Get team applications if user is part of a team
+    # Individual applications (load idea with category for accepted deadline)
+    applications = IdeaApplication.objects.filter(user=request.user).select_related('idea_post', 'idea_post__uvt_category')
+    data = [_application_payload(app, "individual", idea=app.idea_post) for app in applications]
+
     try:
         team_member = TeamMember.objects.select_related('team').get(user=request.user)
-        team_applications = TeamApplication.objects.filter(team=team_member.team)
+        team_applications = TeamApplication.objects.filter(team=team_member.team).select_related('idea_post', 'idea_post__uvt_category')
         for app in team_applications:
-            data.append({
-                "idea_id": app.idea_post.id,
-                "status": app.status,
-                "applied_at": app.applied_at,
-                "application_type": "team",
-                "team_name": team_member.team.name,
-            })
+            data.append(_application_payload(app, "team", team_member.team.name, idea=app.idea_post))
     except TeamMember.DoesNotExist:
-        pass  # User is not part of a team
-    
+        pass
+
     return Response({"applications": data})
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def accept_applicant(request, idea_id, applicant_id):
-    idea = get_object_or_404(IdeaPost, id=idea_id)
-    # Only admin or project owner can accept applicants
+    idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
     if request.user.profile.role != 'admin' and idea.user != request.user:
         return Response({"error": "You do not have permission to modify this idea."}, status=403)
     application = get_object_or_404(IdeaApplication, idea_post=idea, user__id=applicant_id)
+    if application.status != 'pending':
+        return Response({"error": "Application is not pending."}, status=400)
     application.status = 'accepted'
+    application.accepted_at = now()
     application.save()
     actualizeaza_nr_de_utilizatori(idea)
-    send_notification(application.user, f"You have been accepted to the project: '{idea.nume}'")
+    send_notification(application.user, f"You have been accepted to the project: '{idea.nume}'. You can confirm or refuse this offer from your Applied projects.")
+    _log_application_action(request, 'application_accepted', f"Applicant {application.user.username} accepted for project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'applicant_user_id': application.user.id, 'applicant_username': application.user.username, 'application_id': application.id, 'status': 'accepted', 'accepted_by_user_id': request.user.id})
     return Response({"message": f"Applicant {application.user.username} has been accepted."})
 
 @api_view(['POST'])
@@ -278,6 +433,7 @@ def reject_applicant(request, idea_id, applicant_id):
     application.save()
     actualizeaza_nr_de_utilizatori(idea)
     send_notification(application.user, f"You have been rejected from the project: '{idea.nume}'")
+    _log_application_action(request, 'application_rejected', f"Applicant {application.user.username} rejected for project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'applicant_user_id': application.user.id, 'applicant_username': application.user.username, 'application_id': application.id, 'status': 'rejected', 'rejected_by_user_id': request.user.id})
     return Response({"message": f"Applicant {application.user.username} has been rejected."})
 
 @api_view(['GET'])
@@ -313,6 +469,17 @@ def mark_all_notifications_as_read(request):
 def apply_team_to_idea(request, idea_id):
     """Apply as a team to an idea post - only team leader can apply"""
     idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
+    # For UVT collective: hard block if post has faculty restriction and user's faculty is not in that set
+    if getattr(idea, 'is_uvt_collective', False):
+        post_faculties = _post_allowed_faculties(idea)
+        if post_faculties:
+            profile = getattr(request.user, 'profile', None)
+            user_faculty_norm = _normalize_faculty_for_match(getattr(profile, 'faculty', None) or '') if profile else ''
+            if user_faculty_norm not in post_faculties:
+                return Response({
+                    "error": "This project is not open to your faculty.",
+                    "details": "This project is not open to your faculty.",
+                }, status=status.HTTP_403_FORBIDDEN)
     # Initiators cannot apply to their own project; admins can apply to projects they created
     profile = getattr(request.user, 'profile', None)
     if profile and profile.role == 'initiator':
@@ -340,24 +507,11 @@ def apply_team_to_idea(request, idea_id):
             "message": "Please complete your profile before applying. Missing fields: " + ", ".join(missing_fields)
         }, status=status.HTTP_400_BAD_REQUEST)
     
-    # Check if this is a UVT collective project - initiators cannot apply; only UVT students can
+    # Check if this is a UVT collective project - eligibility via check_can_apply_to_uvt_idea (initiators with UVT academic context can apply for their faculty)
     if idea.is_uvt_collective:
-        profile = getattr(request.user, 'profile', None)
-        if profile and profile.role == 'initiator':
-            return Response({
-                "error": "Initiators cannot apply to UVT Collective projects. You can apply to normal projects."
-            }, status=status.HTTP_403_FORBIDDEN)
-        is_uvt_student = (
-            profile and 
-            profile.university and 
-            'west university' in profile.university.lower() or
-            (request.user.email and request.user.email.endswith('@e-uvt.ro'))
-        )
-        if not is_uvt_student:
-            return Response({
-                "error": "This project is exclusively for students from West University of Timisoara."
-            }, status=status.HTTP_403_FORBIDDEN)
-            
+        can_apply, uvt_error = check_can_apply_to_uvt_idea(request.user, idea)
+        if not can_apply:
+            return Response({"error": uvt_error or "You are not eligible to apply.", "details": uvt_error or "You are not eligible to apply."}, status=status.HTTP_403_FORBIDDEN)
         # All team members must meet eligibility (faculty, study type, specialization, year) or be in category's allowed_apply_emails
         category = getattr(idea, 'uvt_category', None)
         raw_allowed = getattr(category, 'allowed_apply_emails', None) if category else None
@@ -379,9 +533,28 @@ def apply_team_to_idea(request, idea_id):
                         "details": f"Team member {member_name} does not meet the eligibility criteria (faculty, study type, specialization or year). {reason}"
                     }, status=status.HTTP_403_FORBIDDEN)
     
-    # Check if team already applied
-    if TeamApplication.objects.filter(team=team, idea_post=idea).exists():
+    existing_team_app = TeamApplication.objects.filter(team=team, idea_post=idea).first()
+    if existing_team_app and existing_team_app.status in ('pending', 'accepted', 'confirmed'):
         return Response({"error": "Your team has already applied to this idea."}, status=400)
+
+    category = getattr(idea, 'uvt_category', None)
+    if category and getattr(category, 'max_applications_per_applicant', None) is not None:
+        max_apps = category.max_applications_per_applicant
+        team_members = TeamMember.objects.filter(team=team).select_related('user')
+        for member in team_members:
+            current_count = _count_user_applications_in_category(member.user, category.id)
+            if current_count >= max_apps:
+                member_name = (member.user.get_full_name() or member.user.username or 'Unknown').strip() or 'Unknown'
+                return Response({
+                    "error": f"In this category each person can have at most {max_apps} active application(s) (individual + team). Team member {member_name} already has {current_count}. They can withdraw an individual application or leave the team to free a slot."
+                }, status=400)
+    if category and getattr(category, 'max_confirm_acceptance_projects', None) is not None:
+        max_confirm = category.max_confirm_acceptance_projects
+        confirmed_count = _count_user_confirmed_projects_in_category(request.user, category.id)
+        if confirmed_count >= max_confirm:
+            return Response({
+                "error": f"In this category you can confirm at most {max_confirm} project(s). You have already confirmed {confirmed_count}. You cannot apply to more projects in this category."
+            }, status=400)
 
     # Check application deadline
     deadline = idea.data_final
@@ -397,8 +570,34 @@ def apply_team_to_idea(request, idea_id):
     if datetime.now().date() > deadline:
         return Response({"error": f"Applications for this project closed on {deadline}."}, status=400)
     
-    # Create team application
     answers = request.data.get('answers', [])
+    # Re-activate existing withdrawn/rejected team application instead of creating a new record
+    if existing_team_app and existing_team_app.status in ('withdrawn', 'rejected'):
+        existing_team_app.status = 'pending'
+        existing_team_app.answers = answers or existing_team_app.answers
+        existing_team_app.applied_by = request.user
+        existing_team_app.accepted_at = None
+        existing_team_app.save(update_fields=['status', 'answers', 'applied_by_id', 'accepted_at'])
+        application = existing_team_app
+        actualizeaza_nr_de_utilizatori(idea)
+        team_members = TeamMember.objects.filter(team=team).select_related('user')
+        for member in team_members:
+            send_notification(
+                member.user,
+                f"Your team '{team.name}' has re-applied to the project: '{idea.nume}'"
+            )
+        team_leader = TeamMember.objects.filter(team=team, is_leader=True).first()
+        leader_name = f"{team_leader.user.first_name} {team_leader.user.last_name}".strip() if team_leader else team.name
+        send_notification(
+            idea.user,
+            f"Team '{team.name}' (leader: {leader_name}) has re-applied to your project: '{idea.nume}'. Review their application in your dashboard.",
+            subject=f"New Application - {idea.nume}"
+        )
+        _log_application_action(request, 'application_submitted', f"Team '{team.name}' re-applied to project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'team_id': team.id, 'team_name': team.name, 'application_id': application.id, 'status': 'pending', 're_applied': True})
+        serializer = TeamApplicationSerializer(application)
+        return Response(serializer.data, status=200)
+    
+    # Create new team application
     application = TeamApplication.objects.create(
         team=team,
         idea_post=idea,
@@ -406,7 +605,6 @@ def apply_team_to_idea(request, idea_id):
         answers=answers
     )
     
-    # Notify all team members
     team_members = TeamMember.objects.filter(team=team).select_related('user')
     for member in team_members:
         send_notification(
@@ -414,7 +612,6 @@ def apply_team_to_idea(request, idea_id):
             f"Your team '{team.name}' has applied to the project: '{idea.nume}'"
         )
     
-    # Notify idea owner
     team_leader = TeamMember.objects.filter(team=team, is_leader=True).first()
     leader_name = f"{team_leader.user.first_name} {team_leader.user.last_name}".strip() if team_leader else team.name
     send_notification(
@@ -422,7 +619,7 @@ def apply_team_to_idea(request, idea_id):
         f"New team application received! Team '{team.name}' (led by {leader_name}) has applied to your project: '{idea.nume}'. Review their application in your dashboard.",
         subject=f"New Team Application - {idea.nume}"
     )
-    
+    _log_application_action(request, 'application_submitted', f"Team '{team.name}' applied to project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'team_id': team.id, 'team_name': team.name, 'application_id': application.id, 'status': 'pending'})
     serializer = TeamApplicationSerializer(application)
     return Response(serializer.data, status=201)
 
@@ -441,27 +638,23 @@ def get_team_applicants_for_idea(request, idea_id):
 @permission_classes([IsAuthenticated])
 def accept_team_applicant(request, idea_id, team_id):
     """Accept a team application"""
-    idea = get_object_or_404(IdeaPost, id=idea_id)
-    # Only admin or project owner can accept teams
+    idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
     if request.user.profile.role != 'admin' and idea.user != request.user:
         return Response({"error": "You do not have permission to modify this idea."}, status=403)
-    
     application = get_object_or_404(TeamApplication, idea_post=idea, team__id=team_id)
+    if application.status != 'pending':
+        return Response({"error": "Application is not pending."}, status=400)
     application.status = 'accepted'
+    application.accepted_at = now()
     application.save()
-    
-    # Update the number of users (count team members as accepted users)
-    team_members_count = TeamMember.objects.filter(team=application.team).count()
     actualizeaza_nr_de_utilizatori(idea)
-    
-    # Notify all team members
     team_members = TeamMember.objects.filter(team=application.team).select_related('user')
     for member in team_members:
         send_notification(
             member.user,
-            f"Your team '{application.team.name}' has been accepted to the project: '{idea.nume}'"
+            f"Your team '{application.team.name}' has been accepted to the project: '{idea.nume}'. You can confirm or refuse this offer from your Applied projects."
         )
-    
+    _log_application_action(request, 'application_accepted', f"Team '{application.team.name}' accepted for project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'team_id': application.team.id, 'team_name': application.team.name, 'application_id': application.id, 'status': 'accepted', 'accepted_by_user_id': request.user.id})
     return Response({"message": f"Team {application.team.name} has been accepted."})
 
 @api_view(['POST'])
@@ -486,7 +679,7 @@ def reject_team_applicant(request, idea_id, team_id):
             member.user,
             f"Your team '{application.team.name}' has been rejected from the project: '{idea.nume}'"
         )
-    
+    _log_application_action(request, 'application_rejected', f"Team '{application.team.name}' rejected for project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'team_id': application.team.id, 'team_name': application.team.name, 'application_id': application.id, 'status': 'rejected', 'rejected_by_user_id': request.user.id})
     return Response({"message": f"Team {application.team.name} has been rejected."})
 
 @api_view(['GET'])
@@ -529,41 +722,61 @@ def check_user_team_status(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def check_application_status(request, idea_id):
-    """Check if user has already applied to this idea (individually or as a team)"""
-    idea = get_object_or_404(IdeaPost, id=idea_id)
-    
-    # Check individual application
-    has_individual_application = IdeaApplication.objects.filter(
-        user=request.user, 
-        idea_post=idea
-    ).exists()
-    
-    # Check team application
+    """Check if user has already applied to this idea (individually or as a team); returns status for each.
+    Withdrawn/rejected count as 'can apply again' so has_*_application is True only for pending/accepted/confirmed."""
+    idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
+    individual_app = IdeaApplication.objects.filter(user=request.user, idea_post=idea).first()
+    active_statuses = ['pending', 'accepted', 'confirmed']
+    has_individual_application = individual_app is not None and individual_app.status in active_statuses
+    individual_application_status = individual_app.status if individual_app else None
     has_team_application = False
     team_application_status = None
     try:
         team_member = TeamMember.objects.select_related('team').get(user=request.user)
-        team_app = TeamApplication.objects.filter(
-            team=team_member.team, 
-            idea_post=idea
-        ).first()
+        team_app = TeamApplication.objects.filter(team=team_member.team, idea_post=idea).first()
         if team_app:
-            has_team_application = True
             team_application_status = team_app.status
+            has_team_application = team_app.status in active_statuses
     except TeamMember.DoesNotExist:
         pass
-    
-    return Response({
+    payload = {
         "has_individual_application": has_individual_application,
         "has_team_application": has_team_application,
+        "individual_application_status": individual_application_status,
         "team_application_status": team_application_status,
-        "has_any_application": has_individual_application or has_team_application
-    })
+        "has_any_application": has_individual_application or has_team_application,
+    }
+    cat = getattr(idea, 'uvt_category', None)
+    if cat and getattr(cat, 'max_confirm_acceptance_projects', None) is not None:
+        payload["category_max_confirm_acceptance"] = cat.max_confirm_acceptance_projects
+        payload["user_confirmed_count_in_category"] = _count_user_confirmed_projects_in_category(request.user, cat.id)
+    if individual_app and individual_app.status == 'accepted' and getattr(individual_app, 'accepted_at', None):
+        cat = getattr(idea, 'uvt_category', None)
+        if cat:
+            hours = getattr(cat, 'acceptance_deadline_hours', None) or 48
+            if hours and hours > 0:
+                from datetime import timedelta
+                deadline = individual_app.accepted_at + timedelta(hours=hours)
+                payload["remaining_seconds"] = max(0, int((deadline - now()).total_seconds()))
+    try:
+        tm = TeamMember.objects.select_related('team').get(user=request.user)
+        team_app = TeamApplication.objects.filter(team=tm.team, idea_post=idea).first()
+        if team_app and team_app.status == 'accepted' and getattr(team_app, 'accepted_at', None):
+            cat = getattr(idea, 'uvt_category', None)
+            if cat:
+                hours = getattr(cat, 'acceptance_deadline_hours', None) or 48
+                if hours and hours > 0:
+                    from datetime import timedelta
+                    deadline = team_app.accepted_at + timedelta(hours=hours)
+                    payload["team_remaining_seconds"] = max(0, int((deadline - now()).total_seconds()))
+    except TeamMember.DoesNotExist:
+        pass
+    return Response(payload)
 
 @api_view(['DELETE'])
 @permission_classes([IsAuthenticated])
 def delete_individual_application(request, idea_id, applicant_id):
-    """Delete an individual application (admin only)"""
+    """Withdraw an individual application (admin/owner). Record kept with status=withdrawn."""
     idea = get_object_or_404(IdeaPost, id=idea_id)
     
     # Check if user is admin or the idea owner
@@ -572,14 +785,14 @@ def delete_individual_application(request, idea_id, applicant_id):
     
     try:
         application = IdeaApplication.objects.get(idea_post=idea, user__id=applicant_id)
+        if application.status == 'confirmed':
+            return Response({"error": "A confirmed application cannot be withdrawn or modified."}, status=400)
         applicant_username = application.user.username
-        application.delete()
-        
-        # Update counts
+        application.status = 'withdrawn'
+        application.save(update_fields=['status'])
         actualizeaza_nr_de_utilizatori(idea)
-        
         return Response({
-            "message": f"Application from {applicant_username} has been deleted successfully."
+            "message": f"Application from {applicant_username} has been withdrawn."
         }, status=200)
     except IdeaApplication.DoesNotExist:
         return Response({"error": "Application not found."}, status=404)
@@ -587,23 +800,20 @@ def delete_individual_application(request, idea_id, applicant_id):
 @api_view(['DELETE'])
 @permission_classes([IsAuthenticated])
 def delete_team_application(request, idea_id, team_id):
-    """Delete a team application (admin only)"""
+    """Withdraw a team application (admin/owner). Record kept with status=withdrawn."""
     idea = get_object_or_404(IdeaPost, id=idea_id)
-    
-    # Check if user is admin or the idea owner
     if request.user.profile.role != 'admin' and idea.user != request.user:
         return Response({"error": "You do not have permission to delete this application."}, status=403)
-    
     try:
         application = TeamApplication.objects.get(idea_post=idea, team__id=team_id)
+        if application.status == 'confirmed':
+            return Response({"error": "A confirmed application cannot be withdrawn or modified."}, status=400)
         team_name = application.team.name
-        application.delete()
-        
-        # Update counts
+        application.status = 'withdrawn'
+        application.save(update_fields=['status'])
         actualizeaza_nr_de_utilizatori(idea)
-        
         return Response({
-            "message": f"Team application from {team_name} has been deleted successfully."
+            "message": f"Team application from {team_name} has been withdrawn."
         }, status=200)
     except TeamApplication.DoesNotExist:
         return Response({"error": "Team application not found."}, status=404)
@@ -619,16 +829,16 @@ def withdraw_individual_application(request, idea_id):
     try:
         application = IdeaApplication.objects.get(idea_post=idea, user=request.user)
         
-        # Only allow withdrawal if status is pending
+        if application.status == 'confirmed':
+            return Response({"error": "A confirmed application cannot be withdrawn."}, status=400)
         if application.status != 'pending':
-            return Response({"error": "You cannot withdraw an application that has already been processed."}, status=400)
-        
-        application.delete()
+            return Response({"error": "You cannot withdraw an application that has already been processed. Use Refuse offer for accepted offers."}, status=400)
+        application.status = 'withdrawn'
+        application.save(update_fields=['status'])
         actualizeaza_nr_de_utilizatori(idea)
-        
         send_notification(request.user, f"You have withdrawn your application from the project: '{idea.nume}'")
-        
-        return Response({"message": "Your application has been withdrawn successfully."}, status=200)
+        _log_application_action(request, 'application_withdrawn', f"Withdrew individual application from project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'applicant_user_id': request.user.id, 'application_id': application.id, 'status': 'withdrawn'})
+        return Response({"message": "Your application has been withdrawn successfully.", "status": "withdrawn"}, status=200)
     except IdeaApplication.DoesNotExist:
         return Response({"error": "You do not have an application for this idea."}, status=404)
 
@@ -652,25 +862,165 @@ def withdraw_team_application(request, idea_id):
     try:
         application = TeamApplication.objects.get(idea_post=idea, team=team)
         
-        # Only allow withdrawal if status is pending
+        if application.status == 'confirmed':
+            return Response({"error": "A confirmed application cannot be withdrawn."}, status=400)
         if application.status != 'pending':
-            return Response({"error": "You cannot withdraw an application that has already been processed."}, status=400)
-        
+            return Response({"error": "You cannot withdraw an application that has already been processed. Use Refuse offer for accepted offers."}, status=400)
         team_name = team.name
-        application.delete()
+        application.status = 'withdrawn'
+        application.save(update_fields=['status'])
         actualizeaza_nr_de_utilizatori(idea)
-        
-        # Notify all team members
         team_members = TeamMember.objects.filter(team=team).select_related('user')
         for member in team_members:
             send_notification(
                 member.user,
                 f"Team '{team_name}' application to project '{idea.nume}' has been withdrawn."
             )
-        
+        _log_application_action(request, 'application_withdrawn', f"Withdrew team '{team_name}' application from project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'team_id': team.id, 'team_name': team_name, 'application_id': application.id, 'status': 'withdrawn'})
         return Response({"message": f"Team {team_name} application has been withdrawn successfully."}, status=200)
     except TeamApplication.DoesNotExist:
         return Response({"error": "Your team does not have an application for this idea."}, status=404)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def confirm_acceptance_individual(request, idea_id):
+    """Applicant confirms acceptance (irreversible). Other accepted applications in same category become withdrawn; those owners get email."""
+    idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
+    application = IdeaApplication.objects.filter(idea_post=idea, user=request.user).first()
+    if not application:
+        return Response({"error": "You do not have an application for this project."}, status=404)
+    if application.status != 'accepted':
+        return Response({"error": "Only an accepted offer can be confirmed."}, status=400)
+    category_id = getattr(idea, 'uvt_category_id', None)
+    if category_id:
+        cat = idea.uvt_category
+        max_confirm = getattr(cat, 'max_confirm_acceptance_projects', None) or 1
+        already_confirmed = IdeaApplication.objects.filter(
+            user=request.user, status='confirmed',
+            idea_post__uvt_category_id=category_id
+        ).count()
+        if already_confirmed >= max_confirm:
+            return Response({
+                "error": f"You can confirm at most {max_confirm} project(s) in this category. You have already confirmed {already_confirmed}."
+            }, status=400)
+    application.status = 'confirmed'
+    application.save()
+    actualizeaza_nr_de_utilizatori(idea)
+    applicant_label = f"{request.user.get_full_name() or request.user.username}".strip() or request.user.username
+    if category_id:
+        others = IdeaApplication.objects.filter(
+            user=request.user, status='accepted', idea_post__uvt_category_id=category_id
+        ).exclude(idea_post_id=idea_id).select_related('idea_post', 'idea_post__user')
+        for other in others:
+            other.status = 'withdrawn'
+            other.save()
+            other_idea = other.idea_post
+            actualizeaza_nr_de_utilizatori(other_idea)
+            send_notification(
+                other_idea.user,
+                f"The applicant {applicant_label} has accepted another offer. Their application to your project '{other_idea.nume}' is now withdrawn.",
+                subject="Application withdrawn - applicant accepted elsewhere"
+            )
+    send_notification(request.user, f"You have confirmed your acceptance to the project: '{idea.nume}'.")
+    _log_application_action(request, 'application_confirmed', f"Confirmed acceptance to project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'applicant_user_id': request.user.id, 'application_id': application.id, 'status': 'confirmed'})
+    return Response({"message": "Acceptance confirmed."})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def confirm_acceptance_team(request, idea_id):
+    """Team leader confirms team acceptance. Other accepted team applications in same category become withdrawn."""
+    idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
+    try:
+        team_member = TeamMember.objects.select_related('team').get(user=request.user)
+    except TeamMember.DoesNotExist:
+        return Response({"error": "You are not in a team."}, status=400)
+    if not team_member.is_leader:
+        return Response({"error": "Only the team leader can confirm acceptance."}, status=403)
+    application = TeamApplication.objects.filter(idea_post=idea, team=team_member.team).first()
+    if not application:
+        return Response({"error": "Your team does not have an application for this project."}, status=404)
+    if application.status != 'accepted':
+        return Response({"error": "Only an accepted offer can be confirmed."}, status=400)
+    category_id = getattr(idea, 'uvt_category_id', None)
+    if category_id:
+        cat = idea.uvt_category
+        max_confirm = getattr(cat, 'max_confirm_acceptance_projects', None) or 1
+        already_confirmed = TeamApplication.objects.filter(
+            team=team_member.team, status='confirmed',
+            idea_post__uvt_category_id=category_id
+        ).count()
+        if already_confirmed >= max_confirm:
+            return Response({
+                "error": f"Your team can confirm at most {max_confirm} project(s) in this category."
+            }, status=400)
+    application.status = 'confirmed'
+    application.save()
+    actualizeaza_nr_de_utilizatori(idea)
+    team_name = team_member.team.name
+    if category_id:
+        others = TeamApplication.objects.filter(
+            team=team_member.team, status='accepted', idea_post__uvt_category_id=category_id
+        ).exclude(idea_post_id=idea_id).select_related('idea_post', 'idea_post__user')
+        for other in others:
+            other.status = 'withdrawn'
+            other.save()
+            other_idea = other.idea_post
+            actualizeaza_nr_de_utilizatori(other_idea)
+            send_notification(
+                other_idea.user,
+                f"The team '{team_name}' has accepted another offer. Their application to your project '{other_idea.nume}' is now withdrawn.",
+                subject="Application withdrawn - team accepted elsewhere"
+            )
+        for member in TeamMember.objects.filter(team=team_member.team).select_related('user'):
+            send_notification(member.user, f"Your team has confirmed acceptance to the project: '{idea.nume}'.")
+    _log_application_action(request, 'application_confirmed', f"Team '{team_member.team.name}' confirmed acceptance to project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'team_id': team_member.team.id, 'team_name': team_member.team.name, 'application_id': application.id, 'status': 'confirmed'})
+    return Response({"message": "Team acceptance confirmed."})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def refuse_acceptance_individual(request, idea_id):
+    """Applicant refuses the accepted offer; application becomes withdrawn so they can apply elsewhere (within category limit)."""
+    idea = get_object_or_404(IdeaPost, id=idea_id)
+    application = IdeaApplication.objects.filter(idea_post=idea, user=request.user).first()
+    if not application:
+        return Response({"error": "You do not have an application for this project."}, status=404)
+    if application.status != 'accepted':
+        return Response({"error": "Only an accepted offer can be refused."}, status=400)
+    application.status = 'withdrawn'
+    application.save()
+    actualizeaza_nr_de_utilizatori(idea)
+    send_notification(request.user, f"You have refused the offer for the project: '{idea.nume}'. You can apply to other projects within the category limit.")
+    _log_application_action(request, 'application_refused', f"Refused offer for project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'applicant_user_id': request.user.id, 'application_id': application.id, 'status': 'withdrawn'})
+    return Response({"message": "Offer refused."})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def refuse_acceptance_team(request, idea_id):
+    """Team leader refuses the accepted offer."""
+    idea = get_object_or_404(IdeaPost, id=idea_id)
+    try:
+        team_member = TeamMember.objects.select_related('team').get(user=request.user)
+    except TeamMember.DoesNotExist:
+        return Response({"error": "You are not in a team."}, status=400)
+    if not team_member.is_leader:
+        return Response({"error": "Only the team leader can refuse the offer."}, status=403)
+    application = TeamApplication.objects.filter(idea_post=idea, team=team_member.team).first()
+    if not application:
+        return Response({"error": "Your team does not have an application for this project."}, status=404)
+    if application.status != 'accepted':
+        return Response({"error": "Only an accepted offer can be refused."}, status=400)
+    application.status = 'withdrawn'
+    application.save()
+    actualizeaza_nr_de_utilizatori(idea)
+    team_name = team_member.team.name
+    for member in TeamMember.objects.filter(team=team_member.team).select_related('user'):
+        send_notification(member.user, f"Your team has refused the offer for the project: '{idea.nume}'. You can apply to other projects within the category limit.")
+    _log_application_action(request, 'application_refused', f"Team '{team_name}' refused offer for project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'team_id': team_member.team.id, 'team_name': team_name, 'application_id': application.id, 'status': 'withdrawn'})
+    return Response({"message": "Offer refused."})
 
 
 def _can_view_applicants(idea, user):
@@ -708,7 +1058,7 @@ def _participant_row(user, include_academic, application_type='individual', team
 
 
 def _get_all_participants_for_idea(idea, include_academic):
-    """Return list of participant row dicts for all individual + team applicants (accepted, rejected, pending) with Status."""
+    """Return list of participant row dicts for all individual + team applicants (accepted, rejected, pending, withdrawn) with Status."""
     rows = []
     for app in IdeaApplication.objects.filter(idea_post=idea).select_related('user', 'user__profile'):
         rows.append(_participant_row(app.user, include_academic, 'individual', None, app.status))
@@ -719,27 +1069,69 @@ def _get_all_participants_for_idea(idea, include_academic):
     return rows
 
 
-def _get_accepted_participants_for_idea(idea, include_academic):
-    """Return list of participant row dicts for accepted individual + team members (includes Status)."""
+def _get_filtered_participants_for_idea(idea, include_academic, application_types=None, statuses=None):
+    """Same as _get_all_participants_for_idea but filter by application_types (['individual','team'] or None=both) and statuses (list or None=all)."""
     rows = []
-    for app in IdeaApplication.objects.filter(idea_post=idea, status='accepted').select_related('user', 'user__profile'):
-        rows.append(_participant_row(app.user, include_academic, 'individual', None, 'accepted'))
-    for team_app in TeamApplication.objects.filter(idea_post=idea, status='accepted').select_related('team'):
+    if application_types is None:
+        application_types = ['individual', 'team']
+    if statuses is not None:
+        statuses = set(s.strip().lower() for s in statuses if s)
+    if 'individual' in application_types:
+        qs = IdeaApplication.objects.filter(idea_post=idea).select_related('user', 'user__profile')
+        if statuses:
+            qs = qs.filter(status__in=statuses)
+        for app in qs:
+            rows.append(_participant_row(app.user, include_academic, 'individual', None, app.status))
+    if 'team' in application_types:
+        qs = TeamApplication.objects.filter(idea_post=idea).select_related('team')
+        if statuses:
+            qs = qs.filter(status__in=statuses)
+        for team_app in qs:
+            members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
+            for m in members:
+                rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status))
+    return rows
+
+
+def _get_accepted_participants_for_idea(idea, include_academic):
+    """Return list of participant row dicts for accepted + confirmed individual + team members (includes Status)."""
+    rows = []
+    for app in IdeaApplication.objects.filter(idea_post=idea, status__in=['accepted', 'confirmed']).select_related('user', 'user__profile'):
+        rows.append(_participant_row(app.user, include_academic, 'individual', None, app.status))
+    for team_app in TeamApplication.objects.filter(idea_post=idea, status__in=['accepted', 'confirmed']).select_related('team'):
         members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
         for m in members:
-            rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, 'accepted'))
+            rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status))
     return rows
+
+
+_VALID_EXPORT_STATUSES = {'pending', 'accepted', 'confirmed', 'rejected', 'withdrawn'}
+_VALID_APPLICATION_TYPES = {'individual', 'team', 'all'}
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def accepted_participants_export(request, idea_id):
-    """Download Excel of all participants (accepted, rejected, pending) with Status. Full data for UVT collective, restricted for basic."""
+    """Download Excel of participants. Query params: application_type=individual|team|all, status=comma-separated (pending,accepted,confirmed,rejected,withdrawn)."""
     idea = get_object_or_404(IdeaPost, id=idea_id)
     if not _can_view_applicants(idea, request.user):
         return Response({'error': 'You are not authorized to export participants for this project.'}, status=403)
     include_academic = getattr(idea, 'is_uvt_collective', False)
-    rows = _get_all_participants_for_idea(idea, include_academic)
+
+    application_type = (request.GET.get('application_type') or 'all').strip().lower()
+    if application_type not in _VALID_APPLICATION_TYPES:
+        application_type = 'all'
+    application_types = None if application_type == 'all' else [application_type]
+
+    status_param = (request.GET.get('status') or request.GET.get('statuses') or '').strip()
+    statuses = None
+    if status_param:
+        statuses = [s.strip().lower() for s in status_param.split(',') if s.strip()]
+        statuses = [s for s in statuses if s in _VALID_EXPORT_STATUSES]
+        if not statuses:
+            statuses = None
+
+    rows = _get_filtered_participants_for_idea(idea, include_academic, application_types=application_types, statuses=statuses)
 
     try:
         from openpyxl import Workbook

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import PostCard from "../components/postcard/PostCardMUI/PostCardMUI.jsx";
 import "./Feed.css";
 import Postare from "../components/postcard/PostCardMUI/PostCardMUI.jsx";
+import { API_BASE } from "../../Auth/Utilities/contants.js";
 
 const Feed = () => {
     const [posts, setPosts] = useState([]);
@@ -10,7 +11,7 @@ const Feed = () => {
     // ⬇️ FETCH automat la încărcare
     useEffect(() => {
       console.log("🚀 useEffect a fost apelat");
-      fetch('/api/posts/all')
+      fetch(`${API_BASE}/posts/all`)
         .then((res) => res.json())
         .then((data) => {
           console.log("✅ Postări din backend:", data);
@@ -22,7 +23,7 @@ const Feed = () => {
     // ⬇️ Funcția ta deja existentă
     const handlePostSubmit = (newPost) => {
         // Adaugă și în backend dacă vrei:
-        fetch('/api/posts/create', {
+        fetch(`${API_BASE}/posts/create`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

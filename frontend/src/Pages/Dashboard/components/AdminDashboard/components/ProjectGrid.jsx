@@ -8,6 +8,7 @@ export default function ProjectGrid({
     selectedIds,
     handleOpenDetails,
     onRequestDelete,
+    onEditProject,
     getIndustryLabel,
     pinnedProjects = [],
     togglePinProject = () => {},
@@ -44,6 +45,7 @@ export default function ProjectGrid({
                     selectedIds={selectedIds}
                     handleOpenDetails={handleOpenDetails}
                     onRequestDelete={isReadOnlyAdmin ? undefined : onRequestDelete}
+                    onEditProject={isReadOnlyAdmin ? undefined : onEditProject}
                     getIndustryLabel={getIndustryLabel}
                     pinnedProjects={pinnedProjects}
                     togglePinProject={togglePinProject}

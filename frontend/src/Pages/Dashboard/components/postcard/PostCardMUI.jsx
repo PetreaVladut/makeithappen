@@ -42,6 +42,7 @@ import 'react-quill/dist/quill.snow.css';
 
 import StepSidebarMUI from "./postcardMUI/StepSideBarMUI.jsx";
 import TopBarButtons from "./postcardMUI/TopBarButtons.jsx";
+import { API_BASE } from "../../../Auth/Utilities/contants.js";
 
 const modules = {
   toolbar: [
@@ -132,7 +133,7 @@ const PostCardMUI = ({ onSubmit }) => {
     };
 
     try {
-      const res = await axios.post("/api/posts/create/", postPayload, {
+      const res = await axios.post(`${API_BASE}/posts/create/`, postPayload, {
         headers: {
           Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
           "Content-Type": "application/json",
@@ -163,7 +164,7 @@ const PostCardMUI = ({ onSubmit }) => {
   useEffect(() => {
     const fetchIndustries = async () => {
       try {
-        const res = await fetch("/api/posts/industries/");
+        const res = await fetch(`${API_BASE}/posts/industries/`);
         const data = await res.json();
         setIndustries(data);
       } catch (err) {
@@ -177,7 +178,7 @@ const PostCardMUI = ({ onSubmit }) => {
   useEffect(() => {
     const fetchUser = async () => {
       try {
-        const res = await fetch("/api/auth/me/", {
+        const res = await fetch(`${API_BASE}/auth/me/`, {
           headers: {
             Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
           },

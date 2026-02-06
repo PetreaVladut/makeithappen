@@ -20,6 +20,7 @@ import EmailOutlined from '@mui/icons-material/EmailOutlined';
 import KeyOutlined from '@mui/icons-material/KeyOutlined';
 import LockOutlined from '@mui/icons-material/LockOutlined';
 import axios from 'axios';
+import { API_BASE } from '../../Utilities/contants.js';
 
 const STEP_EMAIL = 1;
 const STEP_CODE = 2;
@@ -67,7 +68,7 @@ function ForgotPassword({ open, handleClose }) {
     }
     setLoading(true);
     try {
-      const res = await axios.post('/api/auth/forgot-password-request/', { email: trimmed });
+      const res = await axios.post(`${API_BASE}/auth/forgot-password-request/`, { email: trimmed });
       setSuccessMessage(res.data?.detail || 'If an account exists with this email, you will receive a code shortly.');
       setStep(STEP_CODE);
     } catch (err) {
@@ -97,7 +98,7 @@ function ForgotPassword({ open, handleClose }) {
     }
     setLoading(true);
     try {
-      await axios.post('/api/auth/forgot-password-confirm/', {
+      await axios.post(`${API_BASE}/auth/forgot-password-confirm/`, {
         email: trimmedEmail,
         code: trimmedCode,
         new_password: newPassword,

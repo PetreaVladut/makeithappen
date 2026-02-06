@@ -38,7 +38,7 @@ const STEP_QUESTIONS = { label: "Questions", icon: <HelpIcon /> };
 const STEP_TEAM = { label: "Team & Final", icon: <GroupIcon /> };
 const STEP_FINAL = { label: "Final", icon: <GroupIcon /> };
 
-const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
+const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = false }) => {
     const [currentStep, setCurrentStep] = useState(0);
     const [formData, setFormData] = useState({
         industries: [],
@@ -303,7 +303,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess }) => {
                 }
             }
 
-            const updated = await updatePost(project.id, payload);
+            const updated = await updatePost(project.id, payload, { skipNotifications: silentEdit || undefined });
             if (onUpdateSuccess) {
                 onUpdateSuccess(updated);
             }

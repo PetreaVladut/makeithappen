@@ -1,6 +1,7 @@
 // utils/useTokenRefresher.js
 import { useEffect } from 'react';
-import {jwtDecode} from 'jwt-decode';
+import { jwtDecode } from 'jwt-decode';
+import { API_BASE } from './contants.js';
 
 export function useTokenRefresher() {
     useEffect(() => {
@@ -18,7 +19,7 @@ export function useTokenRefresher() {
 
                 // If token expires in < 60 seconds
                 if (exp - now < 60) {
-                    fetch('/api/auth/refresh/', {
+                    fetch(`${API_BASE}/auth/refresh/`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ refresh: refreshToken }),

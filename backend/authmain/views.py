@@ -1283,13 +1283,13 @@ class ActivityLogsView(APIView):
         if user_id:
             queryset = queryset.filter(user_id=user_id)
 
-        # Order by oldest first (so newest appear at bottom when displayed)
-        queryset = queryset.order_by('created_at')
+        # Order by newest first (most recent logs at the top)
+        queryset = queryset.order_by('-created_at')
 
         # Get total count
         total_count = queryset.count()
 
-        # Apply pagination
+        # Apply pagination (first page = newest logs)
         logs = queryset[offset:offset + limit]
 
         # Serialize data
@@ -1310,6 +1310,7 @@ class ActivityLogsView(APIView):
                 'path': log.path,
                 'status_code': log.status_code,
                 'request_data': log.request_data,
+                'response_data': log.response_data,
                 'created_at': log.created_at.isoformat(),
             })
 

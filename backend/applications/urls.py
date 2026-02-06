@@ -7,6 +7,7 @@ from .views import (
     get_user_team_applied_ideas, check_user_team_status, check_application_status,
     delete_individual_application, delete_team_application,
     withdraw_individual_application, withdraw_team_application,
+    confirm_acceptance_individual, confirm_acceptance_team, refuse_acceptance_individual, refuse_acceptance_team,
     check_profile_complete_endpoint,
     accepted_participants_export, collective_projects_export,
 )
@@ -34,6 +35,11 @@ urlpatterns = [
     # User self-withdraw
     path('posts/<int:idea_id>/withdraw/', withdraw_individual_application, name='withdraw-individual-application'),
     path('posts/<int:idea_id>/withdraw-team/', withdraw_team_application, name='withdraw-team-application'),
+    # Confirm / refuse acceptance (after company accepted)
+    path('posts/<int:idea_id>/confirm-acceptance/', confirm_acceptance_individual, name='confirm-acceptance-individual'),
+    path('posts/<int:idea_id>/confirm-acceptance-team/', confirm_acceptance_team, name='confirm-acceptance-team'),
+    path('posts/<int:idea_id>/refuse-acceptance/', refuse_acceptance_individual, name='refuse-acceptance-individual'),
+    path('posts/<int:idea_id>/refuse-acceptance-team/', refuse_acceptance_team, name='refuse-acceptance-team'),
     
     # Notifications
     path('notifications/', get_user_notifications),

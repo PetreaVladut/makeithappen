@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { initKeycloakForRedirect } from '../Utilities/keycloak';
+import { API_BASE } from '../Utilities/contants.js';
 import { Box, CircularProgress, Typography, useTheme } from '@mui/material';
 
 const RedirectUVT = () => {
@@ -23,7 +24,7 @@ const RedirectUVT = () => {
                     return;
                 }
 
-                const response = await fetch('/api/auth/uvt-login/', {
+                const response = await fetch(`${API_BASE}/auth/uvt-login/`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ token: keycloak.idToken }),

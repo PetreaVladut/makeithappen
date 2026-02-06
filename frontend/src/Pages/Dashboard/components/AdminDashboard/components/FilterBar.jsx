@@ -5,6 +5,7 @@ import {
 } from '@mui/material';
 import { DatePicker } from '@mui/x-date-pickers';
 import dayjs from 'dayjs';
+import { API_BASE } from '../../../../Auth/Utilities/contants.js';
 
 export default function FilterBar({
                                       filter, setFilter,
@@ -56,7 +57,7 @@ export default function FilterBar({
                     </Select>
                 </FormControl>
 
-                <Button variant="outlined" href="/api/posts/export-csv/" target="_blank">Export CSV</Button>
+                <Button variant="outlined" href={`${API_BASE}/posts/export-csv/`} target="_blank">Export CSV</Button>
                 {!isReadOnlyAdmin && selectedIds.length > 0 && (
                     <>
                         <Button color="success" variant="contained" onClick={() => handleBulkAction("accept")}>Bulk Accept</Button>

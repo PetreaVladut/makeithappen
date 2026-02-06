@@ -1,13 +1,14 @@
 from django.db import models
-from django.db import models
 from django.contrib.auth.models import User
 from posts.models import IdeaPost, Team
 
 class IdeaApplication(models.Model):
     STATUS_CHOICES = [
         ('pending', 'Pending'),
-        ('accepted', 'Accepted'),
+        ('accepted', 'Accepted'),   # Offer from company; applicant can confirm or refuse within deadline
+        ('confirmed', 'Confirmed'), # Applicant confirmed acceptance (irreversible)
         ('rejected', 'Rejected'),
+        ('withdrawn', 'Withdrawn'), # Applicant withdrew or auto-withdrawn (accepted elsewhere)
     ]
 
     user = models.ForeignKey(User, on_delete=models.CASCADE)  # Studentul care aplica
@@ -15,6 +16,7 @@ class IdeaApplication(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
     answers = models.JSONField(blank=True, null=True, default=list)
     applied_at = models.DateTimeField(auto_now_add=True)
+    accepted_at = models.DateTimeField(null=True, blank=True, help_text='When the company accepted the application (deadline for confirm starts here)')
 
     def __str__(self):
         return f"{self.user.username} applied to {self.idea_post.nume}"
@@ -23,7 +25,9 @@ class TeamApplication(models.Model):
     STATUS_CHOICES = [
         ('pending', 'Pending'),
         ('accepted', 'Accepted'),
+        ('confirmed', 'Confirmed'),
         ('rejected', 'Rejected'),
+        ('withdrawn', 'Withdrawn'),
     ]
 
     team = models.ForeignKey(Team, on_delete=models.CASCADE)  # Echipa care aplica
@@ -32,6 +36,7 @@ class TeamApplication(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
     answers = models.JSONField(blank=True, null=True, default=list)
     applied_at = models.DateTimeField(auto_now_add=True)
+    accepted_at = models.DateTimeField(null=True, blank=True, help_text='When the company accepted (deadline for confirm starts here)')
 
     class Meta:
         unique_together = ('team', 'idea_post')  # O echipă poate aplica o singură dată la aceeași idee

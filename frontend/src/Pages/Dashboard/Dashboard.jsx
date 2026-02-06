@@ -6,7 +6,7 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import AddIcon from "@mui/icons-material/Add";
-import { Dialog, DialogContent, Chip, Card, CardActionArea, CardContent, CircularProgress, ToggleButton, ToggleButtonGroup } from "@mui/material";
+import { Dialog, DialogContent, Chip, Card, CardActionArea, CardContent, CircularProgress, ToggleButton, ToggleButtonGroup, Accordion, AccordionSummary, AccordionDetails } from "@mui/material";
 import {
     CalendarToday,
     Business,
@@ -21,7 +21,9 @@ import {
     DirectionsCar,
     Public,
     HelpOutline,
-    ArrowForwardIos
+    ArrowForwardIos,
+    ExpandMore as ExpandMoreIcon,
+    Category as CategoryIcon
 } from "@mui/icons-material";
 import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { useTheme, useMediaQuery } from "@mui/material";
@@ -42,6 +44,7 @@ import JoinTeam from "./components/Team/JoinTeam.jsx";
 import TeamPage from "./components/Team/TeamPage.jsx";
 import TeamAbout from "./components/Team/TeamAbout.jsx";
 import RoleSelectionDialog from "./components/RoleSelectionDialog.jsx";
+import { API_BASE } from "../Auth/Utilities/contants.js";
 
 import {
     chartsCustomizations,
@@ -119,21 +122,33 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
             border: 'none',
             display: 'none'
         };
-        switch (applicationStatus.toLowerCase()) {
+        switch ((applicationStatus || '').toLowerCase()) {
             case 'accepted': return {
-                bgcolor: '#2e7d32', // Stronger green
+                bgcolor: '#2e7d32',
+                color: '#ffffff',
+                border: 'none',
+                display: 'flex'
+            };
+            case 'confirmed': return {
+                bgcolor: '#1b5e20',
                 color: '#ffffff',
                 border: 'none',
                 display: 'flex'
             };
             case 'pending': return {
-                bgcolor: '#455a64', // Stronger slate
+                bgcolor: '#455a64',
                 color: '#ffffff',
                 border: 'none',
                 display: 'flex'
             };
             case 'rejected': return {
-                bgcolor: '#800020', // Solid burgundy
+                bgcolor: '#800020',
+                color: '#ffffff',
+                border: 'none',
+                display: 'flex'
+            };
+            case 'withdrawn': return {
+                bgcolor: '#616161',
                 color: '#ffffff',
                 border: 'none',
                 display: 'flex'
@@ -164,9 +179,10 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
             component={motion.div}
             whileHover={{ y: -5, transition: { duration: 0.2 } }}
             sx={(theme) => ({
-                width: 300,
+                width: showUvtLabel ? 340 : 300,
                 maxWidth: '100%',
-                height: 272,
+                height: showUvtLabel ? 292 : 272,
+                minHeight: showUvtLabel ? 292 : 200,
                 [theme.breakpoints.down('sm')]: { width: '100%', minWidth: 0, height: 'auto', minHeight: 200 },
                 display: "flex",
                 flexDirection: "column",
@@ -208,14 +224,17 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                     }
                 }}
             >
-                {/* Status Chips - Positioned Top Right */}
+                {/* Status Chips - Top right; on Applied/Accepted/Rejected use row wrap so they don't overlap */}
                 <Box sx={{
                     position: 'absolute',
                     top: { xs: 8, sm: 12 },
                     right: { xs: 8, sm: 12 },
+                    maxWidth: showUvtLabel ? '55%' : 'none',
                     display: 'flex',
-                    flexDirection: 'column',
+                    flexDirection: showUvtLabel ? 'row' : 'column',
+                    flexWrap: 'wrap',
                     alignItems: 'flex-end',
+                    justifyContent: 'flex-end',
                     gap: 0.5,
                     zIndex: 2
                 }}>
@@ -285,7 +304,7 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                         overflow: 'hidden',
                         fontSize: { xs: '1.1rem', sm: '1.25rem' },
                         lineHeight: 1.3,
-                        mt: { xs: 1, sm: 1.5, md: 2 },
+                        mt: { xs: showUvtLabel ? 3.5 : 2, sm: 1.5, md: 2 },
                         mb: { xs: 0.5, sm: 1 },
                         width: '100%'
                     }}
@@ -302,21 +321,31 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                     </Box>
 
                     {partnerInstitution && (
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2 }}>
-                            <Business sx={{ fontSize: 13, color: 'primary.main' }} />
-                            <Typography
-                                variant="caption"
-                                sx={{
-                                    color: 'text.primary',
-                                    fontWeight: 700,
-                                    overflow: 'hidden',
-                                    textOverflow: 'ellipsis',
-                                    whiteSpace: 'nowrap',
-                                    maxWidth: '220px'
-                                }}
-                            >
-                                {partnerInstitution}
-                            </Typography>
+                        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.25 }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2 }}>
+                                <Business sx={{ fontSize: 13, color: 'primary.main' }} />
+                                <Typography
+                                    variant="caption"
+                                    sx={{
+                                        color: 'text.primary',
+                                        fontWeight: 700,
+                                        overflow: 'hidden',
+                                        textOverflow: 'ellipsis',
+                                        whiteSpace: 'nowrap',
+                                        maxWidth: '220px'
+                                    }}
+                                >
+                                    {partnerInstitution}
+                                </Typography>
+                            </Box>
+                            {showUvtLabel && post?.is_uvt_collective && (post.uvt_category_details?.name || (post.uvt_category && typeof post.uvt_category === 'object' && post.uvt_category.name)) && (
+                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                                    <CategoryIcon sx={{ fontSize: 12, color: 'text.secondary' }} />
+                                    <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem', fontWeight: 600 }}>
+                                        {post.uvt_category_details?.name || post.uvt_category?.name}
+                                    </Typography>
+                                </Box>
+                            )}
                         </Box>
                     )}
                 </Stack>
@@ -349,6 +378,16 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                             {applicationStatus}
                         </Typography>
                     </Box>
+                    {(applicationStatus === 'accepted' && post?.remaining_seconds != null && post.remaining_seconds > 0) && (
+                        <Typography variant="body2" sx={{ mt: 0.75, color: 'warning.main', fontWeight: 600, fontSize: '0.8rem' }}>
+                            Time left to confirm: {(() => {
+                                const sec = post.remaining_seconds;
+                                const h = Math.floor(sec / 3600);
+                                const m = Math.floor((sec % 3600) / 60);
+                                return h > 0 ? `${h}h ${m}m` : `${m}m`;
+                            })()}
+                        </Typography>
+                    )}
                 </Box>
             </CardActionArea>
         </Card>
@@ -385,6 +424,7 @@ function DashboardContent(props) {
     const [uvtCategories, setUvtCategories] = React.useState([]);
     const [uvtCategoriesLoading, setUvtCategoriesLoading] = React.useState(false);
     const uvtCategoriesFetchedRef = React.useRef(false);
+    const mainScrollRef = React.useRef(null);
     const { categorySlug } = useParams();
     const navigate = useNavigate();
 
@@ -393,6 +433,12 @@ function DashboardContent(props) {
             setActiveTab("about");
         }
     }, [selectedPost]);
+
+    // Reset scroll to top when changing page (especially on mobile)
+    useEffect(() => {
+        window.scrollTo(0, 0);
+        mainScrollRef.current?.scrollTo?.({ top: 0, left: 0 });
+    }, [location.pathname]);
 
     // Close post dialog when navigating away from dashboard
     useEffect(() => {
@@ -429,12 +475,12 @@ function DashboardContent(props) {
     const fetchAll = async () => {
         try {
             const [postsRes, indsRes, myPostsRes, appsRes] = await Promise.all([
-                fetch("/api/posts/public/"),
-                fetch("/api/posts/industries/"),
-                fetch("/api/posts/my-posts/", {
+                fetch(`${API_BASE}/posts/public/`),
+                fetch(`${API_BASE}/posts/industries/`),
+                fetch(`${API_BASE}/posts/my-posts/`, {
                     headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
                 }),
-                fetch("/api/applications/posts/my-applications/", {
+                fetch(`${API_BASE}/applications/posts/my-applications/`, {
                     headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
                 }),
             ]);
@@ -511,7 +557,7 @@ function DashboardContent(props) {
             // Fetch all UVT collective posts the user has access to (one request; backend filters by academic eligibility). Search is client-side for instant filtering.
             let uvtCollectivePosts = [];
             const uvtMapById = {};
-            const uvtUrl = "/api/posts/uvt-collective/";
+            const uvtUrl = `${API_BASE}/posts/uvt-collective/`;
             try {
                 const uvtRes = await fetch(uvtUrl, {
                     headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
@@ -553,23 +599,31 @@ function DashboardContent(props) {
             }
 
             const grouped = { applied: [], accepted: [], rejected: [] };
+            const statusPriority = (s) => ({ confirmed: 5, accepted: 4, pending: 3, rejected: 2, withdrawn: 1 }[s] || 0);
             if (Array.isArray(appsData.applications)) {
                 appsData.applications.forEach((a) => {
                     const base = postMap[a.idea_id] || uvtMapById[a.idea_id];
                     if (!base) return;
 
-                    base.status = a.status;
-                    if (postMap[a.idea_id]) postMap[a.idea_id].status = a.status;
+                    if (statusPriority(a.status) > statusPriority(base.status)) {
+                        base.status = a.status;
+                        base.remaining_seconds = a.remaining_seconds;
+                        base.accepted_at = a.accepted_at;
+                    }
 
                     const entry = {
                         ...base,
                         status: a.status,
                         applied_at: a.applied_at,
+                        accepted_at: a.accepted_at || null,
+                        remaining_seconds: a.remaining_seconds,
+                        acceptance_deadline_utc: a.acceptance_deadline_utc,
+                        acceptance_deadline_hours: a.acceptance_deadline_hours,
                         application_type: a.application_type || "individual",
                         team_name: a.team_name || null
                     };
-                    if (a.status === "pending") grouped.applied.push(entry);
-                    else if (a.status === "accepted") grouped.accepted.push(entry);
+                    if (a.status === "pending" || a.status === "withdrawn") grouped.applied.push(entry);
+                    else if (a.status === "accepted" || a.status === "confirmed") grouped.accepted.push(entry);
                     else if (a.status === "rejected") grouped.rejected.push(entry);
                 });
             }
@@ -726,14 +780,16 @@ function DashboardContent(props) {
 
                 <AppNavbar title={getPageTitle()} onOpenReportDialog={() => setReportDialogOpen(true)} />
                 <Box
+                    ref={mainScrollRef}
                     component="main"
                     sx={(theme) => ({
                         flexGrow: 1,
                         background: theme.palette.mode === 'dark'
                             ? 'linear-gradient(180deg, #0f172a 0%, #1e293b 100%)'
-                            : 'linear-gradient(180deg, #f8f9fa 0%, #e9ecef 100%)', // Grey gradient background
+                            : 'linear-gradient(180deg, #f8f9fa 0%, #e9ecef 100%)',
                         overflow: "auto",
-                        minHeight: '100vh'
+                        minHeight: '100vh',
+                        pt: { xs: 10, sm: 8, md: 0 },
                     })}
                 >
                     <Stack
@@ -743,7 +799,7 @@ function DashboardContent(props) {
                             mx: { xs: 1.5, sm: 2, md: 3 },
                             pb: { xs: 3, md: 5 },
                             mt: {
-                                xs: location.pathname === "/my-ideas" ? 10 : 6,
+                                xs: location.pathname === "/my-ideas" ? 2 : 1,
                                 md: 0
                             }
                         }}
@@ -868,7 +924,7 @@ function DashboardContent(props) {
                                                                 {cat.name}
                                                             </Typography>
                                                         </CardContent>
-                                                        <Box sx={{ px: 2, pb: 1.5, display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
+                                                        <Box sx={{ width: "100%", pl: 2, pr: 1, pb: 1, pt: 0.5, display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
                                                             <Typography variant="body2" color="primary" fontWeight={500}>
                                                                 View projects
                                                             </Typography>
@@ -894,6 +950,85 @@ function DashboardContent(props) {
                                     <TeamAbout />
                                 </Box>
                             ) : (
+                                <>
+                                    {location.pathname.startsWith("/uvt-projects/category/") && (() => {
+                                        const slug = location.pathname.replace("/uvt-projects/category/", "").split("/")[0];
+                                        const cat = slug === "uncategorized" ? null : uvtCategories.find((c) => c.slug === slug);
+                                        if (!cat && slug !== "uncategorized") return null;
+                                        return (
+                                            <Box
+                                                sx={{
+                                                    width: "100%",
+                                                    maxWidth: 900,
+                                                    mx: "auto",
+                                                    mb: 3,
+                                                    borderRadius: 2,
+                                                    border: "1px solid",
+                                                    borderColor: "rgba(51, 167, 73, 0.35)",
+                                                    bgcolor: (t) => t.palette.mode === "dark" ? "rgba(30, 41, 59, 0.6)" : "rgba(232, 245, 233, 0.5)",
+                                                    overflow: "hidden",
+                                                }}
+                                            >
+                                                <Accordion
+                                                    disableGutters
+                                                    elevation={0}
+                                                    sx={{
+                                                        bgcolor: "transparent",
+                                                        "&:before": { display: "none" },
+                                                        "& .MuiAccordionSummary-root": { minHeight: 48 },
+                                                        "& .MuiAccordionSummary-content": { my: 1 },
+                                                    }}
+                                                >
+                                                    <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                                                        <Typography variant="subtitle1" fontWeight={700} sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                                                            <InfoOutlined fontSize="small" />
+                                                            {slug === "uncategorized" ? "Uncategorized projects" : `Category rules: ${cat.name}`}
+                                                        </Typography>
+                                                    </AccordionSummary>
+                                                    <AccordionDetails sx={{ pt: 0, px: 2, pb: 2 }}>
+                                                        {slug === "uncategorized" ? (
+                                                            <Typography variant="body2" color="text.secondary">Projects without a specific category.</Typography>
+                                                        ) : (
+                                                            <Stack spacing={1.5} sx={{ "& .MuiTypography-body2": { color: "text.secondary" } }}>
+                                                                <Typography variant="body2">
+                                                                    <strong>Application mode:</strong>{" "}
+                                                                    {cat.application_mode === "individual_only" ? "Individual only" : cat.application_mode === "team_only" ? "Team only" : "Individual and team"}
+                                                                </Typography>
+                                                                {(cat.restriction_faculty != null && cat.restriction_faculty !== "") && (
+                                                                    <Typography variant="body2">
+                                                                        <strong>Eligible faculty:</strong> {cat.restriction_faculty === "ALL_UVT" || !cat.restriction_faculty ? "All (UVT)" : cat.restriction_faculty}
+                                                                    </Typography>
+                                                                )}
+                                                                {(cat.restriction_study_type != null && cat.restriction_study_type !== "") && (
+                                                                    <Typography variant="body2"><strong>Study type:</strong> {cat.restriction_study_type}</Typography>
+                                                                )}
+                                                                {(Array.isArray(cat.restriction_specializations) && cat.restriction_specializations.length > 0) && (
+                                                                    <Typography variant="body2"><strong>Specializations:</strong> {cat.restriction_specializations.join(", ")}</Typography>
+                                                                )}
+                                                                {(Array.isArray(cat.restriction_study_years) && cat.restriction_study_years.length > 0) && (
+                                                                    <Typography variant="body2"><strong>Years:</strong> {cat.restriction_study_years.join(", ")}</Typography>
+                                                                )}
+                                                                {cat.max_applications_per_applicant != null && cat.max_applications_per_applicant !== "" && (
+                                                                    <Typography variant="body2">
+                                                                        <strong>Application limit:</strong> You can apply to at most {cat.max_applications_per_applicant} project(s) in this category (individual + team applications).
+                                                                    </Typography>
+                                                                )}
+                                                                {cat.acceptance_deadline_hours != null && cat.acceptance_deadline_hours !== "" && Number(cat.acceptance_deadline_hours) > 0 && (
+                                                                    <Typography variant="body2" sx={{ color: "warning.main", fontWeight: 600 }}>
+                                                                        <strong>Confirm acceptance:</strong> After you are accepted for a project, you have {cat.acceptance_deadline_hours} hours to confirm your place.
+                                                                        {cat.max_confirm_acceptance_projects != null && cat.max_confirm_acceptance_projects !== "" && (
+                                                                            <> In this category you can confirm at most {cat.max_confirm_acceptance_projects} project{Number(cat.max_confirm_acceptance_projects) !== 1 ? 's' : ''}.</>
+                                                                        )}
+                                                                        {' '}If you do not confirm within this time, the offer will be withdrawn and you may be rejected.
+                                                                    </Typography>
+                                                                )}
+                                                            </Stack>
+                                                        )}
+                                                    </AccordionDetails>
+                                                </Accordion>
+                                            </Box>
+                                        );
+                                    })()}
                                 <Box display="flex" flexWrap="wrap" gap={{ xs: 1.5, sm: 2 }} justifyContent="space-around" sx={{ width: "100%" }}>
                                     {filteredPosts.length === 0 ? (
                                         <Typography variant="h6" color="text.secondary">
@@ -941,6 +1076,7 @@ function DashboardContent(props) {
                                         })
                                     )}
                                 </Box>
+                                </>
                             )}
                         </Box>
                     </Stack>

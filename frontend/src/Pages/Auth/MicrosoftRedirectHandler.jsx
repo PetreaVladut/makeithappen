@@ -5,6 +5,7 @@ import { useMsal } from '@azure/msal-react';
 import { useNavigate } from 'react-router-dom';
 import { loginRequest } from './authConfig.js';
 import AuthContext from './AuthContext.jsx';
+import { API_BASE } from './Utilities/contants.js';
 
 const MicrosoftRedirectHandler = () => {
     const { instance } = useMsal();
@@ -26,7 +27,7 @@ const MicrosoftRedirectHandler = () => {
 
                 const idToken = tokenResponse.idToken;
 
-                const backendResponse = await fetch('/api/auth/microsoft-login/', {
+                const backendResponse = await fetch(`${API_BASE}/auth/microsoft-login/`, {
 
                     method: 'POST',
                     headers: {

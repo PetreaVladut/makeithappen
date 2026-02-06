@@ -4,6 +4,7 @@ import {
 } from '@mui/material';
 import { GoogleIcon, MicrosoftIcon, SiglaUVT } from './Sign-in/components/CustomIcons.jsx';
 import useGooglePopup from "./Utilities/useGooglePopup.js";
+import { API_BASE } from "./Utilities/contants.js";
 
 // Styled social button; on mobile full width, icon smaller so "e-uvt.ro" etc. fit
 const socialButtonStyles = {
@@ -63,7 +64,7 @@ export default function SocialLogins({
                     headers: { Authorization: `Bearer ${accessToken}` },
                 }).then(res => res.json());
 
-                const res = await fetch("/api/auth/google-login/", {
+                const res = await fetch(`${API_BASE}/auth/google-login/`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ token: accessToken }),

@@ -13,8 +13,12 @@ import {
     IconButton,
     Button,
     Stack,
+    Dialog,
+    DialogTitle,
+    DialogContent,
+    DialogActions,
 } from '@mui/material';
-import { Refresh, Clear, FilterList } from '@mui/icons-material';
+import { Refresh, InfoOutlined } from '@mui/icons-material';
 import { authFetch } from '../../../Auth/Utilities/authFetch';
 
 const ACTION_COLORS = {
@@ -28,6 +32,8 @@ const ACTION_COLORS = {
     'application_withdrawn': '#607d8b',
     'application_accepted': '#4caf50',
     'application_rejected': '#f44336',
+    'application_confirmed': '#2e7d32',
+    'application_refused': '#c62828',
     'team_created': '#00bcd4',
     'team_joined': '#009688',
     'team_left': '#795548',
@@ -50,6 +56,8 @@ const ACTION_LABELS = {
     'application_withdrawn': 'Application Withdrawn',
     'application_accepted': 'Application Accepted',
     'application_rejected': 'Application Rejected',
+    'application_confirmed': 'Application Confirmed',
+    'application_refused': 'Application Refused',
     'team_created': 'Team Created',
     'team_joined': 'Team Joined',
     'team_left': 'Team Left',
@@ -79,12 +87,8 @@ export default function LogsView() {
     const [days, setDays] = useState(30);
     const [autoRefresh, setAutoRefresh] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
-    const logsEndRef = useRef(null);
+    const [detailLog, setDetailLog] = useState(null);
     const autoRefreshIntervalRef = useRef(null);
-
-    const scrollToBottom = () => {
-        logsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    };
 
     const fetchLogs = async () => {
         try {
@@ -100,8 +104,7 @@ export default function LogsView() {
             const res = await authFetch(`/auth/activity-logs/?${params}`, { method: 'GET' });
             if (res.ok) {
                 const data = await res.json();
-                // Logs come from backend ordered oldest first, so newest are at the end
-                // This way they're visible immediately without scrolling
+                // Backend returns newest first (order_by -created_at)
                 setLogs(data.results || []);
             }
         } catch (error) {
@@ -123,15 +126,17 @@ export default function LogsView() {
         });
     };
 
-    // Calculate filtered logs (must be defined before useEffect that uses it)
+    // Include request_data/response_data in search so "post_deleted" details are findable
     const filteredLogs = logs.filter(log => {
         if (!searchQuery) return true;
         const query = searchQuery.toLowerCase();
+        const jsonStr = JSON.stringify(log.request_data || {}) + JSON.stringify(log.response_data || {});
         return (
             log.description?.toLowerCase().includes(query) ||
             log.user?.username?.toLowerCase().includes(query) ||
             log.path?.toLowerCase().includes(query) ||
-            log.method?.toLowerCase().includes(query)
+            log.method?.toLowerCase().includes(query) ||
+            jsonStr.toLowerCase().includes(query)
         );
     });
 
@@ -156,14 +161,6 @@ export default function LogsView() {
         };
     }, [autoRefresh, filter, days]);
 
-    useEffect(() => {
-        // Scroll to bottom when logs are loaded or updated (newest logs are at bottom)
-        if (filteredLogs.length > 0) {
-            setTimeout(() => {
-                scrollToBottom();
-            }, 100);
-        }
-    }, [filteredLogs]);
 
     return (
         <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -217,16 +214,8 @@ export default function LogsView() {
                 </Stack>
             </Paper>
 
-            {/* Console-style logs display */}
+            {/* Console-style logs display (newest first) */}
             <Paper
-                ref={(el) => {
-                    if (el && !loading && filteredLogs.length > 0) {
-                        // Scroll to bottom on mount and when new logs arrive
-                        setTimeout(() => {
-                            el.scrollTop = el.scrollHeight;
-                        }, 100);
-                    }
-                }}
                 sx={{
                     flexGrow: 1,
                     p: 2,
@@ -352,9 +341,18 @@ export default function LogsView() {
                                         IP: {log.ip_address}
                                     </Typography>
                                 )}
+                                {(log.request_data != null || log.response_data != null) && (
+                                    <Button
+                                        size="small"
+                                        startIcon={<InfoOutlined />}
+                                        onClick={() => setDetailLog(log)}
+                                        sx={{ mt: 0.5, color: '#4fc3f7', fontSize: '0.7rem', textTransform: 'none' }}
+                                    >
+                                        View details (JSON)
+                                    </Button>
+                                )}
                             </Box>
                         ))}
-                        <div ref={logsEndRef} />
                     </Box>
                 )}
             </Paper>
@@ -362,12 +360,57 @@ export default function LogsView() {
             {/* Footer with stats */}
             <Box sx={{ mt: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                    Showing {filteredLogs.length} of {logs.length} logs
+                    Showing {filteredLogs.length} of {logs.length} logs (newest first)
                 </Typography>
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                     Auto-refresh: {autoRefresh ? 'ON (5s)' : 'OFF'}
                 </Typography>
             </Box>
+
+            {/* Detail dialog: request_data / response_data (e.g. post snapshot, application payload) */}
+            <Dialog
+                open={Boolean(detailLog)}
+                onClose={() => setDetailLog(null)}
+                maxWidth="md"
+                fullWidth
+                PaperProps={{ sx: { bgcolor: '#1e1e1e' } }}
+                sx={{ '& .MuiDialogTitle-root': { color: '#e0e0e0' }, '& .MuiDialogContent-root': { color: '#e0e0e0' } }}
+            >
+                <DialogTitle sx={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#e0e0e0' }}>
+                    {detailLog?.action_display || detailLog?.action} — {detailLog?.created_at && new Date(detailLog.created_at).toLocaleString()}
+                </DialogTitle>
+                <DialogContent sx={{ pt: 2, color: '#e0e0e0' }}>
+                    {detailLog?.description && (
+                        <Typography sx={{ color: '#e0e0e0', mb: 2 }}>{detailLog.description}</Typography>
+                    )}
+                    {detailLog?.request_data != null && (
+                        <Box sx={{ mb: 2 }}>
+                            <Typography variant="subtitle2" sx={{ color: '#4fc3f7', mb: 0.5 }}>Request / event data</Typography>
+                            <Paper variant="outlined" sx={{ p: 1.5, bgcolor: '#252526', overflow: 'auto', maxHeight: 400 }}>
+                                <Box component="pre" sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', m: 0, color: '#e0e0e0' }}>
+                                    {JSON.stringify(detailLog.request_data, null, 2)}
+                                </Box>
+                            </Paper>
+                        </Box>
+                    )}
+                    {detailLog?.response_data != null && (
+                        <Box>
+                            <Typography variant="subtitle2" sx={{ color: '#81c784', mb: 0.5 }}>Response data</Typography>
+                            <Paper variant="outlined" sx={{ p: 1.5, bgcolor: '#252526', overflow: 'auto', maxHeight: 300 }}>
+                                <Box component="pre" sx={{ fontFamily: 'monospace', fontSize: '0.75rem', whiteSpace: 'pre-wrap', wordBreak: 'break-word', m: 0, color: '#e0e0e0' }}>
+                                    {JSON.stringify(detailLog.response_data, null, 2)}
+                                </Box>
+                            </Paper>
+                        </Box>
+                    )}
+                    {detailLog != null && detailLog.request_data == null && detailLog.response_data == null && (
+                        <Typography sx={{ color: '#b0b0b0' }}>No extra data for this log entry.</Typography>
+                    )}
+                </DialogContent>
+                <DialogActions sx={{ borderTop: '1px solid rgba(255,255,255,0.1)' }}>
+                    <Button onClick={() => setDetailLog(null)} sx={{ color: '#e0e0e0' }}>Close</Button>
+                </DialogActions>
+            </Dialog>
         </Box>
     );
 }

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { API_BASE } from './contants.js';
 
 const REFRESH_INTERVAL = 12 * 60 * 1000; // 12 minutes in milliseconds
 
@@ -11,7 +12,7 @@ export function useSilentRefresh() {
             if (!refreshToken) return;
 
             try {
-                const res = await fetch('/api/auth/refresh/', {
+                const res = await fetch(`${API_BASE}/auth/refresh/`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ refresh: refreshToken }),

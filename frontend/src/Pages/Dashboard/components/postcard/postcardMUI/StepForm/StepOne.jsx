@@ -17,8 +17,12 @@ import {
     Switch,
     Tooltip,
     Autocomplete,
+    Popover,
+    List,
+    ListItemButton,
+    InputAdornment,
 } from "@mui/material";
-import { Add, Delete, RocketLaunch as RocketLaunchIcon, Place, School as SchoolIcon } from "@mui/icons-material";
+import { Add, Delete, RocketLaunch as RocketLaunchIcon, Place, School as SchoolIcon, Search as SearchIcon, ArrowDropDown as ArrowDropDownIcon } from "@mui/icons-material";
 import { getCategoryIcon } from "../utils/categoryIcons.jsx";
 import { fetchUvtCategories } from "../Services/api";
 import { LocalizationProvider, DatePicker } from "@mui/x-date-pickers";
@@ -29,6 +33,10 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode, uvtCategories: u
     const theme = useTheme();
     const isDark = theme.palette.mode === "dark";
     const [uvtCategoriesLocal, setUvtCategoriesLocal] = useState([]);
+    const [categoryDropdownAnchor, setCategoryDropdownAnchor] = useState(null);
+    const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
+    const [categorySearch, setCategorySearch] = useState("");
+    const categoryJustClosedRef = React.useRef(false);
     const uvtCategories = Array.isArray(uvtCategoriesProp) && uvtCategoriesProp.length > 0 ? uvtCategoriesProp : uvtCategoriesLocal;
     useEffect(() => {
         if (data.is_uvt_collective && !(Array.isArray(uvtCategoriesProp) && uvtCategoriesProp.length > 0)) {
@@ -314,27 +322,138 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode, uvtCategories: u
                         </Box>
                     )}
 
-                    {/* UVT category selector - when UVT collective is checked */}
-                    {(data.is_uvt_collective && (userRole === "admin" || userRole === "initiator" || userRole === "delegate" || isEditMode)) && (
-                        <Box sx={{ mt: 2, mb: 2 }}>
-                            <FormControl fullWidth sx={inputStyles} size="small">
-                                <InputLabel id="uvt-category-label">Category (UVT Projects)</InputLabel>
-                                <Select
-                                    labelId="uvt-category-label"
-                                    value={data.uvt_category ?? "uncategorized"}
+                    {/* UVT category selector - scrollable list + search inside dropdown */}
+                    {(data.is_uvt_collective && (userRole === "admin" || userRole === "initiator" || userRole === "delegate" || isEditMode)) && (() => {
+                        const categoryOptions = [
+                            { slug: "uncategorized", name: "Uncategorized" },
+                            ...uvtCategories.filter((c) => c.slug !== "uncategorized").map((c) => ({ slug: c.slug, name: c.name }))
+                        ];
+                        const currentKey = data.uvt_category ?? "uncategorized";
+                        const selectedName = categoryOptions.find((o) => o.slug === currentKey)?.name ?? "Uncategorized";
+                        const searchLower = (categorySearch || "").trim().toLowerCase();
+                        const filtered = searchLower
+                            ? categoryOptions.filter((o) => o.name.toLowerCase().includes(searchLower))
+                            : categoryOptions;
+                        return (
+                            <Box sx={{ mt: 2, mb: 2 }}>
+                                <TextField
+                                    fullWidth
+                                    size="small"
                                     label="Category (UVT Projects)"
-                                    onChange={(e) => setData({ ...data, uvt_category: e.target.value === "uncategorized" ? null : e.target.value })}
+                                    value={selectedName}
+                                    onClick={(e) => {
+                                        if (categoryJustClosedRef.current) {
+                                            categoryJustClosedRef.current = false;
+                                            return;
+                                        }
+                                        setCategoryDropdownAnchor(e.currentTarget);
+                                        setCategoryDropdownOpen(true);
+                                    }}
+                                    InputProps={{
+                                        readOnly: true,
+                                        endAdornment: (
+                                            <InputAdornment position="end">
+                                                <ArrowDropDownIcon sx={{ color: "rgba(255,255,255,0.7)" }} />
+                                            </InputAdornment>
+                                        ),
+                                        sx: { cursor: "pointer" }
+                                    }}
+                                    sx={inputStyles}
+                                />
+                                <Popover
+                                    open={categoryDropdownOpen}
+                                    anchorEl={categoryDropdownAnchor}
+                                    onClose={() => setCategoryDropdownOpen(false)}
+                                    TransitionProps={{
+                                        timeout: 120,
+                                        onExited: () => {
+                                            setCategorySearch("");
+                                            setCategoryDropdownAnchor(null);
+                                        }
+                                    }}
+                                    disableRestoreFocus
+                                    anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+                                    transformOrigin={{ vertical: "top", horizontal: "left" }}
+                                    PaperProps={{
+                                        sx: {
+                                            minWidth: Math.max(categoryDropdownAnchor?.clientWidth ?? 260, 260),
+                                            maxWidth: 400,
+                                            maxHeight: 360,
+                                            bgcolor: "#1e2a3a",
+                                            color: "white",
+                                            display: "flex",
+                                            flexDirection: "column",
+                                            overflow: "hidden"
+                                        }
+                                    }}
                                 >
-                                    <MenuItem value="uncategorized">Uncategorized</MenuItem>
-                                    {uvtCategories.filter((c) => c.slug !== "uncategorized").map((c) => (
-                                        <MenuItem key={c.id} value={c.slug}>
-                                            {c.name}
-                                        </MenuItem>
-                                    ))}
-                                </Select>
-                            </FormControl>
-                        </Box>
-                    )}
+                                    <Box sx={{ p: 1, flexShrink: 0, borderBottom: "1px solid rgba(255,255,255,0.12)" }}>
+                                        <TextField
+                                            size="small"
+                                            placeholder="Search category..."
+                                            value={categorySearch}
+                                            onChange={(e) => setCategorySearch(e.target.value)}
+                                            onKeyDown={(e) => e.stopPropagation()}
+                                            InputProps={{
+                                                startAdornment: (
+                                                    <InputAdornment position="start">
+                                                        <SearchIcon sx={{ color: "rgba(255,255,255,0.5)", fontSize: 20 }} />
+                                                    </InputAdornment>
+                                                ),
+                                                sx: { color: "white", "& input": { color: "white" } }
+                                            }}
+                                            sx={{
+                                                "& .MuiOutlinedInput-root": {
+                                                    bgcolor: "rgba(0,0,0,0.2)",
+                                                    "& fieldset": { borderColor: "rgba(255,255,255,0.2)" }
+                                                }
+                                            }}
+                                            fullWidth
+                                        />
+                                    </Box>
+                                    <List
+                                        sx={{
+                                            overflow: "auto",
+                                            maxHeight: 280,
+                                            pt: 1,
+                                            pb: 1
+                                        }}
+                                    >
+                                        {filtered.length === 0 ? (
+                                            <ListItemButton disabled>
+                                                <Typography variant="body2" color="rgba(255,255,255,0.5)">No category matches</Typography>
+                                            </ListItemButton>
+                                        ) : (
+                                            filtered.map((opt) => (
+                                                <ListItemButton
+                                                    key={opt.slug}
+                                                    selected={(data.uvt_category ?? "uncategorized") === opt.slug}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        e.preventDefault();
+                                                        categoryJustClosedRef.current = true;
+                                                        setData({ ...data, uvt_category: opt.slug === "uncategorized" ? null : opt.slug });
+                                                        setCategorySearch("");
+                                                        setCategoryDropdownOpen(false);
+                                                    }}
+                                                    sx={{
+                                                        "&.Mui-selected": {
+                                                            bgcolor: "rgba(61, 170, 74, 0.25)",
+                                                            borderRadius: 1.5
+                                                        },
+                                                        "&:hover": { bgcolor: "rgba(255,255,255,0.08)", borderRadius: 1.5 },
+                                                        borderRadius: 1.5
+                                                    }}
+                                                >
+                                                    <Typography variant="body2" sx={{ color: "white" }}>{opt.name}</Typography>
+                                                </ListItemButton>
+                                            ))
+                                        )}
+                                    </List>
+                                </Popover>
+                            </Box>
+                        );
+                    })()}
                 </Box>
 
                 {/* Delegate/Admin: Searchable select – post on behalf of */}

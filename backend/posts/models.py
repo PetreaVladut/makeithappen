@@ -137,6 +137,25 @@ class UVTProjectCategory(models.Model):
         help_text="List of email addresses that may apply regardless of faculty/specialization/year"
     )
 
+    # Acceptance flow: after company accepts, applicant has this many hours to CONFIRM ACCEPTANCE (null = feature off / no deadline)
+    acceptance_deadline_hours = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Hours the applicant has to confirm acceptance after being accepted (category-level; null = option off)"
+    )
+    # Max number of projects one applicant/team can confirm acceptance for (in this category); rest become withdrawn
+    max_confirm_acceptance_projects = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Max projects per applicant/team that can be in 'confirmed' state in this category (null = option off)"
+    )
+    # Max applications per applicant/team in this category (null = no limit)
+    max_applications_per_applicant = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Max number of projects an applicant (individual or team) can apply to in this category"
+    )
+
     class Meta:
         ordering = ['order', 'name']
         verbose_name = 'UVT Project Category'

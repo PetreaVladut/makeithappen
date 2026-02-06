@@ -4,7 +4,7 @@ import {
     DialogTitle, DialogActions, DialogContent, Button, Dialog,
     AppBar, Toolbar, IconButton, Tabs, Tab,
     List, ListItem, ListItemText, TextField,
-    ToggleButtonGroup, ToggleButton,
+    ToggleButtonGroup, ToggleButton, Switch,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import HomeIcon from '@mui/icons-material/Home';
@@ -19,6 +19,7 @@ import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import CloseIcon from '@mui/icons-material/Close';
 import SettingsIcon from '@mui/icons-material/Settings';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Checkbox from '@mui/material/Checkbox';
@@ -36,6 +37,7 @@ import { UVT_FACULTY_STUDY_YEARS, getFacultyLabel, getSpecsForFacultyAndStudyTyp
 import {
     ChartSection, FilterBar, ProjectGrid, ProjectDetailsDialog
 } from '.';
+import EditProjectWizard from '../postcard/postcardMUI/StepForm/EditProjectWizard';
 import useProjectStats from './useProjectStats';
 import { authFetch } from '../../../Auth/Utilities/authFetch';
 import jsPDF from 'jspdf';
@@ -65,6 +67,7 @@ export default function AdminDashboard() {
     const [selectedIds, setSelectedIds] = useState([]);
     const [snackbar, setSnackbar] = useState({ open: false, message: "", severity: "info" });
     const [deleteDialog, setDeleteDialog] = useState({ open: false, projectId: null });
+    const [projectToEdit, setProjectToEdit] = useState(null);
     const [deleteCodeSent, setDeleteCodeSent] = useState(false);
     const [deleteCode, setDeleteCode] = useState('');
     const [deleteLoading, setDeleteLoading] = useState(false);
@@ -393,6 +396,12 @@ export default function AdminDashboard() {
                 application_mode: cat.application_mode || 'both',
                 allow_initiator_modify_restrictions: cat.allow_initiator_modify_restrictions !== false,
                 allowed_apply_emails_text: Array.isArray(cat.allowed_apply_emails) ? cat.allowed_apply_emails.join('\n') : '',
+                enable_acceptance_deadline: cat.acceptance_deadline_hours != null && cat.acceptance_deadline_hours !== '',
+                acceptance_deadline_hours: cat.acceptance_deadline_hours ?? 48,
+                enable_max_confirm_projects: cat.max_confirm_acceptance_projects != null && cat.max_confirm_acceptance_projects !== '',
+                max_confirm_acceptance_projects: cat.max_confirm_acceptance_projects ?? 1,
+                enable_max_applications_per_applicant: cat.max_applications_per_applicant != null && cat.max_applications_per_applicant !== '',
+                max_applications_per_applicant: cat.max_applications_per_applicant ?? '',
             } : null,
         });
     };
@@ -424,6 +433,9 @@ export default function AdminDashboard() {
                     .split(/\r?\n/)
                     .map((e) => String(e).trim())
                     .filter(Boolean),
+                acceptance_deadline_hours: cat.enable_acceptance_deadline && (cat.acceptance_deadline_hours != null && cat.acceptance_deadline_hours !== '') ? Number(cat.acceptance_deadline_hours) : null,
+                max_confirm_acceptance_projects: cat.enable_max_confirm_projects && (cat.max_confirm_acceptance_projects != null && cat.max_confirm_acceptance_projects !== '') ? Number(cat.max_confirm_acceptance_projects) : null,
+                max_applications_per_applicant: cat.enable_max_applications_per_applicant && (cat.max_applications_per_applicant != null && cat.max_applications_per_applicant !== '') ? Number(cat.max_applications_per_applicant) : null,
             };
             const res = await authFetch(`/posts/uvt-categories/admin/${cat.id}/`, {
                 method: 'PUT',
@@ -723,6 +735,7 @@ export default function AdminDashboard() {
                                     selectedIds={selectedIds}
                                     handleOpenDetails={setSelectedProject}
                                     onRequestDelete={onRequestDelete}
+                                    onEditProject={setProjectToEdit}
                                     isReadOnlyAdmin={isReadOnlyAdmin}
                                     getIndustryLabel={getIndustryLabel}
                                     pinnedProjects={pinnedProjects}
@@ -866,14 +879,15 @@ export default function AdminDashboard() {
                         <Dialog
                             open={manageSettingsDialog.open}
                             onClose={() => setManageSettingsDialog({ open: false, category: null })}
-                            maxWidth="sm"
+                            maxWidth="md"
                             fullWidth
+                            PaperProps={{ sx: { minHeight: '70vh', maxHeight: '90vh' } }}
                         >
                             <DialogTitle>Manage Category Settings for {manageSettingsDialog.category?.name ?? '…'}</DialogTitle>
-                            <DialogContent dividers>
+                            <DialogContent dividers sx={{ overflow: 'auto' }}>
                                 {manageSettingsDialog.category && (
                                     <LocalizationProvider dateAdapter={AdapterDayjs}>
-                                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, pt: 0.5 }}>
+                                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, pt: 0.5, minWidth: 0, maxWidth: '100%' }}>
                                             <Typography variant="subtitle2" color="primary">End date when adding post</Typography>
                                             <FormControlLabel
                                                 control={
@@ -1004,6 +1018,87 @@ export default function AdminDashboard() {
                                                 onChange={(e) => handleManageSettingsChange('allowed_apply_emails_text', e.target.value ?? '')}
                                                 sx={{ mt: 0.5 }}
                                             />
+
+                                            <Typography variant="subtitle2" color="primary" sx={{ mt: 2 }}>Acceptance flow (per category)</Typography>
+                                            <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>Enable only for categories where you want these restrictions.</Typography>
+
+                                            <FormControlLabel
+                                                control={
+                                                    <Switch
+                                                        checked={!!manageSettingsDialog.category.enable_acceptance_deadline}
+                                                        onChange={(e) => handleManageSettingsChange('enable_acceptance_deadline', e.target.checked)}
+                                                        color="primary"
+                                                    />
+                                                }
+                                                label="Limit time to confirm acceptance (hours)"
+                                                sx={{ display: 'block', mt: 0.5 }}
+                                            />
+                                            {manageSettingsDialog.category.enable_acceptance_deadline && (
+                                                <TextField
+                                                    fullWidth
+                                                    size="small"
+                                                    type="number"
+                                                    inputProps={{ min: 1, step: 1 }}
+                                                    label="Hours to confirm (after being accepted)"
+                                                    placeholder="e.g. 48"
+                                                    value={manageSettingsDialog.category.acceptance_deadline_hours ?? ''}
+                                                    onChange={(e) => handleManageSettingsChange('acceptance_deadline_hours', e.target.value === '' ? '' : e.target.value)}
+                                                    sx={{ mt: 0.5, pl: 4, maxWidth: '88%', '& .MuiInputBase-root': { fontSize: '0.875rem' }, '& .MuiFormHelperText-root': { fontSize: '0.7rem' } }}
+                                                    helperText="Applicant has this many hours to confirm or refuse the offer."
+                                                />
+                                            )}
+
+                                            <FormControlLabel
+                                                control={
+                                                    <Switch
+                                                        checked={!!manageSettingsDialog.category.enable_max_confirm_projects}
+                                                        onChange={(e) => handleManageSettingsChange('enable_max_confirm_projects', e.target.checked)}
+                                                        color="primary"
+                                                    />
+                                                }
+                                                label="Limit how many projects can be confirmed"
+                                                sx={{ display: 'block', mt: 1.5 }}
+                                            />
+                                            {manageSettingsDialog.category.enable_max_confirm_projects && (
+                                                <TextField
+                                                    fullWidth
+                                                    size="small"
+                                                    type="number"
+                                                    inputProps={{ min: 1, step: 1 }}
+                                                    label="Max projects to confirm (e.g. 2)"
+                                                    placeholder="e.g. 2"
+                                                    value={manageSettingsDialog.category.max_confirm_acceptance_projects ?? ''}
+                                                    onChange={(e) => handleManageSettingsChange('max_confirm_acceptance_projects', e.target.value === '' ? '' : e.target.value)}
+                                                    sx={{ mt: 0.5, pl: 4, maxWidth: '88%', '& .MuiInputBase-root': { fontSize: '0.875rem' }, '& .MuiFormHelperText-root': { fontSize: '0.7rem' } }}
+                                                    helperText="Other accepted applications become withdrawn when limit is reached."
+                                                />
+                                            )}
+
+                                            <FormControlLabel
+                                                control={
+                                                    <Switch
+                                                        checked={!!manageSettingsDialog.category.enable_max_applications_per_applicant}
+                                                        onChange={(e) => handleManageSettingsChange('enable_max_applications_per_applicant', e.target.checked)}
+                                                        color="primary"
+                                                    />
+                                                }
+                                                label="Limit max applications per applicant"
+                                                sx={{ display: 'block', mt: 1.5 }}
+                                            />
+                                            {manageSettingsDialog.category.enable_max_applications_per_applicant && (
+                                                <TextField
+                                                    fullWidth
+                                                    size="small"
+                                                    type="number"
+                                                    inputProps={{ min: 1, step: 1 }}
+                                                    label="Max applications in this category"
+                                                    placeholder="e.g. 5"
+                                                    value={manageSettingsDialog.category.max_applications_per_applicant ?? ''}
+                                                    onChange={(e) => handleManageSettingsChange('max_applications_per_applicant', e.target.value === '' ? '' : e.target.value)}
+                                                    sx={{ mt: 0.5, pl: 4, maxWidth: '88%', '& .MuiInputBase-root': { fontSize: '0.875rem' }, '& .MuiFormHelperText-root': { fontSize: '0.7rem' } }}
+                                                    helperText="Max number of projects an applicant/team can apply to in this category."
+                                                />
+                                            )}
 
                                             <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 2 }}>
                                                 Siglele pe /uvt-projects sunt alocate automat: fără restricție → uvt.png, restricție la o facultate → sigla acelei facultăți (din src/Assets/faculty-logos).
@@ -1146,6 +1241,7 @@ export default function AdminDashboard() {
                                     selectedIds={selectedIds}
                                     handleOpenDetails={setSelectedProject}
                                     onRequestDelete={onRequestDelete}
+                                    onEditProject={setProjectToEdit}
                                     getIndustryLabel={getIndustryLabel}
                                     pinnedProjects={pinnedProjects}
                                     togglePinProject={togglePinProject}
@@ -1206,6 +1302,77 @@ export default function AdminDashboard() {
                             </DialogActions>
                         </Dialog>
                 )}
+
+                {/* Admin edit project (silent – no notifications) */}
+                <Dialog
+                    open={!!projectToEdit}
+                    onClose={() => setProjectToEdit(null)}
+                    fullWidth
+                    maxWidth={false}
+                    PaperProps={{
+                        sx: {
+                            width: { xs: '100vw', sm: '1000px' },
+                            height: { xs: '100vh', sm: '650px' },
+                            borderRadius: { xs: 0, sm: 3 },
+                            background: 'linear-gradient(135deg, rgba(10, 15, 30, 0.97) 0%, rgba(15, 23, 42, 0.97) 100%)',
+                            backdropFilter: 'blur(10px)',
+                            border: '1px solid rgba(255, 255, 255, 0.08)',
+                            boxShadow: '0 8px 32px 0 rgba(10, 15, 30, 0.37)',
+                        },
+                    }}
+                >
+                    {projectToEdit && (
+                        <>
+                            <IconButton
+                                onClick={() => setProjectToEdit(null)}
+                                sx={{
+                                    position: 'absolute',
+                                    top: { xs: 38, sm: 8 },
+                                    right: 24,
+                                    bgcolor: '#b91c1c',
+                                    color: 'white',
+                                    padding: '4px',
+                                    minWidth: '28px',
+                                    width: '32px',
+                                    height: '32px',
+                                    zIndex: 1000,
+                                    '&:hover': { bgcolor: '#991b1b' },
+                                }}
+                            >
+                                <CloseIcon sx={{ fontSize: 18 }} />
+                            </IconButton>
+                            <Box
+                                sx={{
+                                    color: 'white',
+                                    '& .MuiTypography-root': { color: 'white' },
+                                    '& .MuiFormLabel-root': { color: 'rgba(255,255,255,0.9)' },
+                                    '& .MuiInputLabel-root': { color: 'rgba(255,255,255,0.9)' },
+                                    '& .MuiInputBase-input': { color: 'white' },
+                                    '& .MuiInputBase-input::placeholder': { opacity: 0.6, color: 'white' },
+                                    '& .MuiOutlinedInput-notchedOutline': { borderColor: 'rgba(255,255,255,0.3)' },
+                                    '& label': { color: 'rgba(255,255,255,0.9)' },
+                                    '& label.Mui-focused': { color: 'rgba(255,255,255,0.9)' },
+                                    '& .MuiChip-label': { color: 'white' },
+                                    '& .MuiListItemText-primary': { color: 'white' },
+                                    '& .MuiListItemText-secondary': { color: 'rgba(255,255,255,0.8)' },
+                                    '& .MuiButton-root': { color: 'white' },
+                                    '& .MuiButton-outlined': { borderColor: 'rgba(255,255,255,0.5)', color: 'white' },
+                                }}
+                            >
+                                <EditProjectWizard
+                                    project={projectToEdit}
+                                    onClose={() => setProjectToEdit(null)}
+                                    onUpdateSuccess={(updated) => {
+                                        setProjectToEdit(null);
+                                        fetchProjects();
+                                        setSnackbar({ open: true, message: 'Project updated (no notifications sent).', severity: 'success' });
+                                    }}
+                                    silentEdit
+                                />
+                            </Box>
+                        </>
+                    )}
+                </Dialog>
             </Box>
         </Box>
     );

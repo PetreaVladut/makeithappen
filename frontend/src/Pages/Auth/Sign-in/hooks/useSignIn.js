@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { useMsal } from '@azure/msal-react';
 import keycloak from '../../Utilities/keycloak.js';
 import { loginRequest } from '../../authConfig.js';
+import { API_BASE } from '../../Utilities/contants.js';
 
 export default function useSignIn(navigate) {
     const [username, setUsername] = useState(() => localStorage.getItem('rememberedUsername') || '');
@@ -68,7 +69,7 @@ export default function useSignIn(navigate) {
         try {
             const payload = { username, password };
             if (showCaptcha && recaptchaValue) payload.recaptcha = recaptchaValue;
-            const response = await fetch('/api/auth/login/', {
+            const response = await fetch(`${API_BASE}/auth/login/`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)

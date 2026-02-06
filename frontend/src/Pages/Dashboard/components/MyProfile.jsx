@@ -40,7 +40,7 @@ import ConfirmationNumberOutlinedIcon from "@mui/icons-material/ConfirmationNumb
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import axios from "axios";
-import { BASE_URL } from "../../Auth/Utilities/contants.js";
+import { API_BASE, BASE_URL } from "../../Auth/Utilities/contants.js";
 import { phonePrefixes } from "../../Auth/Utilities/phonePrefixes.js";
 import { authFetch } from "../../Auth/Utilities/authFetch.jsx";
 function PhoneFieldProfile({ value, onChange, disabled }) {
@@ -250,7 +250,7 @@ export default function ProfilePage() {
             ...(lockInstitutionAndPosition ? {} : { university: editedData.university, position: editedData.position }),
           };
       const response = await axios.patch(
-        "/api/auth/me/",
+        `${API_BASE}/auth/me/`,
         payload,
         {
           headers: {
@@ -290,7 +290,7 @@ export default function ProfilePage() {
     formData.append("cv", cvFile);
 
     try {
-      const res = await axios.post("/api/auth/upload-cv/", formData, {
+      const res = await axios.post(`${API_BASE}/auth/upload-cv/`, formData, {
         headers: {
           Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
           "Content-Type": "multipart/form-data",
@@ -334,7 +334,7 @@ export default function ProfilePage() {
     setChangePasswordError("");
     setChangePasswordLoading(true);
     try {
-      await axios.post("/api/auth/change-password-request/", {}, {
+      await axios.post(`${API_BASE}/auth/change-password-request/`, {}, {
         headers: {
           Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
           "Content-Type": "application/json",
@@ -366,7 +366,7 @@ export default function ProfilePage() {
     setChangePasswordLoading(true);
     try {
       await axios.post(
-        "/api/auth/change-password/",
+        `${API_BASE}/auth/change-password/`,
         {
           code,
           new_password: changePasswordNew,
@@ -391,7 +391,7 @@ export default function ProfilePage() {
   React.useEffect(() => {
     const fetchProfileData = async () => {
       try {
-        const response = await axios.get("/api/auth/me/", {
+        const response = await axios.get(`${API_BASE}/auth/me/`, {
           headers: {
             Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
           },

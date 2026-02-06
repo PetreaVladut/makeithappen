@@ -24,6 +24,7 @@ import zxcvbn from 'zxcvbn';
 import AnimatedBackground from '../../shared/AnimatedBackground.jsx';
 import { motion } from "framer-motion";
 import useSignIn from '../Sign-in/hooks/useSignIn.js';
+import { API_BASE } from '../Utilities/contants.js';
 
 // ============== STYLED COMPONENTS ==============
 
@@ -354,7 +355,7 @@ export default function SignUp() {
     setAlert(null);
     try {
       const payload = { ...form, recaptcha: recaptchaValue };
-      const res = await fetch('/api/auth/register/', {
+      const res = await fetch(`${API_BASE}/auth/register/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)

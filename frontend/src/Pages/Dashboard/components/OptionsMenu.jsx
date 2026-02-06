@@ -12,6 +12,7 @@ import MoreVertRoundedIcon from "@mui/icons-material/MoreVertRounded";
 import MenuButton from "./MenuButton.jsx";
 import { useNavigate } from "react-router-dom";
 import keycloak from "../../Auth/Utilities/keycloak.js";
+import { API_BASE } from "../../Auth/Utilities/contants.js";
 
 const MenuItem = styled(MuiMenuItem)({
   margin: "2px 0",
@@ -33,7 +34,7 @@ export default function OptionsMenu() {
     React.useEffect(() => {
         const fetchUser = async () => {
             try {
-                const res = await fetch("/api/auth/me/", {
+                const res = await fetch(`${API_BASE}/auth/me/`, {
                     headers: {
                         Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
                     },

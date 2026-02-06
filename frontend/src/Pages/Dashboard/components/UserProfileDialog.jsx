@@ -26,6 +26,7 @@ import MenuBookIcon from "@mui/icons-material/MenuBook";
 import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
 import StarIcon from "@mui/icons-material/Star";
 import axios from "axios";
+import { API_BASE } from "../../Auth/Utilities/contants.js";
 import { getFirstPartOfFirstName, getShortDisplayName } from "../../../utils/nameUtils.js";
 
 const glassStyle = {
@@ -53,7 +54,7 @@ const UserProfileDialog = ({ open, onClose, userId }) => {
         setError(null);
         try {
             const token = localStorage.getItem("accessToken");
-            const res = await axios.get(`/api/auth/user-profile/${userId}/`, {
+            const res = await axios.get(`${API_BASE}/auth/user-profile/${userId}/`, {
                 headers: {
                     Authorization: `Bearer ${token}`,
                 },
