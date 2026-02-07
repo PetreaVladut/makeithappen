@@ -37,7 +37,7 @@ const glassStyle = {
     color: '#fff',
 };
 
-const UserProfileDialog = ({ open, onClose, userId }) => {
+const UserProfileDialog = ({ open, onClose, userId, showAcademicData = true }) => {
     const [profile, setProfile] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -141,7 +141,7 @@ const UserProfileDialog = ({ open, onClose, userId }) => {
                             </Box>
                         </Stack>
 
-                        {/* Education */}
+                        {/* Education - University/Faculty hidden for classic projects (GDPR); Position shown for all */}
                         <Typography variant="h6" mb={2} color="#90caf9">
                             <SchoolIcon sx={{ mr: 0.5, color: '#2196f3' }} />
                             Education
@@ -153,8 +153,8 @@ const UserProfileDialog = ({ open, onClose, userId }) => {
                                     <strong>University:</strong> {profile.university || "Not specified"}
                                 </Typography>
                             </Box>
-                            {/* Faculty - only show for non e-UVT users */}
-                            {!(profile.study_type || profile.study_program || profile.specialization || profile.study_year) && (
+                            {/* Faculty - only for UVT Projects (GDPR: academic data) */}
+                            {showAcademicData && !(profile.study_type || profile.study_program || profile.specialization || profile.study_year) && (
                                 <Box display="flex" alignItems="center" gap={1}>
                                     <SchoolIcon sx={{ color: '#90caf9' }} />
                                     <Typography>
@@ -170,8 +170,8 @@ const UserProfileDialog = ({ open, onClose, userId }) => {
                             </Box>
                         </Stack>
 
-                        {/* Academic Info (e-UVT students) */}
-                        {(profile.faculty || profile.study_type || profile.study_program || profile.specialization || profile.study_year) && (
+                        {/* Academic Info (e-UVT students) - hidden for classic projects (GDPR) */}
+                        {showAcademicData && (profile.faculty || profile.study_type || profile.study_program || profile.specialization || profile.study_year) && (
                             <Box
                                 sx={{
                                     mb: 3,

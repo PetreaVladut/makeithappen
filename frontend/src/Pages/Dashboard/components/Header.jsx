@@ -26,6 +26,7 @@ import CustomDatePicker from "./CustomDatePicker.jsx";
 import Search from "./Search.jsx";
 import { useNotifications } from "./NotificationContext.jsx";
 import { authFetch } from "../../Auth/Utilities/authFetch";
+import GoogleTranslateWidget from "../../../components/GoogleTranslateWidget.jsx";
 
 // Styled notification button with search bar background
 const StyledNotificationButton = styled(IconButton)({
@@ -168,23 +169,26 @@ export default function Header({ title, reportDialogOpen: reportDialogOpenProp, 
       }}
       spacing={2}
     >
-      {/* Left section - Breadcrumbs */}
-      <Box sx={{ flex: 1, display: 'flex', justifyContent: 'flex-start' }}>
+      {/* Left section - Breadcrumbs (narrower so search sits more left) */}
+      <Box sx={{ flex: '0 1 auto', minWidth: 0, maxWidth: '28%', display: 'flex', justifyContent: 'flex-start' }}>
         <NavbarBreadcrumbs title={title} />
       </Box>
 
-      {/* Center section - Search Bar */}
+      {/* Center section - Search Bar (shifted left to leave room for controls) */}
       <Box sx={{
+        flex: '1 1 auto',
+        minWidth: 0,
+        maxWidth: 380,
         display: 'flex',
-        justifyContent: 'center',
-        flexShrink: 0,
+        justifyContent: 'flex-start',
       }}>
         <Search />
       </Box>
 
-      {/* Right section - Controls */}
-      <Box sx={{ flex: 1, display: 'flex', justifyContent: 'flex-end' }}>
+      {/* Right section - Controls (always visible and clickable) */}
+      <Box sx={{ flex: '0 0 auto', display: 'flex', justifyContent: 'flex-end', position: 'relative', zIndex: 10 }}>
         <Stack direction="row" sx={{ gap: 1, alignItems: 'center' }}>
+          <GoogleTranslateWidget variant="inline" />
           <CustomDatePicker />
 
           <Box

@@ -25,6 +25,33 @@ import {
 import { Add, Delete, RocketLaunch as RocketLaunchIcon, Place, School as SchoolIcon, Search as SearchIcon, ArrowDropDown as ArrowDropDownIcon } from "@mui/icons-material";
 import { getCategoryIcon } from "../utils/categoryIcons.jsx";
 import { fetchUvtCategories } from "../Services/api";
+
+// Abreviere facultăți – doar pentru dropdown-ul de categorii din Add project
+// restriction_faculty indică facultatea categoriei; afișăm [ABREV] denumire_categorie
+const UVT_FACULTY_ABBREVIATIONS = {
+    "ERASMUS": "[ERASMUS]",
+    "Facultatea de Arte şi Design": "[ARTE]",
+    "Facultatea de Chimie, Biologie, Geografie": "[CBG]",
+    "Facultatea de Drept": "[DREPT]",
+    "Facultatea de Economie și de Administrare a Afacerilor": "[FEAA]",
+    "Facultatea de Educaţie Fizică şi Sport": "[FEFS]",
+    "Facultatea de Fizică și Matematică": "[FFM]",
+    "Facultatea de Informatică": "[INFO]",
+    "Facultatea de Litere, Istorie, Filosofie și Teologie": "[FLIFT]",
+    "Facultatea de Muzică și Teatru": "[FMT]",
+    "Facultatea de Psihologie şi Științe ale Educației": "[FPȘE]",
+    "Facultatea de Sociologie și Asistenţă Socială": "[FSAS]",
+    "Facultatea de Științe ale Guvernării și Comunicării": "[FȘGC]",
+};
+
+const getCategoryDisplayName = (category) => {
+    const name = category?.name;
+    if (!name) return name ?? "";
+    const faculty = (category?.restriction_faculty || "").trim();
+    if (!faculty || faculty.toUpperCase() === "ALL_UVT") return `[UVT] ${name}`;
+    const abbrev = UVT_FACULTY_ABBREVIATIONS[faculty];
+    return abbrev ? `${abbrev} ${name}` : name;
+};
 import { LocalizationProvider, DatePicker } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs from "dayjs";
@@ -326,7 +353,7 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode, uvtCategories: u
                     {(data.is_uvt_collective && (userRole === "admin" || userRole === "initiator" || userRole === "delegate" || isEditMode)) && (() => {
                         const categoryOptions = [
                             { slug: "uncategorized", name: "Uncategorized" },
-                            ...uvtCategories.filter((c) => c.slug !== "uncategorized").map((c) => ({ slug: c.slug, name: c.name }))
+                            ...uvtCategories.filter((c) => c.slug !== "uncategorized").map((c) => ({ slug: c.slug, name: getCategoryDisplayName(c) }))
                         ];
                         const currentKey = data.uvt_category ?? "uncategorized";
                         const selectedName = categoryOptions.find((o) => o.slug === currentKey)?.name ?? "Uncategorized";

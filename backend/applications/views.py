@@ -1,12 +1,12 @@
 from django.core.mail import send_mail
-from datetime import datetime
+from datetime import datetime, timedelta
 from django.utils.timezone import now
 from django.shortcuts import render
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
-from .models import IdeaPost, IdeaApplication, TeamApplication, Notification
+from .models import IdeaPost, IdeaApplication, TeamApplication, Notification, ApplicationHistory
 from .serializers import IdeaApplicationSerializer, TeamApplicationSerializer, NotificationSerializer
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
@@ -15,6 +15,51 @@ from backend import settings
 from posts.views import send_notification, user_eligible_for_uvt_post, _normalize_faculty_for_match, _uvt_restrictions_list, _post_allowed_faculties
 from posts.models import TeamMember, Team
 from authmain.models import UserProfile
+
+
+def _user_has_expired_accepted_offer(user):
+    """True if user has any individual or team application with status=accepted and acceptance deadline already passed."""
+    tz_now = now()
+    for app in IdeaApplication.objects.filter(
+        user=user, status='accepted', accepted_at__isnull=False
+    ).select_related('idea_post', 'idea_post__uvt_category'):
+        cat = getattr(app.idea_post, 'uvt_category', None)
+        if not cat:
+            continue
+        hours = getattr(cat, 'acceptance_deadline_hours', None)
+        if hours is None or hours <= 0:
+            continue
+        if app.accepted_at + timedelta(hours=hours) < tz_now:
+            return True
+    team_ids = list(TeamMember.objects.filter(user=user).values_list('team_id', flat=True))
+    if not team_ids:
+        return False
+    for app in TeamApplication.objects.filter(
+        team_id__in=team_ids, status='accepted', accepted_at__isnull=False
+    ).select_related('idea_post', 'idea_post__uvt_category'):
+        cat = getattr(app.idea_post, 'uvt_category', None)
+        if not cat:
+            continue
+        hours = getattr(cat, 'acceptance_deadline_hours', None)
+        if hours is None or hours <= 0:
+            continue
+        if app.accepted_at + timedelta(hours=hours) < tz_now:
+            return True
+    return False
+
+
+def _acceptance_deadline_passed(application, idea):
+    """True if this accepted application's confirmation deadline has passed (remaining_seconds <= 0)."""
+    if not getattr(application, 'accepted_at', None):
+        return False
+    cat = getattr(idea, 'uvt_category', None)
+    if not cat:
+        return False
+    hours = getattr(cat, 'acceptance_deadline_hours', None) or 48
+    if not hours or hours <= 0:
+        return False
+    deadline = application.accepted_at + timedelta(hours=hours)
+    return now() >= deadline
 
 
 def _log_application_action(request, action, description, request_data=None, response_data=None):
@@ -32,6 +77,17 @@ def _log_application_action(request, action, description, request_data=None, res
         status_code=200,
         request_data=request_data,
         response_data=response_data,
+    )
+
+
+def _add_application_history(idea_post, application_type, event, user=None, team=None):
+    """Append one row to application history for this project (immutable timeline)."""
+    ApplicationHistory.objects.create(
+        idea_post=idea_post,
+        application_type=application_type,
+        user=user,
+        team=team,
+        event=event,
     )
 
 
@@ -270,6 +326,12 @@ def apply_to_idea(request, idea_id):
             "current_status": existing.status,
         }, status=400)
 
+    # Block applying to any project while user has an accepted offer whose deadline has passed (not yet auto-withdrawn)
+    if _user_has_expired_accepted_offer(request.user):
+        return Response({
+            "error": "You have an accepted offer whose response time has expired. Your application will be withdrawn automatically shortly. You cannot apply to other projects until then.",
+        }, status=400)
+
     category = getattr(idea, 'uvt_category', None)
     if category and getattr(category, 'max_applications_per_applicant', None) is not None:
         max_apps = category.max_applications_per_applicant
@@ -334,10 +396,12 @@ def apply_to_idea(request, idea_id):
             f"New application received! {applicant_name} ({request.user.username}) has re-applied to your project: '{idea.nume}'. Review their application in your dashboard.",
             subject=f"New Application - {idea.nume}"
         )
+        _add_application_history(idea, 'individual', 're_applied', user=request.user)
         _log_application_action(request, 'application_submitted', f"Re-applied to project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'applicant_user_id': request.user.id, 'applicant_username': request.user.username, 'application_id': application.id, 'status': 'pending', 're_applied': True})
         return Response(serializer.data, status=200)
     # New application
     application = IdeaApplication.objects.create(user=request.user, idea_post=idea, answers=answers)
+    _add_application_history(idea, 'individual', 'registered', user=request.user)
     serializer = IdeaApplicationSerializer(application)
     send_notification(application.user, f"You have successfully applied to the project: '{idea.nume}'")
     applicant_name = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username
@@ -416,6 +480,7 @@ def accept_applicant(request, idea_id, applicant_id):
     application.status = 'accepted'
     application.accepted_at = now()
     application.save()
+    _add_application_history(idea, 'individual', 'accepted', user=application.user)
     actualizeaza_nr_de_utilizatori(idea)
     send_notification(application.user, f"You have been accepted to the project: '{idea.nume}'. You can confirm or refuse this offer from your Applied projects.")
     _log_application_action(request, 'application_accepted', f"Applicant {application.user.username} accepted for project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'applicant_user_id': application.user.id, 'applicant_username': application.user.username, 'application_id': application.id, 'status': 'accepted', 'accepted_by_user_id': request.user.id})
@@ -431,6 +496,7 @@ def reject_applicant(request, idea_id, applicant_id):
     application = get_object_or_404(IdeaApplication, idea_post=idea, user__id=applicant_id)
     application.status = 'rejected'
     application.save()
+    _add_application_history(idea, 'individual', 'rejected', user=application.user)
     actualizeaza_nr_de_utilizatori(idea)
     send_notification(application.user, f"You have been rejected from the project: '{idea.nume}'")
     _log_application_action(request, 'application_rejected', f"Applicant {application.user.username} rejected for project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'applicant_user_id': application.user.id, 'applicant_username': application.user.username, 'application_id': application.id, 'status': 'rejected', 'rejected_by_user_id': request.user.id})
@@ -537,6 +603,12 @@ def apply_team_to_idea(request, idea_id):
     if existing_team_app and existing_team_app.status in ('pending', 'accepted', 'confirmed'):
         return Response({"error": "Your team has already applied to this idea."}, status=400)
 
+    # Block applying while user (team) has an accepted offer whose deadline has passed (not yet auto-withdrawn)
+    if _user_has_expired_accepted_offer(request.user):
+        return Response({
+            "error": "You have an accepted offer whose response time has expired. Your application will be withdrawn automatically shortly. You cannot apply to other projects until then.",
+        }, status=400)
+
     category = getattr(idea, 'uvt_category', None)
     if category and getattr(category, 'max_applications_per_applicant', None) is not None:
         max_apps = category.max_applications_per_applicant
@@ -593,6 +665,7 @@ def apply_team_to_idea(request, idea_id):
             f"Team '{team.name}' (leader: {leader_name}) has re-applied to your project: '{idea.nume}'. Review their application in your dashboard.",
             subject=f"New Application - {idea.nume}"
         )
+        _add_application_history(idea, 'team', 're_applied', team=team)
         _log_application_action(request, 'application_submitted', f"Team '{team.name}' re-applied to project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'team_id': team.id, 'team_name': team.name, 'application_id': application.id, 'status': 'pending', 're_applied': True})
         serializer = TeamApplicationSerializer(application)
         return Response(serializer.data, status=200)
@@ -604,7 +677,7 @@ def apply_team_to_idea(request, idea_id):
         applied_by=request.user,
         answers=answers
     )
-    
+    _add_application_history(idea, 'team', 'registered', team=team)
     team_members = TeamMember.objects.filter(team=team).select_related('user')
     for member in team_members:
         send_notification(
@@ -647,6 +720,7 @@ def accept_team_applicant(request, idea_id, team_id):
     application.status = 'accepted'
     application.accepted_at = now()
     application.save()
+    _add_application_history(idea, 'team', 'accepted', team=application.team)
     actualizeaza_nr_de_utilizatori(idea)
     team_members = TeamMember.objects.filter(team=application.team).select_related('user')
     for member in team_members:
@@ -669,9 +743,8 @@ def reject_team_applicant(request, idea_id, team_id):
     application = get_object_or_404(TeamApplication, idea_post=idea, team__id=team_id)
     application.status = 'rejected'
     application.save()
-    
+    _add_application_history(idea, 'team', 'rejected', team=application.team)
     actualizeaza_nr_de_utilizatori(idea)
-    
     # Notify all team members
     team_members = TeamMember.objects.filter(team=application.team).select_related('user')
     for member in team_members:
@@ -745,6 +818,7 @@ def check_application_status(request, idea_id):
         "individual_application_status": individual_application_status,
         "team_application_status": team_application_status,
         "has_any_application": has_individual_application or has_team_application,
+        "has_expired_accepted_offer": _user_has_expired_accepted_offer(request.user),
     }
     cat = getattr(idea, 'uvt_category', None)
     if cat and getattr(cat, 'max_confirm_acceptance_projects', None) is not None:
@@ -790,6 +864,7 @@ def delete_individual_application(request, idea_id, applicant_id):
         applicant_username = application.user.username
         application.status = 'withdrawn'
         application.save(update_fields=['status'])
+        _add_application_history(idea, 'individual', 'withdrawn', user=application.user)
         actualizeaza_nr_de_utilizatori(idea)
         return Response({
             "message": f"Application from {applicant_username} has been withdrawn."
@@ -811,6 +886,7 @@ def delete_team_application(request, idea_id, team_id):
         team_name = application.team.name
         application.status = 'withdrawn'
         application.save(update_fields=['status'])
+        _add_application_history(idea, 'team', 'withdrawn', team=application.team)
         actualizeaza_nr_de_utilizatori(idea)
         return Response({
             "message": f"Team application from {team_name} has been withdrawn."
@@ -835,6 +911,7 @@ def withdraw_individual_application(request, idea_id):
             return Response({"error": "You cannot withdraw an application that has already been processed. Use Refuse offer for accepted offers."}, status=400)
         application.status = 'withdrawn'
         application.save(update_fields=['status'])
+        _add_application_history(idea, 'individual', 'withdrawn', user=request.user)
         actualizeaza_nr_de_utilizatori(idea)
         send_notification(request.user, f"You have withdrawn your application from the project: '{idea.nume}'")
         _log_application_action(request, 'application_withdrawn', f"Withdrew individual application from project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'applicant_user_id': request.user.id, 'application_id': application.id, 'status': 'withdrawn'})
@@ -869,6 +946,7 @@ def withdraw_team_application(request, idea_id):
         team_name = team.name
         application.status = 'withdrawn'
         application.save(update_fields=['status'])
+        _add_application_history(idea, 'team', 'withdrawn', team=team)
         actualizeaza_nr_de_utilizatori(idea)
         team_members = TeamMember.objects.filter(team=team).select_related('user')
         for member in team_members:
@@ -892,6 +970,10 @@ def confirm_acceptance_individual(request, idea_id):
         return Response({"error": "You do not have an application for this project."}, status=404)
     if application.status != 'accepted':
         return Response({"error": "Only an accepted offer can be confirmed."}, status=400)
+    if _acceptance_deadline_passed(application, idea):
+        return Response({
+            "error": "The acceptance deadline has passed. Your application will be automatically withdrawn shortly. You cannot confirm or refuse anymore.",
+        }, status=400)
     category_id = getattr(idea, 'uvt_category_id', None)
     if category_id:
         cat = idea.uvt_category
@@ -906,6 +988,7 @@ def confirm_acceptance_individual(request, idea_id):
             }, status=400)
     application.status = 'confirmed'
     application.save()
+    _add_application_history(idea, 'individual', 'confirmed', user=request.user)
     actualizeaza_nr_de_utilizatori(idea)
     applicant_label = f"{request.user.get_full_name() or request.user.username}".strip() or request.user.username
     if category_id:
@@ -916,6 +999,7 @@ def confirm_acceptance_individual(request, idea_id):
             other.status = 'withdrawn'
             other.save()
             other_idea = other.idea_post
+            _add_application_history(other_idea, 'individual', 'withdrawn_accepted_elsewhere', user=request.user)
             actualizeaza_nr_de_utilizatori(other_idea)
             send_notification(
                 other_idea.user,
@@ -943,6 +1027,10 @@ def confirm_acceptance_team(request, idea_id):
         return Response({"error": "Your team does not have an application for this project."}, status=404)
     if application.status != 'accepted':
         return Response({"error": "Only an accepted offer can be confirmed."}, status=400)
+    if _acceptance_deadline_passed(application, idea):
+        return Response({
+            "error": "The acceptance deadline has passed. Your application will be automatically withdrawn shortly. You cannot confirm or refuse anymore.",
+        }, status=400)
     category_id = getattr(idea, 'uvt_category_id', None)
     if category_id:
         cat = idea.uvt_category
@@ -957,6 +1045,7 @@ def confirm_acceptance_team(request, idea_id):
             }, status=400)
     application.status = 'confirmed'
     application.save()
+    _add_application_history(idea, 'team', 'confirmed', team=team_member.team)
     actualizeaza_nr_de_utilizatori(idea)
     team_name = team_member.team.name
     if category_id:
@@ -967,6 +1056,7 @@ def confirm_acceptance_team(request, idea_id):
             other.status = 'withdrawn'
             other.save()
             other_idea = other.idea_post
+            _add_application_history(other_idea, 'team', 'withdrawn_accepted_elsewhere', team=team_member.team)
             actualizeaza_nr_de_utilizatori(other_idea)
             send_notification(
                 other_idea.user,
@@ -983,14 +1073,19 @@ def confirm_acceptance_team(request, idea_id):
 @permission_classes([IsAuthenticated])
 def refuse_acceptance_individual(request, idea_id):
     """Applicant refuses the accepted offer; application becomes withdrawn so they can apply elsewhere (within category limit)."""
-    idea = get_object_or_404(IdeaPost, id=idea_id)
+    idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
     application = IdeaApplication.objects.filter(idea_post=idea, user=request.user).first()
     if not application:
         return Response({"error": "You do not have an application for this project."}, status=404)
     if application.status != 'accepted':
         return Response({"error": "Only an accepted offer can be refused."}, status=400)
+    if _acceptance_deadline_passed(application, idea):
+        return Response({
+            "error": "The acceptance deadline has passed. Your application will be automatically withdrawn shortly. You cannot confirm or refuse anymore.",
+        }, status=400)
     application.status = 'withdrawn'
     application.save()
+    _add_application_history(idea, 'individual', 'refused', user=request.user)
     actualizeaza_nr_de_utilizatori(idea)
     send_notification(request.user, f"You have refused the offer for the project: '{idea.nume}'. You can apply to other projects within the category limit.")
     _log_application_action(request, 'application_refused', f"Refused offer for project '{idea.nume}' (id={idea.id})", request_data={'idea_id': idea.id, 'idea_name': idea.nume, 'applicant_user_id': request.user.id, 'application_id': application.id, 'status': 'withdrawn'})
@@ -1001,7 +1096,7 @@ def refuse_acceptance_individual(request, idea_id):
 @permission_classes([IsAuthenticated])
 def refuse_acceptance_team(request, idea_id):
     """Team leader refuses the accepted offer."""
-    idea = get_object_or_404(IdeaPost, id=idea_id)
+    idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
     try:
         team_member = TeamMember.objects.select_related('team').get(user=request.user)
     except TeamMember.DoesNotExist:
@@ -1013,8 +1108,13 @@ def refuse_acceptance_team(request, idea_id):
         return Response({"error": "Your team does not have an application for this project."}, status=404)
     if application.status != 'accepted':
         return Response({"error": "Only an accepted offer can be refused."}, status=400)
+    if _acceptance_deadline_passed(application, idea):
+        return Response({
+            "error": "The acceptance deadline has passed. Your application will be automatically withdrawn shortly. You cannot confirm or refuse anymore.",
+        }, status=400)
     application.status = 'withdrawn'
     application.save()
+    _add_application_history(idea, 'team', 'refused', team=team_member.team)
     actualizeaza_nr_de_utilizatori(idea)
     team_name = team_member.team.name
     for member in TeamMember.objects.filter(team=team_member.team).select_related('user'):
@@ -1032,6 +1132,45 @@ def _can_view_applicants(idea, user):
     if getattr(idea, 'posted_on_behalf_of_id', None) and idea.posted_on_behalf_of_id and idea.posted_on_behalf_of == user:
         return True
     return False
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def get_application_history(request, idea_id):
+    """Get application history (timeline) for a project, grouped by user/team. Same permission as viewing applicants."""
+    idea = get_object_or_404(IdeaPost, id=idea_id)
+    if not _can_view_applicants(idea, request.user):
+        return Response({'error': 'You are not authorized to view application history for this project.'}, status=403)
+    history = ApplicationHistory.objects.filter(idea_post=idea).select_related('user', 'team').order_by('created_at')
+    # Group by (application_type, account_id) so each applicant has one entry with their events in chronological order
+    by_account = {}
+    for h in history:
+        if h.application_type == 'individual' and h.user:
+            key = ('individual', h.user.id)
+            account_id = h.user.id
+            account_label = f"{h.user.get_full_name() or h.user.username}".strip() or h.user.username
+        elif h.application_type == 'team' and h.team:
+            key = ('team', h.team.id)
+            account_id = h.team.id
+            account_label = h.team.name
+        else:
+            continue
+        if key not in by_account:
+            by_account[key] = {
+                'application_type': h.application_type,
+                'account_id': account_id,
+                'account_label': account_label,
+                'events': [],
+            }
+        by_account[key]['events'].append({
+            'event': h.event,
+            'event_display': dict(ApplicationHistory.EVENT_CHOICES).get(h.event, h.event),
+            'created_at': h.created_at.isoformat(),
+        })
+    # Return as list; order by most recent event first (last event in each group)
+    result = list(by_account.values())
+    result.sort(key=lambda x: x['events'][-1]['created_at'] if x['events'] else '', reverse=True)
+    return Response(result)
 
 
 def _participant_row(user, include_academic, application_type='individual', team_name=None, participant_status='accepted'):

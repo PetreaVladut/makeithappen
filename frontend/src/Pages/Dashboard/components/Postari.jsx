@@ -21,7 +21,13 @@ import {
     Radio,
     RadioGroup,
     FormControl,
-    FormLabel
+    FormLabel,
+    Table,
+    TableBody,
+    TableCell,
+    TableContainer,
+    TableHead,
+    TableRow
 } from "@mui/material";
 import {
     ThumbUpAlt,
@@ -54,7 +60,8 @@ import {
     WorkspacePremium,
     Edit,
     FileDownload,
-    Email
+    Email,
+    History as HistoryIcon
 } from "@mui/icons-material";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
@@ -209,6 +216,11 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     const [exportDialogOpen, setExportDialogOpen] = useState(false);
     const [exportApplicationType, setExportApplicationType] = useState('all');
     const [exportStatuses, setExportStatuses] = useState(['pending', 'accepted', 'confirmed', 'rejected', 'withdrawn']);
+    const [historyDialogOpen, setHistoryDialogOpen] = useState(false);
+    const [applicationHistory, setApplicationHistory] = useState([]);
+    const [historyLoading, setHistoryLoading] = useState(false);
+    /** When set, dialog shows only this applicant's history (from row History button). */
+    const [selectedHistoryApplicant, setSelectedHistoryApplicant] = useState(null);
 
     // Config for delete functionality
     const [currentUser, setCurrentUser] = useState(null);
@@ -314,6 +326,12 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     const confirmLimitReached = post?.is_uvt_collective
         && applicationStatus.category_max_confirm_acceptance != null
         && (applicationStatus.user_confirmed_count_in_category ?? 0) >= applicationStatus.category_max_confirm_acceptance;
+    // UVT: when remaining_seconds = 0, user cannot apply elsewhere until auto-withdraw runs; disable Apply and Confirm/Refuse
+    const hasExpiredAcceptedOffer = applicationStatus.has_expired_accepted_offer === true;
+    const individualRemainingSeconds = post?.remaining_seconds ?? applicationStatus.remaining_seconds ?? 0;
+    const teamRemainingSeconds = post?.remaining_seconds ?? applicationStatus.team_remaining_seconds ?? 0;
+    const individualDeadlineExpired = applicationStatus.individual_application_status === 'accepted' && individualRemainingSeconds <= 0;
+    const teamDeadlineExpired = applicationStatus.team_application_status === 'accepted' && teamRemainingSeconds <= 0;
     const checkTeamStatus = async () => {
         try {
             const res = await axios.get(`${API_BASE}/applications/team-status/`, {
@@ -550,6 +568,15 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
         const statusesToUse = exportStatuses.length === EXPORT_STATUS_LIST.length ? null : exportStatuses;
         handleExportAcceptedParticipants(exportApplicationType, statusesToUse);
     };
+
+    useEffect(() => {
+        if (!historyDialogOpen || !post?.id || !token) return;
+        setHistoryLoading(true);
+        axios.get(`${API_BASE}/applications/posts/${post.id}/application-history/`, { headers: { Authorization: `Bearer ${token}` } })
+            .then((res) => setApplicationHistory(Array.isArray(res.data) ? res.data : []))
+            .catch(() => setApplicationHistory([]))
+            .finally(() => setHistoryLoading(false));
+    }, [historyDialogOpen, post?.id, token]);
 
     const filteredParticipants = participantsStatusFilter === 'all'
         ? participants
@@ -1280,7 +1307,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                 <Box sx={{ mt: 1 }}>
                     <Typography variant="h4" mb={1}>Apply for this project</Typography>
 
-                    {isInitiatorOnUvtCollective && (
+                    {isInitiatorOnUvtCollective && !initiatorCanApplyToThisUvt && (
                         <Paper sx={{ p: 2, bgcolor: 'rgba(255, 152, 0, 0.12)', border: '1px solid rgba(255, 152, 0, 0.5)', mb: 3 }}>
                             <Typography color="text.secondary" fontWeight="bold" textAlign="center">
                                 Initiators cannot apply to UVT Collective projects. You can apply to normal projects from the Home page.
@@ -1312,6 +1339,15 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                         </Paper>
                     )}
 
+                    {/* GDPR consent – shown only before applying; hidden once user has applied or when confirm limit reached */}
+                    {!hasAnyActiveApplication && !confirmLimitReached && (!isInitiatorOnUvtCollective || initiatorCanApplyToThisUvt) && !isOwnerAndInitiator && (
+                        <Paper sx={{ p: 2, mb: 2, bgcolor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 2 }}>
+                            <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.7)', fontStyle: 'italic', textAlign: 'center' }}>
+                                By applying, you consent to the processing of your personal data in accordance with GDPR and to its transmission to the project initiator for the purpose of participating in this project.
+                            </Typography>
+                        </Paper>
+                    )}
+
                     {(!isInitiatorOnUvtCollective || initiatorCanApplyToThisUvt) && !isOwnerAndInitiator && (
                     <Box
                         display="flex"
@@ -1326,7 +1362,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                 fullWidth
                                 variant="contained"
                                 color="success"
-                                disabled={isFull || hasActiveIndividualApplication || hasActiveTeamApplication || confirmLimitReached || applicationStatus.loading || isApplicationClosed}
+                                disabled={isFull || hasActiveIndividualApplication || hasActiveTeamApplication || confirmLimitReached || hasExpiredAcceptedOffer || applicationStatus.loading || isApplicationClosed}
                                 onClick={() => initiateApply("individual")}
                                 sx={{
                                     whiteSpace: "normal",
@@ -1346,6 +1382,11 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                         <CheckCircleOutline sx={{ mr: 1, verticalAlign: 'middle', opacity: 0.7 }} />
                                         LIMIT REACHED
                                     </>
+                                ) : hasExpiredAcceptedOffer ? (
+                                    <>
+                                        <CheckCircleOutline sx={{ mr: 1, verticalAlign: 'middle', opacity: 0.7 }} />
+                                        APPLY (expired offer pending)
+                                    </>
                                 ) : "APPLY INDIVIDUALLY"}
                             </Button>
                         )}
@@ -1360,6 +1401,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                     !userTeamStatus.is_leader ||
                                     hasAnyActiveApplication ||
                                     confirmLimitReached ||
+                                    hasExpiredAcceptedOffer ||
                                     applicationStatus.loading ||
                                     isApplicationClosed
                                 }
@@ -1382,16 +1424,26 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                     )
                                     : confirmLimitReached
                                         ? "LIMIT REACHED"
-                                        : loadingTeamStatus
-                                            ? "Loading..."
-                                            : !userTeamStatus.has_team
-                                                ? "APPLY AS A TEAM (no team)"
-                                                : !userTeamStatus.is_leader
-                                                    ? "ONLY LEADER CAN APPLY"
-                                                    : `APPLY AS TEAM: ${userTeamStatus.team_name}`}
+                                        : hasExpiredAcceptedOffer
+                                            ? "APPLY (expired offer pending)"
+                                            : loadingTeamStatus
+                                                ? "Loading..."
+                                                : !userTeamStatus.has_team
+                                                    ? "APPLY AS A TEAM (no team)"
+                                                    : !userTeamStatus.is_leader
+                                                        ? "ONLY LEADER CAN APPLY"
+                                                        : `APPLY AS TEAM: ${userTeamStatus.team_name}`}
                             </Button>
                         )}
                     </Box>
+                    )}
+
+                    {hasExpiredAcceptedOffer && !hasActiveIndividualApplication && !hasActiveTeamApplication && (
+                        <Box mt={1.5} textAlign="center">
+                            <Typography variant="body2" color="warning.main" sx={{ fontWeight: 500 }}>
+                                You have an accepted offer whose response time has expired. Your application will be withdrawn automatically shortly. You cannot apply to other projects until then.
+                            </Typography>
+                        </Box>
                     )}
 
                     {confirmLimitReached && (
@@ -1402,8 +1454,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                         </Box>
                     )}
 
-                    {/* Message when user previously withdrew/rejected and has NO active application – then they can apply again */}
-                    {!hasActiveIndividualApplication && !hasActiveTeamApplication && (applicationStatus.individual_application_status === 'withdrawn' || applicationStatus.individual_application_status === 'rejected' || applicationStatus.team_application_status === 'withdrawn' || applicationStatus.team_application_status === 'rejected') && (
+                    {/* Message when user previously withdrew/rejected and has NO active application – then they can apply again (hidden when confirm limit reached) */}
+                    {!confirmLimitReached && !hasActiveIndividualApplication && !hasActiveTeamApplication && (applicationStatus.individual_application_status === 'withdrawn' || applicationStatus.individual_application_status === 'rejected' || applicationStatus.team_application_status === 'withdrawn' || applicationStatus.team_application_status === 'rejected') && (
                         <Box mt={2} textAlign="center">
                             <Typography variant="body2" color="info.main" sx={{ fontStyle: 'italic' }}>
                                 Your previous application was withdrawn. You can apply again below if the period and category limits allow it.
@@ -1423,62 +1475,70 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                             </Typography>
                             {applicationStatus.individual_application_status === 'accepted' && (
                                 <>
-                                    {(post.remaining_seconds != null || applicationStatus.remaining_seconds != null) && (
-                                        <Typography variant="body2" sx={{ mt: 1, color: 'rgba(255,255,255,0.85)' }}>
-                                            Time left to confirm: {(() => {
-                                                const sec = post.remaining_seconds ?? applicationStatus.remaining_seconds ?? 0;
-                                                const h = Math.floor(sec / 3600);
-                                                const m = Math.floor((sec % 3600) / 60);
-                                                return h > 0 ? `${h}h ${m}m` : `${m}m`;
-                                            })()}
+                                    {individualDeadlineExpired ? (
+                                        <Typography variant="body2" sx={{ mt: 1, color: 'warning.main', fontWeight: 500 }}>
+                                            Response time expired. Your application will be withdrawn automatically shortly. You cannot apply to other projects until then.
                                         </Typography>
+                                    ) : (
+                                        <>
+                                            {(post.remaining_seconds != null || applicationStatus.remaining_seconds != null) && (
+                                                <Typography variant="body2" sx={{ mt: 1, color: 'rgba(255,255,255,0.85)' }}>
+                                                    Time left to confirm: {(() => {
+                                                        const sec = individualRemainingSeconds;
+                                                        const h = Math.floor(sec / 3600);
+                                                        const m = Math.floor((sec % 3600) / 60);
+                                                        return h > 0 ? `${h}h ${m}m` : `${m}m`;
+                                                    })()}
+                                                </Typography>
+                                            )}
+                                            <Box sx={{ mt: 1, display: 'flex', gap: 1, justifyContent: 'center', flexWrap: 'wrap' }}>
+                                                <Button
+                                                    variant="contained"
+                                                    color="success"
+                                                    size="small"
+                                                    onClick={() => setConfirmAcceptanceDialog({
+                                                        open: true,
+                                                        type: "individual",
+                                                        onConfirm: async () => {
+                                                            try {
+                                                                await axios.post(`${API_BASE}/applications/posts/${post.id}/confirm-acceptance/`, {}, { headers: { Authorization: `Bearer ${token}` } });
+                                                                setWithdrawResultDialog({ open: true, success: true, message: "Acceptance confirmed. This action is irreversible." });
+                                                                checkApplicationStatus();
+                                                                if (onApplySuccess) onApplySuccess();
+                                                            } catch (err) {
+                                                                setWithdrawResultDialog({ open: true, success: false, message: err.response?.data?.error || "Error confirming." });
+                                                            }
+                                                            setConfirmAcceptanceDialog({ open: false, type: null, onConfirm: null });
+                                                        }
+                                                    })
+                                                }>
+                                                    Confirm Acceptance
+                                                </Button>
+                                                <Button
+                                                    variant="outlined"
+                                                    color="warning"
+                                                    size="small"
+                                                    onClick={() => setRefuseAcceptanceDialog({
+                                                        open: true,
+                                                        type: "individual",
+                                                        onConfirm: async () => {
+                                                            try {
+                                                                await axios.post(`${API_BASE}/applications/posts/${post.id}/refuse-acceptance/`, {}, { headers: { Authorization: `Bearer ${token}` } });
+                                                                setWithdrawResultDialog({ open: true, success: true, message: "Offer refused. You can apply to other projects within the category limit." });
+                                                                checkApplicationStatus();
+                                                                if (onApplySuccess) onApplySuccess();
+                                                            } catch (err) {
+                                                                setWithdrawResultDialog({ open: true, success: false, message: err.response?.data?.error || "Error refusing." });
+                                                            }
+                                                            setRefuseAcceptanceDialog({ open: false, type: null, onConfirm: null });
+                                                        }
+                                                    })
+                                                }>
+                                                    Refuse Offer
+                                                </Button>
+                                            </Box>
+                                        </>
                                     )}
-                                    <Box sx={{ mt: 1, display: 'flex', gap: 1, justifyContent: 'center', flexWrap: 'wrap' }}>
-                                        <Button
-                                            variant="contained"
-                                            color="success"
-                                            size="small"
-                                            onClick={() => setConfirmAcceptanceDialog({
-                                                open: true,
-                                                type: "individual",
-                                                onConfirm: async () => {
-                                                    try {
-                                                        await axios.post(`${API_BASE}/applications/posts/${post.id}/confirm-acceptance/`, {}, { headers: { Authorization: `Bearer ${token}` } });
-                                                        setWithdrawResultDialog({ open: true, success: true, message: "Acceptance confirmed. This action is irreversible." });
-                                                        checkApplicationStatus();
-                                                        if (onApplySuccess) onApplySuccess();
-                                                    } catch (err) {
-                                                        setWithdrawResultDialog({ open: true, success: false, message: err.response?.data?.error || "Error confirming." });
-                                                    }
-                                                    setConfirmAcceptanceDialog({ open: false, type: null, onConfirm: null });
-                                                }
-                                            })
-                                        }>
-                                            Confirm Acceptance
-                                        </Button>
-                                        <Button
-                                            variant="outlined"
-                                            color="warning"
-                                            size="small"
-                                            onClick={() => setRefuseAcceptanceDialog({
-                                                open: true,
-                                                type: "individual",
-                                                onConfirm: async () => {
-                                                    try {
-                                                        await axios.post(`${API_BASE}/applications/posts/${post.id}/refuse-acceptance/`, {}, { headers: { Authorization: `Bearer ${token}` } });
-                                                        setWithdrawResultDialog({ open: true, success: true, message: "Offer refused. You can apply to other projects within the category limit." });
-                                                        checkApplicationStatus();
-                                                        if (onApplySuccess) onApplySuccess();
-                                                    } catch (err) {
-                                                        setWithdrawResultDialog({ open: true, success: false, message: err.response?.data?.error || "Error refusing." });
-                                                    }
-                                                    setRefuseAcceptanceDialog({ open: false, type: null, onConfirm: null });
-                                                }
-                                            })
-                                        }>
-                                            Refuse Offer
-                                        </Button>
-                                    </Box>
                                 </>
                             )}
                             {applicationStatus.individual_application_status === 'pending' && (
@@ -1524,46 +1584,54 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                             </Typography>
                             {userTeamStatus.is_leader && applicationStatus.team_application_status === 'accepted' && (
                                 <>
-                                    {(post.remaining_seconds != null || applicationStatus.team_remaining_seconds != null) && (
-                                        <Typography variant="body2" sx={{ mt: 1, color: 'rgba(255,255,255,0.85)' }}>
-                                            Time left to confirm: {(() => {
-                                                const sec = post.remaining_seconds ?? applicationStatus.team_remaining_seconds ?? 0;
-                                                const h = Math.floor(sec / 3600);
-                                                const m = Math.floor((sec % 3600) / 60);
-                                                return h > 0 ? `${h}h ${m}m` : `${m}m`;
-                                            })()}
+                                    {teamDeadlineExpired ? (
+                                        <Typography variant="body2" sx={{ mt: 1, color: 'warning.main', fontWeight: 500 }}>
+                                            Response time expired. Your team's application will be withdrawn automatically shortly. You cannot apply to other projects until then.
                                         </Typography>
+                                    ) : (
+                                        <>
+                                            {(post.remaining_seconds != null || applicationStatus.team_remaining_seconds != null) && (
+                                                <Typography variant="body2" sx={{ mt: 1, color: 'rgba(255,255,255,0.85)' }}>
+                                                    Time left to confirm: {(() => {
+                                                        const sec = teamRemainingSeconds;
+                                                        const h = Math.floor(sec / 3600);
+                                                        const m = Math.floor((sec % 3600) / 60);
+                                                        return h > 0 ? `${h}h ${m}m` : `${m}m`;
+                                                    })()}
+                                                </Typography>
+                                            )}
+                                            <Box sx={{ mt: 1, display: 'flex', gap: 1, justifyContent: 'center', flexWrap: 'wrap' }}>
+                                                <Button variant="contained" color="success" size="small" onClick={() => setConfirmAcceptanceDialog({
+                                                    open: true, type: "team",
+                                                    onConfirm: async () => {
+                                                        try {
+                                                            await axios.post(`${API_BASE}/applications/posts/${post.id}/confirm-acceptance-team/`, {}, { headers: { Authorization: `Bearer ${token}` } });
+                                                            setWithdrawResultDialog({ open: true, success: true, message: "Team acceptance confirmed. This action is irreversible." });
+                                                            checkApplicationStatus();
+                                                            if (onApplySuccess) onApplySuccess();
+                                                        } catch (err) {
+                                                            setWithdrawResultDialog({ open: true, success: false, message: err.response?.data?.error || "Error confirming." });
+                                                        }
+                                                        setConfirmAcceptanceDialog({ open: false, type: null, onConfirm: null });
+                                                    }
+                                                })}>Confirm Acceptance</Button>
+                                                <Button variant="outlined" color="warning" size="small" onClick={() => setRefuseAcceptanceDialog({
+                                                    open: true, type: "team",
+                                                    onConfirm: async () => {
+                                                        try {
+                                                            await axios.post(`${API_BASE}/applications/posts/${post.id}/refuse-acceptance-team/`, {}, { headers: { Authorization: `Bearer ${token}` } });
+                                                            setWithdrawResultDialog({ open: true, success: true, message: "Offer refused. Your team can apply to other projects within the category limit." });
+                                                            checkApplicationStatus();
+                                                            if (onApplySuccess) onApplySuccess();
+                                                        } catch (err) {
+                                                            setWithdrawResultDialog({ open: true, success: false, message: err.response?.data?.error || "Error refusing." });
+                                                        }
+                                                        setRefuseAcceptanceDialog({ open: false, type: null, onConfirm: null });
+                                                    }
+                                                })}>Refuse Offer</Button>
+                                            </Box>
+                                        </>
                                     )}
-                                    <Box sx={{ mt: 1, display: 'flex', gap: 1, justifyContent: 'center', flexWrap: 'wrap' }}>
-                                        <Button variant="contained" color="success" size="small" onClick={() => setConfirmAcceptanceDialog({
-                                            open: true, type: "team",
-                                            onConfirm: async () => {
-                                                try {
-                                                    await axios.post(`${API_BASE}/applications/posts/${post.id}/confirm-acceptance-team/`, {}, { headers: { Authorization: `Bearer ${token}` } });
-                                                    setWithdrawResultDialog({ open: true, success: true, message: "Team acceptance confirmed. This action is irreversible." });
-                                                    checkApplicationStatus();
-                                                    if (onApplySuccess) onApplySuccess();
-                                                } catch (err) {
-                                                    setWithdrawResultDialog({ open: true, success: false, message: err.response?.data?.error || "Error confirming." });
-                                                }
-                                                setConfirmAcceptanceDialog({ open: false, type: null, onConfirm: null });
-                                            }
-                                        })}>Confirm Acceptance</Button>
-                                        <Button variant="outlined" color="warning" size="small" onClick={() => setRefuseAcceptanceDialog({
-                                            open: true, type: "team",
-                                            onConfirm: async () => {
-                                                try {
-                                                    await axios.post(`${API_BASE}/applications/posts/${post.id}/refuse-acceptance-team/`, {}, { headers: { Authorization: `Bearer ${token}` } });
-                                                    setWithdrawResultDialog({ open: true, success: true, message: "Offer refused. Your team can apply to other projects within the category limit." });
-                                                    checkApplicationStatus();
-                                                    if (onApplySuccess) onApplySuccess();
-                                                } catch (err) {
-                                                    setWithdrawResultDialog({ open: true, success: false, message: err.response?.data?.error || "Error refusing." });
-                                                }
-                                                setRefuseAcceptanceDialog({ open: false, type: null, onConfirm: null });
-                                            }
-                                        })}>Refuse Offer</Button>
-                                    </Box>
                                 </>
                             )}
                             {userTeamStatus.is_leader && applicationStatus.team_application_status === 'pending' && (
@@ -1657,6 +1725,76 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                             {exportExcelLoading ? 'Downloading...' : 'Export Excel'}
                         </Button>
                     </Stack>
+
+                    <Dialog
+                        open={historyDialogOpen}
+                        onClose={() => { setHistoryDialogOpen(false); setSelectedHistoryApplicant(null); }}
+                        maxWidth="md"
+                        fullWidth
+                    >
+                        <DialogTitle>
+                            {selectedHistoryApplicant
+                                ? `Application history – ${selectedHistoryApplicant.account_label || 'Applicant'}`
+                                : 'Application history'}
+                        </DialogTitle>
+                        <DialogContent>
+                            {historyLoading ? (
+                                <Box sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
+                                    <CircularProgress />
+                                </Box>
+                            ) : (() => {
+                                const filtered = selectedHistoryApplicant
+                                    ? applicationHistory.filter(
+                                        (a) => a.application_type === selectedHistoryApplicant.application_type && a.account_id === selectedHistoryApplicant.account_id
+                                    )
+                                    : applicationHistory;
+                                if (filtered.length === 0) {
+                                    return (
+                                        <Typography color="text.secondary">
+                                            {selectedHistoryApplicant ? 'No history for this applicant yet.' : 'No history yet for this project.'}
+                                        </Typography>
+                                    );
+                                }
+                                return (
+                                    <Stack spacing={2} sx={{ mt: 1 }}>
+                                        {filtered.map((applicant, idx) => (
+                                            <Paper key={`${applicant.application_type}-${applicant.account_id}-${idx}`} variant="outlined" sx={{ p: 2 }}>
+                                                {!selectedHistoryApplicant && (
+                                                    <Typography variant="subtitle1" fontWeight={600} sx={{ mb: 1 }}>
+                                                        {applicant.account_label || '—'}
+                                                        <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                                                            ({applicant.application_type === 'team' ? 'Team' : 'Individual'})
+                                                        </Typography>
+                                                    </Typography>
+                                                )}
+                                                <TableContainer>
+                                                    <Table size="small">
+                                                        <TableHead>
+                                                            <TableRow>
+                                                                <TableCell sx={{ fontWeight: 600 }}>Date & time</TableCell>
+                                                                <TableCell sx={{ fontWeight: 600 }}>Event</TableCell>
+                                                            </TableRow>
+                                                        </TableHead>
+                                                        <TableBody>
+                                                            {(applicant.events || []).map((ev, i) => (
+                                                                <TableRow key={i}>
+                                                                    <TableCell>{ev.created_at ? new Date(ev.created_at).toLocaleString() : '—'}</TableCell>
+                                                                    <TableCell>{ev.event_display || ev.event}</TableCell>
+                                                                </TableRow>
+                                                            ))}
+                                                        </TableBody>
+                                                    </Table>
+                                                </TableContainer>
+                                            </Paper>
+                                        ))}
+                                    </Stack>
+                                );
+                            })()}
+                        </DialogContent>
+                        <DialogActions>
+                            <Button onClick={() => { setHistoryDialogOpen(false); setSelectedHistoryApplicant(null); }}>Close</Button>
+                        </DialogActions>
+                    </Dialog>
 
                     <Dialog open={exportDialogOpen} onClose={() => setExportDialogOpen(false)} maxWidth="xs" fullWidth>
                         <DialogTitle>Export participants to Excel</DialogTitle>
@@ -1865,6 +2003,34 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                                 <Person sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 16, color: '#00bcd4' }} />
                                                 Profile
                                             </Box>
+
+                                            {canManageParticipants && (
+                                                <Box
+                                                    sx={{
+                                                        flex: { xs: 1, md: "none" },
+                                                        width: { md: 72 },
+                                                        height: 36,
+                                                        backgroundColor: "#1565c0",
+                                                        color: "white",
+                                                        fontWeight: 500,
+                                                        display: "flex",
+                                                        alignItems: "center",
+                                                        justifyContent: "center",
+                                                        borderRadius: 1,
+                                                        cursor: "pointer",
+                                                        fontSize: "0.8rem",
+                                                        transition: "all 0.2s",
+                                                        "&:hover": { backgroundColor: "#0d47a1" }
+                                                    }}
+                                                    onClick={() => {
+                                                        setSelectedHistoryApplicant({ application_type: 'individual', account_id: participant.user_id, account_label: participant.numePrenume });
+                                                        setHistoryDialogOpen(true);
+                                                    }}
+                                                >
+                                                    <HistoryIcon sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 16 }} />
+                                                    History
+                                                </Box>
+                                            )}
                                         </Box>
                                     </Box>
                                 </Box>
@@ -1970,6 +2136,29 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                         >
                                             <Chat sx={{ mr: 0.5, verticalAlign: 'middle', color: '#9c27b0' }} />
                                             Answers
+                                        </Box>
+                                    )}
+                                    {canManageParticipants && (
+                                        <Box
+                                            sx={{
+                                                width: 120,
+                                                height: 40,
+                                                backgroundColor: "#1565c0",
+                                                color: "white",
+                                                fontWeight: "bold",
+                                                display: "flex",
+                                                alignItems: "center",
+                                                justifyContent: "center",
+                                                borderRadius: 2,
+                                                cursor: "pointer",
+                                            }}
+                                            onClick={() => {
+                                                setSelectedHistoryApplicant({ application_type: 'team', account_id: teamApp.team, account_label: teamApp.team_name });
+                                                setHistoryDialogOpen(true);
+                                            }}
+                                        >
+                                            <HistoryIcon sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 18 }} />
+                                            History
                                         </Box>
                                     )}
                                 </Box>
@@ -2424,11 +2613,12 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                 </DialogActions>
             </Dialog>
 
-            {/* User Profile Dialog */}
+            {/* User Profile Dialog - academic data only for UVT Projects (GDPR) */}
             <UserProfileDialog
                 open={profileDialog.open}
                 onClose={() => setProfileDialog({ open: false, userId: null })}
                 userId={profileDialog.userId}
+                showAcademicData={post?.is_uvt_collective === true}
             />
 
             {/* Success dialog after project update – refetch and stay on card with fresh data */}

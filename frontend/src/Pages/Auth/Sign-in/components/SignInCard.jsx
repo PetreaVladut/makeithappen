@@ -374,21 +374,38 @@ export default function SignInCard() {
       />
 
       {/* Footer */}
-      <Typography sx={{ textAlign: 'center', fontSize: '13px', color: 'rgba(255,255,255,0.4)', mt: 2 }}>
-        Don't have an account?{' '}
-        <LinkMui
-          component={RouterLink}
-          to="/signup"
-          sx={{
-            color: 'white',
-            fontWeight: 500,
-            textDecoration: 'none',
-            '&:hover': { textDecoration: 'underline' }
-          }}
-        >
-          Sign up
-        </LinkMui>
-      </Typography>
+      <Box sx={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, mt: 2 }}>
+        <Typography sx={{ fontSize: '13px', color: 'rgba(255,255,255,0.4)' }}>
+          Don't have an account?{' '}
+          <LinkMui
+            component={RouterLink}
+            to="/signup"
+            sx={{
+              color: 'white',
+              fontWeight: 500,
+              textDecoration: 'none',
+              '&:hover': { textDecoration: 'underline' }
+            }}
+          >
+            Sign up
+          </LinkMui>
+        </Typography>
+        <Typography sx={{ fontSize: '12px', color: 'rgba(255,255,255,0.35)' }}>
+          Legal information:{' '}
+          <LinkMui
+            href="https://www.uvt.ro/gdpr/"
+            target="_blank"
+            rel="noopener noreferrer"
+            sx={{
+              color: 'rgba(255,255,255,0.6)',
+              textDecoration: 'none',
+              '&:hover': { textDecoration: 'underline' }
+            }}
+          >
+            GDPR
+          </LinkMui>
+        </Typography>
+      </Box>
     </GlassCard>
   );
 }

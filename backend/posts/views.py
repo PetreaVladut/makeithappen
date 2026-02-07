@@ -10,7 +10,7 @@ from django.db.models import Max
 from django.shortcuts import render, get_object_or_404
 from django.utils import timezone
 from django.core.mail import EmailMessage
-from authmain.email_template import make_email_html
+from authmain.email_template import make_email_html, get_email_display_name, EMAIL_CLOSING
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -110,7 +110,8 @@ def send_notification(user, message, subject="New notification - MakeItHappen"):
     try:
         reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
         extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
-        body = make_email_html(message, footer_text='MakeItHappen notification')
+        name = get_email_display_name(user)
+        body = make_email_html(f"Hello {name},\n\n{message}\n\n{EMAIL_CLOSING}", footer_text='MakeItHappen notification')
         msg = EmailMessage(
             subject=subject,
             body=body,
@@ -356,8 +357,9 @@ def send_post_delete_code(request, post_id):
     try:
         reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
         extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+        name = get_email_display_name(request.user)
         body = make_email_html(
-            f"Hello {request.user.username},\n\nYou have requested to delete project: {post.nume}\n\nYour confirmation code is: {code}\n\nThis code is valid for 2 minutes.\n\nIf you did not request this action, please ignore this email.\n\nBest regards,\nMakeItHappen Team",
+            f"Hello {name},\n\nYou have requested to delete project: {post.nume}\n\nYour confirmation code is: {code}\n\nThis code is valid for 2 minutes.\n\nIf you did not request this action, please ignore this email.\n\n{EMAIL_CLOSING}",
             footer_text='Project deletion confirmation code',
         )
         msg = EmailMessage(

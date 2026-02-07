@@ -4,6 +4,7 @@ import { AuthProvider } from './Pages/Auth/AuthContext.jsx';
 import { useSilentRefresh } from './Pages/Auth/Utilities/useSilentRefresh';
 import RedirectUVT from "./Pages/Auth/Sign-in/RedirectUVT.jsx";
 import MicrosoftRedirectHandler from "./Pages/Auth/MicrosoftRedirectHandler.jsx";
+import CookieConsentBanner from './components/CookieConsentBanner.jsx';
 
 const App = () => {
     useSilentRefresh(); // ✅ Run it globally
@@ -16,6 +17,7 @@ const App = () => {
                     <Route path="/redirect-uvt" element={<RedirectUVT />} />
                     <Route path="/redirect" element={<MicrosoftRedirectHandler />} />
                 </Routes>
+                <CookieConsentBanner />
             </Router>
         </AuthProvider>
     );

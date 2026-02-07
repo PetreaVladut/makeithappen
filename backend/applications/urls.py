@@ -10,6 +10,7 @@ from .views import (
     confirm_acceptance_individual, confirm_acceptance_team, refuse_acceptance_individual, refuse_acceptance_team,
     check_profile_complete_endpoint,
     accepted_participants_export, collective_projects_export,
+    get_application_history,
 )
 
 urlpatterns = [
@@ -31,7 +32,7 @@ urlpatterns = [
     path('posts/my-team-applications/', get_user_team_applied_ideas, name='my_team_applications'),
     path('team-status/', check_user_team_status, name='check_user_team_status'),
     path('posts/<int:idea_id>/application-status/', check_application_status, name='check_application_status'),
-    
+    path('posts/<int:idea_id>/application-history/', get_application_history, name='get_application_history'),
     # User self-withdraw
     path('posts/<int:idea_id>/withdraw/', withdraw_individual_application, name='withdraw-individual-application'),
     path('posts/<int:idea_id>/withdraw-team/', withdraw_team_application, name='withdraw-team-application'),

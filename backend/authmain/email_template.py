@@ -4,6 +4,19 @@ Shared HTML email template for MakeItHappen. All transactional emails use this w
 import html as html_module
 from django.conf import settings
 
+# Standard greeting and closing for all emails
+def get_email_display_name(user):
+    """Return full name for email greeting, or username, or 'there'."""
+    if user is None:
+        return 'there'
+    full = (user.get_full_name() or '').strip()
+    if full:
+        return full
+    return user.username or 'there'
+
+
+EMAIL_CLOSING = "Best regards,\nMakeItHappen UVT Team"
+
 # Logo URL for emails (absolute). Override with EMAIL_LOGO_URL in settings if needed.
 def _logo_url():
     return getattr(settings, 'EMAIL_LOGO_URL', 'https://makeithappen.e-uvt.ro/logo.png')

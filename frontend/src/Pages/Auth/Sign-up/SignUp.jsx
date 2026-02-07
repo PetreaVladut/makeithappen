@@ -775,21 +775,38 @@ export default function SignUp() {
             </Box>
 
             {/* Footer */}
-            <Typography sx={{ textAlign: 'center', fontSize: '14px', color: 'rgba(255,255,255,0.4)' }}>
-              Already have an account?{' '}
-              <LinkMui
-                component={RouterLink}
-                to="/login"
-                sx={{
-                  color: 'white',
-                  fontWeight: 500,
-                  textDecoration: 'none',
-                  '&:hover': { textDecoration: 'underline' }
-                }}
-              >
-                Sign in
-              </LinkMui>
-            </Typography>
+            <Box sx={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+              <Typography sx={{ fontSize: '14px', color: 'rgba(255,255,255,0.4)' }}>
+                Already have an account?{' '}
+                <LinkMui
+                  component={RouterLink}
+                  to="/login"
+                  sx={{
+                    color: 'white',
+                    fontWeight: 500,
+                    textDecoration: 'none',
+                    '&:hover': { textDecoration: 'underline' }
+                  }}
+                >
+                  Sign in
+                </LinkMui>
+              </Typography>
+              <Typography sx={{ fontSize: '12px', color: 'rgba(255,255,255,0.35)' }}>
+                Legal information:{' '}
+                <LinkMui
+                  href="https://www.uvt.ro/gdpr/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  sx={{
+                    color: 'rgba(255,255,255,0.6)',
+                    textDecoration: 'none',
+                    '&:hover': { textDecoration: 'underline' }
+                  }}
+                >
+                  GDPR
+                </LinkMui>
+              </Typography>
+            </Box>
           </GlassCard>
         </AnimatedBackground>
       </AppTheme >

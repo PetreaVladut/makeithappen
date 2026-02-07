@@ -21,7 +21,7 @@ import requests
 from django.http import FileResponse
 from .models import UserProfile, Institution, ProblemReport, ProblemReportAttachment
 from .permissions import IsAdmin, IsAdminOrSubAdmin
-from .email_template import make_email_html
+from .email_template import make_email_html, get_email_display_name, EMAIL_CLOSING
 from applications.models import Notification
 from .serializers import CreateUserSerializer, UserSerializer, LoginSerializer, PublicUserProfileSerializer, InstitutionSerializer
 from .utils import user_has_password, get_client_ip
@@ -707,12 +707,13 @@ class ForgotPasswordRequestView(APIView):
 
         reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
         extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+        name = get_email_display_name(user)
         body = make_email_html(
-            f"Hello {user.get_full_name() or user.username},\n\n"
+            f"Hello {name},\n\n"
             f"Your password reset code is: {code}\n\n"
             f"This code is valid for 10 minutes.\n\n"
             f"If you did not request this, please ignore this email.\n\n"
-            f"Best regards,\nMakeItHappen Team",
+            f"{EMAIL_CLOSING}",
             footer_text='Password reset code',
         )
         msg = EmailMessage(
@@ -790,12 +791,13 @@ class ChangePasswordRequestView(APIView):
 
         reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
         extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+        name = get_email_display_name(request.user)
         body = make_email_html(
-            f"Hello {request.user.get_full_name() or request.user.username},\n\n"
+            f"Hello {name},\n\n"
             f"Your password change verification code is: {code}\n\n"
             f"This code is valid for 10 minutes.\n\n"
             f"If you did not request this, please ignore this email.\n\n"
-            f"Best regards,\nMakeItHappen Team",
+            f"{EMAIL_CLOSING}",
             footer_text='Password change verification code',
         )
         msg = EmailMessage(
@@ -968,13 +970,14 @@ class SendDeleteConfirmationCodeView(APIView):
         from django.conf import settings
         
         admin_email = request.user.email
+        name = get_email_display_name(request.user)
         message = make_email_html(
-            f"Hello {request.user.username},\n\n"
+            f"Hello {name},\n\n"
             f"You have requested to delete user: {user_to_delete.username} ({user_to_delete.email})\n\n"
             f"Your confirmation code is: {code}\n\n"
             f"This code is valid for 2 minutes.\n\n"
             f"If you did not request this action, please ignore this email.\n\n"
-            f"Best regards,\nMakeItHappen Team",
+            f"{EMAIL_CLOSING}",
             footer_text='User deletion confirmation code',
         )
         try:
@@ -1595,8 +1598,9 @@ class ProblemReportListCreateView(APIView):
         to_email = request.user.email
         if to_email:
             try:
+                name = get_email_display_name(request.user)
                 body = make_email_html(
-                    f"Your problem report has been received.\n\nSubject: {report.subject}\n\nWe will look into it and get back to you.",
+                    f"Hello {name},\n\nYour problem report has been received.\n\nSubject: {report.subject}\n\nWe will look into it and get back to you.\n\n{EMAIL_CLOSING}",
                     footer_text='Problem report received',
                 )
                 msg = EmailMessage(
@@ -1765,8 +1769,9 @@ class ProblemReportUpdateStatusView(APIView):
             to_email = r.user.email
             if to_email:
                 try:
+                    name = get_email_display_name(r.user)
                     body = make_email_html(
-                        f"Your problem report has been resolved.\n\nSubject: {r.subject}\n\nResolution:\n{resolution_message}",
+                        f"Hello {name},\n\nYour problem report has been resolved.\n\nSubject: {r.subject}\n\nResolution:\n{resolution_message}\n\n{EMAIL_CLOSING}",
                         footer_text='Problem report resolved',
                     )
                     msg = EmailMessage(
@@ -1820,7 +1825,12 @@ class ProblemReportSendMessageView(APIView):
         reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
         extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
         try:
-            body = make_email_html(message, footer_text='Reply to your problem report', is_html=False)
+            name = get_email_display_name(r.user)
+            body = make_email_html(
+                f"Hello {name},\n\n{message}\n\n{EMAIL_CLOSING}",
+                footer_text='Reply to your problem report',
+                is_html=False,
+            )
             msg = EmailMessage(
                 subject=subject_email,
                 body=body,

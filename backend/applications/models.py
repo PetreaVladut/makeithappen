@@ -1,6 +1,46 @@
 from django.db import models
+from django.db.models import Q
 from django.contrib.auth.models import User
 from posts.models import IdeaPost, Team
+
+
+class ApplicationHistory(models.Model):
+    """Immutable log of application status changes per project, per user/team (inscrieri history)."""
+    EVENT_CHOICES = [
+        ('registered', 'Registered'),
+        ('re_applied', 'Re-applied'),
+        ('accepted', 'Accepted'),
+        ('rejected', 'Rejected'),
+        ('withdrawn', 'Withdrawn'),
+        ('withdrawn_accepted_elsewhere', 'Withdrawn (accepted elsewhere)'),
+        ('withdrawn_not_accepted_in_time', 'Not accepted in time'),
+        ('confirmed', 'Confirmed'),
+        ('refused', 'Refused offer'),
+    ]
+
+    idea_post = models.ForeignKey(IdeaPost, on_delete=models.CASCADE, related_name='application_history')
+    application_type = models.CharField(max_length=10, choices=[('individual', 'Individual'), ('team', 'Team')])
+    user = models.ForeignKey(User, on_delete=models.CASCADE, null=True, blank=True)
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, null=True, blank=True)
+    event = models.CharField(max_length=40, choices=EVENT_CHOICES)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.CheckConstraint(
+                check=(
+                    Q(application_type='individual', user__isnull=False, team__isnull=True) |
+                    Q(application_type='team', user__isnull=True, team__isnull=False)
+                ),
+                name='application_history_user_or_team',
+            ),
+        ]
+
+    def __str__(self):
+        who = f"{self.user.username}" if self.user else f"Team {self.team.name}" if self.team else "?"
+        return f"{who} @ idea {self.idea_post_id}: {self.event} at {self.created_at}"
+
 
 class IdeaApplication(models.Model):
     STATUS_CHOICES = [

@@ -1,10 +1,10 @@
 from django.utils import timezone
 from django.core.mail import EmailMessage
 from django.conf import settings
-from authmain.email_template import make_email_html
+from authmain.email_template import make_email_html, get_email_display_name, EMAIL_CLOSING
 from datetime import timedelta, datetime
-from posts.models import IdeaPost
-from applications.models import Notification
+from posts.models import IdeaPost, TeamMember
+from applications.models import Notification, IdeaApplication, TeamApplication, ApplicationHistory
 
 def send_milestone_reminders():
     # Calculate tomorrow's date
@@ -55,11 +55,12 @@ def send_milestone_reminders():
                         if post.user.email:
                             reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
                             extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+                            name = get_email_display_name(post.user)
                             body = make_email_html(
-                                f"Hello {post.user.username},\n\n"
+                                f"Hello {name},\n\n"
                                 f"This is a reminder that the milestone '{title}' for your project '{post.nume}' "
                                 f"is due tomorrow, {ms_date}.\n\n"
-                                f"Good luck!\nMakeItHappen UVT Team",
+                                f"{EMAIL_CLOSING}",
                                 footer_text=f"Milestone reminder: {post.nume}",
                             )
                             msg = EmailMessage(
@@ -82,3 +83,176 @@ def send_milestone_reminders():
                 print(f"[Scheduler] Error processing post {post.id}: {e}")
     
     print(f"[Scheduler] Check complete. Created {count} notifications, sent {email_count} emails.")
+
+
+def _notify_expired_acceptance_individual(user, project_name):
+    """Notify and email user when their individual application is auto-withdrawn (not accepted in time)."""
+    message = (
+        f"Your application to the project '{project_name}' was automatically withdrawn because "
+        "the acceptance deadline has passed (you did not confirm in time). You can apply to other projects."
+    )
+    Notification.objects.create(user=user, message=message)
+    if user.email:
+        try:
+            reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
+            extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+            name = get_email_display_name(user)
+            body = make_email_html(
+                f"Hello {name},\n\n{message}\n\n{EMAIL_CLOSING}",
+                footer_text="Application withdrawn - not accepted in time",
+            )
+            msg = EmailMessage(
+                subject="Application withdrawn - not accepted in time",
+                body=body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=[user.email],
+                headers=extra,
+            )
+            msg.content_subtype = 'html'
+            msg.send(fail_silently=True)
+        except Exception as e:
+            print(f"[Scheduler] Error sending expiry email to {user.username}: {e}")
+
+
+def _notify_expired_acceptance_team(team, project_name):
+    """Notify and email each team member when their team application is auto-withdrawn (not accepted in time)."""
+    message = (
+        f"Your team's application to the project '{project_name}' was automatically withdrawn because "
+        "the acceptance deadline has passed (not accepted in time). Your team can apply to other projects."
+    )
+    for member in TeamMember.objects.filter(team=team).select_related('user'):
+        user = member.user
+        Notification.objects.create(user=user, message=message)
+        if user.email:
+            try:
+                reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
+                extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+                name = get_email_display_name(user)
+                body = make_email_html(
+                    f"Hello {name},\n\n{message}\n\n{EMAIL_CLOSING}",
+                    footer_text="Team application withdrawn - not accepted in time",
+                )
+                msg = EmailMessage(
+                    subject="Team application withdrawn - not accepted in time",
+                    body=body,
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    to=[user.email],
+                    headers=extra,
+                )
+                msg.content_subtype = 'html'
+                msg.send(fail_silently=True)
+            except Exception as e:
+                print(f"[Scheduler] Error sending expiry email to {user.username}: {e}")
+
+
+def withdraw_expired_acceptances():
+    """
+    Find applications with status='accepted' whose confirmation deadline has passed
+    (accepted_at + category acceptance_deadline_hours). Set them to withdrawn and
+    record history event 'withdrawn_not_accepted_in_time' (Not accepted in time).
+    """
+    now = timezone.now()
+    withdrawn_count = 0
+
+    # Individual applications: status=accepted, accepted_at set, idea has category with deadline
+    for app in IdeaApplication.objects.filter(
+        status='accepted',
+        accepted_at__isnull=False,
+    ).select_related('idea_post', 'idea_post__uvt_category', 'user'):
+        idea = app.idea_post
+        cat = getattr(idea, 'uvt_category', None)
+        if not cat:
+            continue
+        hours = getattr(cat, 'acceptance_deadline_hours', None)
+        if hours is None or hours <= 0:
+            continue
+        deadline = app.accepted_at + timedelta(hours=hours)
+        if now <= deadline:
+            continue
+        app.status = 'withdrawn'
+        app.save(update_fields=['status'])
+        ApplicationHistory.objects.create(
+            idea_post=idea,
+            application_type='individual',
+            user=app.user,
+            team=None,
+            event='withdrawn_not_accepted_in_time',
+        )
+        withdrawn_count += 1
+        _notify_expired_acceptance_individual(app.user, idea.nume)
+        print(f"[Scheduler] Auto-withdrew individual application (user={app.user.username}, idea={idea.id}): not accepted in time.")
+
+    # Team applications
+    for app in TeamApplication.objects.filter(
+        status='accepted',
+        accepted_at__isnull=False,
+    ).select_related('idea_post', 'idea_post__uvt_category', 'team'):
+        idea = app.idea_post
+        cat = getattr(idea, 'uvt_category', None)
+        if not cat:
+            continue
+        hours = getattr(cat, 'acceptance_deadline_hours', None)
+        if hours is None or hours <= 0:
+            continue
+        deadline = app.accepted_at + timedelta(hours=hours)
+        if now <= deadline:
+            continue
+        app.status = 'withdrawn'
+        app.save(update_fields=['status'])
+        ApplicationHistory.objects.create(
+            idea_post=idea,
+            application_type='team',
+            user=None,
+            team=app.team,
+            event='withdrawn_not_accepted_in_time',
+        )
+        withdrawn_count += 1
+        _notify_expired_acceptance_team(app.team, idea.nume)
+        print(f"[Scheduler] Auto-withdrew team application (team={app.team.name}, idea={idea.id}): not accepted in time.")
+
+    if withdrawn_count:
+        print(f"[Scheduler] Expired acceptances check: {withdrawn_count} application(s) set to withdrawn (not accepted in time).")
+    else:
+        print(f"[Scheduler] Expired acceptances check: no expired confirmations found.")
+
+
+def get_seconds_until_next_acceptance_deadline():
+    """
+    Return seconds until the next acceptance confirmation deadline (accepted_at + acceptance_deadline_hours).
+    Only considers applications with status='accepted' and category with a positive deadline.
+    Returns None if there are no such deadlines in the future.
+    """
+    now = timezone.now()
+    next_deadline = None  # datetime of next deadline in the future
+
+    for app in IdeaApplication.objects.filter(
+        status='accepted',
+        accepted_at__isnull=False,
+    ).select_related('idea_post', 'idea_post__uvt_category'):
+        cat = getattr(app.idea_post, 'uvt_category', None)
+        if not cat:
+            continue
+        hours = getattr(cat, 'acceptance_deadline_hours', None)
+        if hours is None or hours <= 0:
+            continue
+        deadline = app.accepted_at + timedelta(hours=hours)
+        if deadline > now and (next_deadline is None or deadline < next_deadline):
+            next_deadline = deadline
+
+    for app in TeamApplication.objects.filter(
+        status='accepted',
+        accepted_at__isnull=False,
+    ).select_related('idea_post', 'idea_post__uvt_category'):
+        cat = getattr(app.idea_post, 'uvt_category', None)
+        if not cat:
+            continue
+        hours = getattr(cat, 'acceptance_deadline_hours', None)
+        if hours is None or hours <= 0:
+            continue
+        deadline = app.accepted_at + timedelta(hours=hours)
+        if deadline > now and (next_deadline is None or deadline < next_deadline):
+            next_deadline = deadline
+
+    if next_deadline is None:
+        return None
+    return max(0, (next_deadline - now).total_seconds())

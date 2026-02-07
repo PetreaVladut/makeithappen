@@ -5,9 +5,105 @@
     <link rel="icon" type="image/svg+xml" href="./icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MakeItHappen UVT</title>
+    <style>
+      .goog-te-banner-frame.skiptranslate,
+      .goog-te-banner-frame,
+      #goog-gt-tt {
+        display: none !important;
+        visibility: hidden !important;
+        height: 0 !important;
+        overflow: hidden !important;
+      }
+
+      .skiptranslate iframe.goog-te-banner-frame,
+      .skiptranslate > iframe:first-of-type {
+        height: 0 !important;
+        min-height: 0 !important;
+        max-height: 0 !important;
+        width: 0 !important;
+        border: none !important;
+        position: absolute !important;
+        left: -9999px !important;
+      }
+      body {
+        top: 0 !important;
+        margin-top: 0 !important;
+      }
+
+      #root, body {
+        -webkit-touch-callout: none;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      #root ::selection,
+      #root *::selection {
+        background: rgba(255, 255, 255, 0.15);
+        color: inherit;
+      }
+      .goog-text-highlight,
+      [class*="goog-te"] span,
+      .translated-ltr .goog-text-highlight,
+      .translated-rtl .goog-text-highlight {
+        background: transparent !important;
+        box-shadow: none !important;
+        outline: none !important;
+      }
+
+      body.translated-ltr span[style*="background"],
+      body.translated-rtl span[style*="background"],
+      body.translated-ltr font[style*="background"],
+      body.translated-rtl font[style*="background"],
+      body.translated-ltr div[style*="background"],
+      body.translated-rtl div[style*="background"] {
+        background: transparent !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+        outline: none !important;
+      }
+
+      .notify,
+      .notranslate,
+      .translated-ltr [class*="goog"] span,
+      .translated-rtl [class*="goog"] span,
+      .translated-ltr [class*="goog"] div,
+      .translated-rtl [class*="goog"] div {
+        background: transparent !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+      }
+
+      body.translated-ltr span,
+      body.translated-rtl span,
+      body.translated-ltr font,
+      body.translated-rtl font {
+        box-shadow: none !important;
+      }
+
+      [class*="VIpgJd-"],
+      .translated-ltr [class*="VIpgJd-"],
+      .translated-rtl [class*="VIpgJd-"] {
+        background: transparent !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="google_translate_element" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;"></div>
+    <script>
+      function googleTranslateElementInit() {
+        if (typeof google !== 'undefined' && google.translate && google.translate.TranslateElement) {
+          new google.translate.TranslateElement({
+            pageLanguage: 'en',
+            includedLanguages: 'en,ro',
+            layout: google.translate.TranslateElement.InlineLayout.SIMPLE,
+            autoDisplay: false
+          }, 'google_translate_element');
+        }
+      }
+    </script>
+    <script src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit" async></script>
     <script type="module" src="./src/main.jsx"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
   </body>

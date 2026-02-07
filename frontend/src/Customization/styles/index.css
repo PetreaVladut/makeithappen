@@ -66,3 +66,12 @@ button:focus-visible {
     background-color: #f9f9f9;
   }
 }
+
+/* Cookie consent popup: center Accept/Decline buttons */
+.cookie-consent-buttons {
+  display: flex !important;
+  justify-content: center !important;
+  gap: 12px;
+  width: 100%;
+  margin-top: 8px;
+}

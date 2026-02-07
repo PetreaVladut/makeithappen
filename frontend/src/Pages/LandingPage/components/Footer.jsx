@@ -167,14 +167,17 @@ export default function Footer() {
                     <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
                         Legal
                     </Typography>
+                    <Link color="text.secondary" variant="body2" href="https://www.uvt.ro/gdpr/">
+                        GDPR
+                    </Link>
                     <Link color="text.secondary" variant="body2" href="/terms">
                         Terms of Use
                     </Link>
-                    <Link color="text.secondary" variant="body2" href="/privacy">
+                    <Link color="text.secondary" variant="body2" href="https://www.uvt.ro/politica-de-confidentialitate/">
                         Privacy Policy
                     </Link>
-                    <Link color="text.secondary" variant="body2" href="/accessibility">
-                        Accessibility
+                    <Link color="text.secondary" variant="body2" href="https://www.uvt.ro/politica-cookies/">
+                        Cookies Policy
                     </Link>
                 </Box>
             </Box>
@@ -190,14 +193,26 @@ export default function Footer() {
                 }}
             >
                 <div>
-                    <Link color="text.secondary" variant="body2" href="/privacy">
-                        Privacy Policy
+                    <Link color="text.secondary" variant="body2" href="https://www.uvt.ro/gdpr/">
+                        GDPR
                     </Link>
                     <Typography sx={{ display: 'inline', mx: 0.5, opacity: 0.5 }}>
                         &nbsp;•&nbsp;
                     </Typography>
                     <Link color="text.secondary" variant="body2" href="/terms">
                         Terms of Use
+                    </Link>
+                    <Typography sx={{ display: 'inline', mx: 0.5, opacity: 0.5 }}>
+                        &nbsp;•&nbsp;
+                    </Typography>
+                    <Link color="text.secondary" variant="body2" href="https://www.uvt.ro/politica-de-confidentialitate/">
+                        Privacy Policy
+                    </Link>
+                    <Typography sx={{ display: 'inline', mx: 0.5, opacity: 0.5 }}>
+                        &nbsp;•&nbsp;
+                    </Typography>
+                    <Link color="text.secondary" variant="body2" href="https://www.uvt.ro/politica-cookies/">
+                        Cookies Policy
                     </Link>
                     <Copyright />
                 </div>
