@@ -6,13 +6,13 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
-from .models import IdeaPost, IdeaApplication, TeamApplication, Notification, ApplicationHistory
+from .models import IdeaPost, IdeaApplication, TeamApplication, TeamApplicationLeftMember, Notification, ApplicationHistory
 from .serializers import IdeaApplicationSerializer, TeamApplicationSerializer, NotificationSerializer
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
 from io import BytesIO
 from backend import settings
-from posts.views import send_notification, user_eligible_for_uvt_post, _normalize_faculty_for_match, _uvt_restrictions_list, _post_allowed_faculties
+from posts.views import send_notification, user_eligible_for_uvt_post, _normalize_faculty_for_match, _uvt_restrictions_list, _post_allowed_faculties, _user_faculties_normalized
 from posts.models import TeamMember, Team
 from authmain.models import UserProfile
 
@@ -91,10 +91,113 @@ def _add_application_history(idea_post, application_type, event, user=None, team
     )
 
 
+def _context_study_fields(profile, faculty_norm):
+    """Return (study_type, specialization, study_year) for the given faculty (main or from other_contexts)."""
+    if not profile:
+        return "", "", ""
+    main_faculty_norm = _normalize_faculty_for_match((profile.faculty or '').strip())
+    if main_faculty_norm == faculty_norm:
+        return (
+            (profile.study_type or '').strip(),
+            (profile.specialization or '').strip(),
+            (profile.study_year or '').strip() if getattr(profile, 'study_year', None) else '',
+        )
+    for raw in (getattr(profile, 'other_contexts', None) or []):
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        parts = raw.split("|")
+        ctx_faculty = (parts[0].strip() if parts else '')
+        if _normalize_faculty_for_match(ctx_faculty) != faculty_norm:
+            continue
+        study_type = parts[1].strip() if len(parts) >= 2 else ''
+        spec = parts[3].strip() if len(parts) >= 4 else ''
+        year = parts[5].strip() if len(parts) >= 6 else ''
+        return study_type, spec, year
+    return "", "", ""
+
+
+def _get_allowed_faculties_for_idea(idea):
+    """Set of normalized faculty names that correspond to this project's category/restrictions (for export context)."""
+    post_faculties = _post_allowed_faculties(idea)
+    if post_faculties:
+        return post_faculties
+    cat = getattr(idea, 'uvt_category', None)
+    if cat:
+        fac = (getattr(cat, 'restriction_faculty', None) or '').strip()
+        if fac and str(fac).upper() != 'ALL_UVT':
+            return {_normalize_faculty_for_match(fac)}
+    return set()
+
+
+def _get_context_full(profile, faculty_norm):
+    """Return dict with Faculty, Study type, Study program, Specialization, Study year for the given faculty (main or other_contexts)."""
+    empty = {'Faculty': '', 'Study type': '', 'Study program': '', 'Specialization': '', 'Study year': ''}
+    if not profile:
+        return empty
+    main_faculty_norm = _normalize_faculty_for_match((profile.faculty or '').strip())
+    if main_faculty_norm == faculty_norm:
+        return {
+            'Faculty': (profile.faculty or '').strip(),
+            'Study type': (profile.study_type or '').strip(),
+            'Study program': (getattr(profile, 'study_program', None) or '').strip(),
+            'Specialization': (profile.specialization or '').strip(),
+            'Study year': (getattr(profile, 'study_year', None) or '').strip() if getattr(profile, 'study_year', None) else '',
+        }
+    for raw in (getattr(profile, 'other_contexts', None) or []):
+        if not isinstance(raw, str) or not raw.strip():
+            continue
+        parts = raw.split("|")
+        ctx_faculty = (parts[0].strip() if parts else '')
+        if _normalize_faculty_for_match(ctx_faculty) != faculty_norm:
+            continue
+        return {
+            'Faculty': ctx_faculty,
+            'Study type': parts[1].strip() if len(parts) >= 2 else '',
+            'Study program': parts[2].strip() if len(parts) >= 3 else '',
+            'Specialization': parts[3].strip() if len(parts) >= 4 else '',
+            'Study year': parts[5].strip() if len(parts) >= 6 else '',
+        }
+    return empty
+
+
+def _get_matching_context_for_idea(user, idea):
+    """
+    Return the user's academic context that corresponds to this project's category (faculty match).
+    Used in Excel export so the row shows the context (main or other_contexts) that matches the project.
+    """
+    profile = getattr(user, 'profile', None)
+    if not profile:
+        return {'Faculty': '', 'Study type': '', 'Study program': '', 'Specialization': '', 'Study year': ''}
+    allowed = _get_allowed_faculties_for_idea(idea)
+    user_faculties = _user_faculties_normalized(profile)
+    # If project has no faculty restriction (open category), use main context
+    if not allowed:
+        main_fac = (getattr(profile, 'faculty', None) or '').strip()
+        if main_fac:
+            return _get_context_full(profile, _normalize_faculty_for_match(main_fac))
+        if profile.other_contexts and isinstance(profile.other_contexts, list) and len(profile.other_contexts) > 0:
+            first_raw = profile.other_contexts[0]
+            if isinstance(first_raw, str) and first_raw.strip():
+                parts = first_raw.split("|")
+                fac = (parts[0].strip() if parts else '')
+                if fac:
+                    return _get_context_full(profile, _normalize_faculty_for_match(fac))
+        return _get_context_full(profile, '')
+    # Pick first user context whose faculty is in allowed
+    for fac_norm in user_faculties:
+        if fac_norm in allowed:
+            return _get_context_full(profile, fac_norm)
+    # Fallback: main context
+    main_fac = (getattr(profile, 'faculty', None) or '').strip()
+    if main_fac:
+        return _get_context_full(profile, _normalize_faculty_for_match(main_fac))
+    return {'Faculty': '', 'Study type': '', 'Study program': '', 'Specialization': '', 'Study year': ''}
+
+
 def _check_uvt_eligibility(profile, idea):
     """
     Check if a user profile meets the idea's uvt_restrictions (post-level).
-    Uses normalized list (handles uvt_restrictions stored as one dict or list of dicts) and normalized faculty match.
+    User can match by main faculty or any faculty from other_contexts; for each, use that context's study_type/spec/year.
     Returns (allowed: bool, reason: str). reason is only set when allowed is False.
     """
     restrictions_list = _uvt_restrictions_list(getattr(idea, 'uvt_restrictions', None))
@@ -102,17 +205,15 @@ def _check_uvt_eligibility(profile, idea):
         return True, ""
     if not profile:
         return False, "Profile is missing or incomplete."
-    user_faculty = (profile.faculty or '').strip()
-    user_faculty_norm = _normalize_faculty_for_match(user_faculty)
-    user_spec = (profile.specialization or '').strip()
-    user_study_type = (profile.study_type or '').strip()
-    user_year = (profile.study_year or '').strip() if getattr(profile, 'study_year', None) else ''
+    user_faculties = _user_faculties_normalized(profile)
     for restriction in restrictions_list:
         r_faculty = (restriction.get('faculty') or '').strip()
-        if not user_faculty_norm or not r_faculty:
+        if not r_faculty:
             continue
-        if _normalize_faculty_for_match(r_faculty) != user_faculty_norm:
+        r_faculty_norm = _normalize_faculty_for_match(r_faculty)
+        if r_faculty_norm not in user_faculties:
             continue
+        user_study_type, user_spec, user_year = _context_study_fields(profile, r_faculty_norm)
         r_study_type = (restriction.get('study_type') or '').strip()
         if r_study_type and _normalize_faculty_for_match(user_study_type) != _normalize_faculty_for_match(r_study_type):
             continue
@@ -127,8 +228,7 @@ def _check_uvt_eligibility(profile, idea):
             continue
         return True, ""
     return False, (
-        f"Faculty '{user_faculty}', study type '{user_study_type}', "
-        f"specialization '{user_spec}' or year '{user_year}' does not match the project's eligibility criteria."
+        "Your faculty, study type, specialization or year does not match the project's eligibility criteria."
     )
 
 
@@ -301,13 +401,13 @@ def _count_user_confirmed_projects_in_category(user, category_id):
 @permission_classes([IsAuthenticated])
 def apply_to_idea(request, idea_id):
     idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
-    # For UVT collective: hard block if post has faculty restriction and user's faculty is not in that set
+    # For UVT collective: hard block if post has faculty restriction and none of user's faculties (main + other_contexts) match
     if getattr(idea, 'is_uvt_collective', False):
         post_faculties = _post_allowed_faculties(idea)
         if post_faculties:
             profile = getattr(request.user, 'profile', None)
-            user_faculty_norm = _normalize_faculty_for_match(getattr(profile, 'faculty', None) or '') if profile else ''
-            if user_faculty_norm not in post_faculties:
+            user_faculties = _user_faculties_normalized(profile) if profile else set()
+            if not (user_faculties & post_faculties):
                 return Response({
                     "error": "This project is not open to your faculty.",
                     "details": "This project is not open to your faculty.",
@@ -535,13 +635,13 @@ def mark_all_notifications_as_read(request):
 def apply_team_to_idea(request, idea_id):
     """Apply as a team to an idea post - only team leader can apply"""
     idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
-    # For UVT collective: hard block if post has faculty restriction and user's faculty is not in that set
+    # For UVT collective: hard block if post has faculty restriction and none of user's faculties (main + other_contexts) match
     if getattr(idea, 'is_uvt_collective', False):
         post_faculties = _post_allowed_faculties(idea)
         if post_faculties:
             profile = getattr(request.user, 'profile', None)
-            user_faculty_norm = _normalize_faculty_for_match(getattr(profile, 'faculty', None) or '') if profile else ''
-            if user_faculty_norm not in post_faculties:
+            user_faculties = _user_faculties_normalized(profile) if profile else set()
+            if not (user_faculties & post_faculties):
                 return Response({
                     "error": "This project is not open to your faculty.",
                     "details": "This project is not open to your faculty.",
@@ -1167,14 +1267,35 @@ def get_application_history(request, idea_id):
             'event_display': dict(ApplicationHistory.EVENT_CHOICES).get(h.event, h.event),
             'created_at': h.created_at.isoformat(),
         })
+    # Add "member left" events from TeamApplicationLeftMember for each team
+    for left in TeamApplicationLeftMember.objects.filter(idea_post=idea).select_related('user', 'team').order_by('left_at'):
+        key = ('team', left.team_id)
+        if key not in by_account:
+            by_account[key] = {
+                'application_type': 'team',
+                'account_id': left.team_id,
+                'account_label': left.team.name,
+                'events': [],
+            }
+        by_account[key]['events'].append({
+            'event': 'member_left',
+            'event_display': 'Left the team',
+            'created_at': left.left_at.isoformat(),
+            'user_id': left.user_id,
+            'user_label': (left.user.get_full_name() or left.user.username).strip() or left.user.username,
+        })
+    # Sort events chronologically within each account
+    for acc in by_account.values():
+        acc['events'].sort(key=lambda e: e['created_at'])
     # Return as list; order by most recent event first (last event in each group)
     result = list(by_account.values())
     result.sort(key=lambda x: x['events'][-1]['created_at'] if x['events'] else '', reverse=True)
     return Response(result)
 
 
-def _participant_row(user, include_academic, application_type='individual', team_name=None, participant_status='accepted'):
-    """Build a dict of participant fields for Excel. include_academic=True for UVT collective (full data). participant_status: accepted, rejected, pending."""
+def _participant_row(user, include_academic, application_type='individual', team_name=None, participant_status='accepted', idea=None):
+    """Build a dict of participant fields for Excel. include_academic=True for UVT collective (full data).
+    When idea is provided (UVT project), academic columns use the context that matches the project's category."""
     profile = getattr(user, 'profile', None)
     row = {
         'Status': participant_status,
@@ -1188,23 +1309,33 @@ def _participant_row(user, include_academic, application_type='individual', team
         'Team name': team_name or '',
     }
     if include_academic and profile:
-        row['Faculty'] = profile.faculty or ''
-        row['Study type'] = profile.study_type or ''
-        row['Study program'] = profile.study_program or ''
-        row['Specialization'] = profile.specialization or ''
-        row['Study year'] = profile.study_year or ''
+        if idea:
+            ctx = _get_matching_context_for_idea(user, idea)
+            row['Faculty'] = ctx.get('Faculty', '')
+            row['Study type'] = ctx.get('Study type', '')
+            row['Study program'] = ctx.get('Study program', '')
+            row['Specialization'] = ctx.get('Specialization', '')
+            row['Study year'] = ctx.get('Study year', '')
+        else:
+            row['Faculty'] = profile.faculty or ''
+            row['Study type'] = profile.study_type or ''
+            row['Study program'] = profile.study_program or ''
+            row['Specialization'] = profile.specialization or ''
+            row['Study year'] = profile.study_year or ''
     return row
 
 
 def _get_all_participants_for_idea(idea, include_academic):
-    """Return list of participant row dicts for all individual + team applicants (accepted, rejected, pending, withdrawn) with Status."""
+    """Return list of participant row dicts for all individual + team applicants (accepted, rejected, pending, withdrawn) with Status. Includes members who left the team as 'Left team'."""
     rows = []
     for app in IdeaApplication.objects.filter(idea_post=idea).select_related('user', 'user__profile'):
-        rows.append(_participant_row(app.user, include_academic, 'individual', None, app.status))
+        rows.append(_participant_row(app.user, include_academic, 'individual', None, app.status, idea=idea))
     for team_app in TeamApplication.objects.filter(idea_post=idea).select_related('team'):
         members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
         for m in members:
-            rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status))
+            rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
+        for left in TeamApplicationLeftMember.objects.filter(idea_post=idea, team=team_app.team).select_related('user', 'user__profile'):
+            rows.append(_participant_row(left.user, include_academic, 'team', team_app.team.name, 'Left team', idea=idea))
     return rows
 
 
@@ -1220,7 +1351,7 @@ def _get_filtered_participants_for_idea(idea, include_academic, application_type
         if statuses:
             qs = qs.filter(status__in=statuses)
         for app in qs:
-            rows.append(_participant_row(app.user, include_academic, 'individual', None, app.status))
+            rows.append(_participant_row(app.user, include_academic, 'individual', None, app.status, idea=idea))
     if 'team' in application_types:
         qs = TeamApplication.objects.filter(idea_post=idea).select_related('team')
         if statuses:
@@ -1228,19 +1359,23 @@ def _get_filtered_participants_for_idea(idea, include_academic, application_type
         for team_app in qs:
             members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
             for m in members:
-                rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status))
+                rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
+            for left in TeamApplicationLeftMember.objects.filter(idea_post=idea, team=team_app.team).select_related('user', 'user__profile'):
+                rows.append(_participant_row(left.user, include_academic, 'team', team_app.team.name, 'Left team', idea=idea))
     return rows
 
 
 def _get_accepted_participants_for_idea(idea, include_academic):
-    """Return list of participant row dicts for accepted + confirmed individual + team members (includes Status)."""
+    """Return list of participant row dicts for accepted + confirmed individual + team members (includes Status). Includes members who left the team as 'Left team'."""
     rows = []
     for app in IdeaApplication.objects.filter(idea_post=idea, status__in=['accepted', 'confirmed']).select_related('user', 'user__profile'):
-        rows.append(_participant_row(app.user, include_academic, 'individual', None, app.status))
+        rows.append(_participant_row(app.user, include_academic, 'individual', None, app.status, idea=idea))
     for team_app in TeamApplication.objects.filter(idea_post=idea, status__in=['accepted', 'confirmed']).select_related('team'):
         members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
         for m in members:
-            rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status))
+            rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
+        for left in TeamApplicationLeftMember.objects.filter(idea_post=idea, team=team_app.team).select_related('user', 'user__profile'):
+            rows.append(_participant_row(left.user, include_academic, 'team', team_app.team.name, 'Left team', idea=idea))
     return rows
 
 
@@ -1252,7 +1387,7 @@ _VALID_APPLICATION_TYPES = {'individual', 'team', 'all'}
 @permission_classes([IsAuthenticated])
 def accepted_participants_export(request, idea_id):
     """Download Excel of participants. Query params: application_type=individual|team|all, status=comma-separated (pending,accepted,confirmed,rejected,withdrawn)."""
-    idea = get_object_or_404(IdeaPost, id=idea_id)
+    idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
     if not _can_view_applicants(idea, request.user):
         return Response({'error': 'You are not authorized to export participants for this project.'}, status=403)
     include_academic = getattr(idea, 'is_uvt_collective', False)
@@ -1304,7 +1439,7 @@ def collective_projects_export(request):
     if getattr(request.user, 'profile', None) and request.user.profile.role not in ('admin', 'sub_admin'):
         return Response({'error': 'Only administrators can export all collective projects.'}, status=403)
 
-    collective = IdeaPost.objects.filter(is_uvt_collective=True).order_by('id')
+    collective = IdeaPost.objects.filter(is_uvt_collective=True).select_related('uvt_category').order_by('id')
     if not collective.exists():
         return Response({'error': 'No collective projects found.'}, status=400)
 

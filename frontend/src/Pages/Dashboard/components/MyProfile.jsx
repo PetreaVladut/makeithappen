@@ -160,7 +160,7 @@ function PhoneFieldProfile({ value, onChange, disabled }) {
           setPhoneNumber(val);
         }}
         disabled={disabled}
-        placeholder="741234567"
+        placeholder="700000000 (edit profile to complete)"
         inputProps={{ maxLength: 15 }}
       />
     </Stack>
@@ -627,8 +627,14 @@ export default function ProfilePage() {
                 />
               </Box>
 
-              {/* Academic Information (e-UVT students only) */}
-              {(profileData.faculty || profileData.study_type || profileData.study_program || profileData.specialization || profileData.study_year) && (
+              {/* Academic Information (e-UVT): show only if @e-uvt.ro email or all main academic fields are completed */}
+              {(() => {
+                const email = (profileData.email || '').trim().toLowerCase();
+                const isEuvtEmail = email.endsWith('@e-uvt.ro');
+                const mainFields = [profileData.faculty, profileData.study_type, profileData.study_program, profileData.specialization, profileData.study_year];
+                const allAcademicComplete = mainFields.every(v => v != null && String(v).trim() !== '');
+                return isEuvtEmail || allAcademicComplete;
+              })() && (
                 <Box
                   sx={{
                     mb: 3,
@@ -676,7 +682,8 @@ export default function ProfilePage() {
                       </Typography>
                     </Box>
                   </Stack>
-                  
+
+                  {/* Main enrollment */}
                   <Stack spacing={1.5}>
                     {profileData.study_year && (
                       <Stack direction="row" alignItems="center" spacing={1.5}>
@@ -706,7 +713,7 @@ export default function ProfilePage() {
                         </Box>
                       </Stack>
                     )}
-                    
+
                     {profileData.faculty && (
                       <Box sx={{ 
                         p: 1.5, 
@@ -722,7 +729,7 @@ export default function ProfilePage() {
                         </Typography>
                       </Box>
                     )}
-                    
+
                     {profileData.study_program && (
                       <Box sx={{ 
                         p: 1.5, 
@@ -738,7 +745,7 @@ export default function ProfilePage() {
                         </Typography>
                       </Box>
                     )}
-                    
+
                     {profileData.specialization && (
                       <Box sx={{ 
                         p: 1.5, 
@@ -755,6 +762,57 @@ export default function ProfilePage() {
                       </Box>
                     )}
                   </Stack>
+
+                  {/* Other enrollments (same block, subtle) */}
+                  {Array.isArray(profileData.other_contexts) && profileData.other_contexts.length > 0 && (
+                    <>
+                      <Typography variant="body2" sx={{ color: 'text.secondary', fontWeight: 500, mt: 2.5, mb: 1, fontSize: '0.8rem' }}>
+                        Other enrollments
+                      </Typography>
+                      <Stack spacing={2}>
+                        {profileData.other_contexts.map((raw, idx) => {
+                          if (typeof raw !== 'string' || !raw.trim()) return null;
+                          const parts = raw.split('|');
+                          const faculty = parts[0]?.trim() || '';
+                          const studyType = parts[1]?.trim() || '';
+                          const program = parts[2]?.trim() || '';
+                          const specialization = parts[3]?.trim() || '';
+                          const year = parts[5]?.trim() || '';
+                          return (
+                            <Stack key={idx} spacing={1} sx={{ pl: 1, borderLeft: `2px solid ${theme.palette.mode === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.08)'}` }}>
+                              {faculty && (
+                                <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary', fontSize: '0.875rem' }}>
+                                  {faculty}
+                                </Typography>
+                              )}
+                              <Stack direction="row" flexWrap="wrap" gap={1} sx={{ color: 'text.secondary' }}>
+                                {year && (
+                                  <Typography component="span" variant="caption" sx={{ fontSize: '0.75rem' }}>
+                                    Year {year}
+                                  </Typography>
+                                )}
+                                {studyType && (
+                                  <Typography component="span" variant="caption" sx={{ fontSize: '0.75rem' }}>
+                                    {year ? ' · ' : ''}{studyType}
+                                  </Typography>
+                                )}
+                                {program && (
+                                  <Typography component="span" variant="caption" sx={{ fontSize: '0.75rem' }}>
+                                    · {program}
+                                  </Typography>
+                                )}
+                                {specialization && (
+                                  <Typography component="span" variant="caption" sx={{ fontSize: '0.75rem' }}>
+                                    · {specialization}
+                                  </Typography>
+                                )}
+                              </Stack>
+                            </Stack>
+                          );
+                        })}
+                      </Stack>
+                    </>
+                  )}
                 </Box>
               )}
 
@@ -842,6 +900,26 @@ export default function ProfilePage() {
                   </Button>
                 </Stack>
               )}
+
+              <Box
+                sx={{
+                  mt: 3,
+                  py: 1.5,
+                  px: 2,
+                  borderRadius: 1.5,
+                  bgcolor: theme.palette.mode === "dark" ? "action.hover" : "grey.100",
+                  borderLeft: "3px solid",
+                  borderColor: "primary.main",
+                }}
+              >
+                <Typography variant="body2" color="text.secondary" sx={{ fontStyle: "italic" }}>
+                  If you would like to request account deletion or have any other account-related requests, please use{" "}
+                  <Box component="span" sx={{ fontWeight: 600, color: "text.primary" }}>
+                    Report a problem
+                  </Box>
+                  {" "}in the header. We&apos;ll respond as soon as we can.
+                </Typography>
+              </Box>
             </Stack>
           </Stack>
         </Card>

@@ -62,14 +62,64 @@ def _post_allowed_faculties(post):
     return out
 
 
+def _user_faculties_normalized(profile):
+    """Set of normalized faculty names for this user: main faculty + faculties from other_contexts (e.g. second faculty)."""
+    out = set()
+    if not profile:
+        return out
+    main = (getattr(profile, 'faculty', None) or '').strip()
+    if main:
+        out.add(_normalize_faculty_for_match(main))
+    for raw in (getattr(profile, 'other_contexts', None) or []):
+        if isinstance(raw, str) and raw.strip():
+            faculty_name = raw.split("|")[0].strip()
+            if faculty_name:
+                out.add(_normalize_faculty_for_match(faculty_name))
+    return out
+
+
+def _user_has_any_academic_info(profile):
+    """True if profile has at least one Academic Information detail (faculty, study type, program, specialization, year, or other_contexts)."""
+    if not profile:
+        return False
+    if (getattr(profile, 'faculty', None) or '').strip():
+        return True
+    if (getattr(profile, 'study_type', None) or '').strip():
+        return True
+    if (getattr(profile, 'study_program', None) or '').strip():
+        return True
+    if (getattr(profile, 'specialization', None) or '').strip():
+        return True
+    if (getattr(profile, 'study_year', None) or '').strip():
+        return True
+    other = getattr(profile, 'other_contexts', None)
+    if isinstance(other, list) and len(other) > 0:
+        return True
+    return False
+
+
+def _user_can_access_uvt_projects(user, profile=None):
+    """True if user can access UVT Projects section as student: @e-uvt.ro email OR all academic fields completed (faculty, study_type, study_program, specialization, study_year)."""
+    profile = profile or getattr(user, 'profile', None)
+    email = (getattr(user, 'email', None) or '').strip().lower()
+    if email.endswith('@e-uvt.ro'):
+        return True
+    if not profile:
+        return False
+    for attr in ('faculty', 'study_type', 'study_program', 'specialization', 'study_year'):
+        if not (getattr(profile, attr, None) or '').strip():
+            return False
+    return True
+
+
 def user_eligible_for_uvt_post(user, post, profile=None):
     """
     Returns True if the user is allowed to see and apply to this UVT post.
-    Same rules as list visibility: allowed_apply_emails, or faculty match (post uvt_restrictions / category restriction_faculty), or ALL_UVT / null category restriction.
+    Same rules as list visibility: allowed_apply_emails, or faculty match (main or other_contexts), or ALL_UVT / null.
     Post must have uvt_category loaded (select_related).
     """
     profile = profile or getattr(user, 'profile', None)
-    user_faculty_norm = _normalize_faculty_for_match(getattr(profile, 'faculty', None) or '') if profile else ''
+    user_faculties = _user_faculties_normalized(profile)
     user_email = (user.email or '').strip().lower()
     # 1) Category allowed_apply_emails
     if post.uvt_category:
@@ -77,7 +127,7 @@ def user_eligible_for_uvt_post(user, post, profile=None):
         cat_emails = list(raw_allowed) if isinstance(raw_allowed, list) else []
         if user_email and any((e or '').strip().lower() == user_email for e in cat_emails if e):
             return True
-    # 2) Post uvt_restrictions: if category has a specific faculty, post-level faculty must match; if category is open (null/ALL_UVT), visibility allowed (apply checks eligibility later)
+    # 2) Post uvt_restrictions: if category has a specific faculty, post-level faculty must match (main or other_contexts)
     cat_faculty_raw = (getattr(post.uvt_category, 'restriction_faculty', None) or '').strip() if post.uvt_category else ''
     category_is_open = not cat_faculty_raw or str(cat_faculty_raw).upper() == 'ALL_UVT'
     restrictions_list = _uvt_restrictions_list(getattr(post, 'uvt_restrictions', None))
@@ -89,17 +139,17 @@ def user_eligible_for_uvt_post(user, post, profile=None):
                 continue
             has_restriction_with_faculty = True
             res_faculty_norm = _normalize_faculty_for_match(res_faculty)
-            if user_faculty_norm and res_faculty_norm == user_faculty_norm:
+            if res_faculty_norm in user_faculties:
                 return True
         if has_restriction_with_faculty:
             return False
-    # 3) Category restriction_faculty: ALL_UVT or null/empty = open (show); else must match user faculty
+    # 3) Category restriction_faculty: ALL_UVT or null/empty = open (show); else must match any of user's faculties
     if post.uvt_category:
         cat_faculty = (getattr(post.uvt_category, 'restriction_faculty', None) or '').strip()
         if not cat_faculty or str(cat_faculty).upper() == 'ALL_UVT':
             return True
         cat_faculty_norm = _normalize_faculty_for_match(cat_faculty)
-        if user_faculty_norm and cat_faculty_norm == user_faculty_norm:
+        if cat_faculty_norm in user_faculties:
             return True
         return False
     return True
@@ -268,7 +318,7 @@ def get_public_posts(request):
 def get_uvt_collective_posts(request):
     """
     Get UVT-exclusive collective projects.
-    Accessible to students from West University of Timisoara and admins.
+    Accessible if user has at least one Academic Information detail (faculty, study type, etc.) or is admin/initiator.
     """
     user = request.user
     profile = getattr(user, 'profile', None)
@@ -276,18 +326,10 @@ def get_uvt_collective_posts(request):
     # Admins and sub-admins can always access; initiators can see UVT projects (but cannot apply)
     is_admin = profile and profile.role in ('admin', 'sub_admin')
     is_initiator = profile and profile.role == 'initiator'
-    
-    # Check if user is from UVT (for applying; initiators only view)
-    is_uvt_student = (
-        profile and 
-        profile.university and 
-        'west university' in profile.university.lower() or
-        (user.email and user.email.endswith('@e-uvt.ro'))
-    )
-    
-    if not is_uvt_student and not is_admin and not is_initiator:
+    can_access_uvt = _user_can_access_uvt_projects(user, profile)
+    if not can_access_uvt and not is_admin and not is_initiator:
         return Response(
-            {"error": "This section is exclusively for students from West University of Timisoara."},
+            {"error": "This section is available to users with an @e-uvt.ro email or with all academic fields completed (faculty, study type, program, specialization, year), or to admins and initiators."},
             status=status.HTTP_403_FORBIDDEN
         )
 
@@ -311,9 +353,8 @@ def get_uvt_collective_posts(request):
         serializer = PublicPostSerializer(posts, many=True, context={'request': request})
         return Response(serializer.data, status=status.HTTP_200_OK)
 
-    # For students: show projects from their faculty, from open categories (restriction_faculty null/ALL_UVT), or allowed_apply_emails.
-    # When category is open (null/ALL_UVT), show all projects there; apply will still be blocked if not eligible (post uvt_restrictions).
-    user_faculty_norm = _normalize_faculty_for_match(getattr(profile, 'faculty', None) or '') if profile else ''
+    # For students: show projects from their faculty (main or other_contexts), from open categories, or allowed_apply_emails.
+    user_faculties = _user_faculties_normalized(profile) if profile else set()
     posts_list = list(posts)
     filtered_posts = []
     for p in posts_list:
@@ -324,7 +365,7 @@ def get_uvt_collective_posts(request):
         category_is_open = not cat_faculty or str(cat_faculty).upper() == 'ALL_UVT'
         if not category_is_open:
             post_faculties = _post_allowed_faculties(p)
-            if post_faculties and (not user_faculty_norm or user_faculty_norm not in post_faculties):
+            if post_faculties and not (user_faculties & post_faculties):
                 continue
         filtered_posts.append(p)
 
@@ -756,6 +797,12 @@ def delete_team(request):
     except TeamMember.DoesNotExist:
         return Response({"error": "Only the team founder can delete the team."}, status=403)
     team = membership.team
+    # Block deletion if team has any application in selection process (pending, accepted, confirmed)
+    from applications.models import TeamApplication
+    if TeamApplication.objects.filter(team=team, status__in=['pending', 'accepted', 'confirmed']).exists():
+        return Response({
+            "error": "You cannot delete the team while it has applications in the selection process (pending, accepted, or confirmed). Withdraw from those projects first."
+        }, status=400)
     team.delete()
     mesaj = f"Your team '{team.name}' has been deleted successfully"
     send_notification(request.user, mesaj)
@@ -775,6 +822,13 @@ def leave_team(request):
         return Response({"error": "You are the only member in the team. If you want to leave, you must delete the team."}, status=400)
     if membership.is_founder:
         return Response({"error": "You are the founder of the team. You must transfer leadership before leaving."}, status=400)
+    from applications.models import TeamApplication, TeamApplicationLeftMember
+    from django.utils import timezone
+    for app in TeamApplication.objects.filter(team=team, status__in=['pending', 'accepted', 'confirmed']).select_related('idea_post'):
+        TeamApplicationLeftMember.objects.get_or_create(
+            idea_post=app.idea_post, team=team, user=user,
+            defaults={'left_at': timezone.now()}
+        )
     membership.delete()
     mesaj = f"You have successfully left team '{team.name}!'"
     send_notification(request.user, mesaj)
@@ -799,9 +853,17 @@ def kick_member(request):
         return Response({"error": "You can't kick yourself."}, status=400)
     if target_membership.is_founder:
         return Response({"error": "You can't kick the founder of the team."}, status=403)
+    from applications.models import TeamApplication, TeamApplicationLeftMember
+    from django.utils import timezone
+    target_user = target_membership.user
+    for app in TeamApplication.objects.filter(team=team, status__in=['pending', 'accepted', 'confirmed']).select_related('idea_post'):
+        TeamApplicationLeftMember.objects.get_or_create(
+            idea_post=app.idea_post, team=team, user=target_user,
+            defaults={'left_at': timezone.now()}
+        )
     target_membership.delete()
     mesaj = f"You have been removed from team '{team.name}' by: {request.user.username}!"
-    send_notification(target_membership.user, mesaj)
+    send_notification(target_user, mesaj)
     return Response({"message": "User kicked from team."}, status=200)
 
 @api_view(['POST'])
@@ -892,24 +954,22 @@ def reject_post(request, post_id):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def list_uvt_categories(request):
-    """List UVT project categories (ordered). Accessible to UVT students, admins, sub-admins, initiators, and delegates."""
+    """List UVT project categories (ordered). Accessible if user has at least one Academic Information detail or is admin/sub_admin/initiator/delegate."""
     user = request.user
     profile = getattr(user, 'profile', None)
     is_admin = profile and profile.role in ('admin', 'sub_admin')
     is_initiator = profile and profile.role == 'initiator'
     is_delegate = profile and profile.role == 'delegate'
-    is_uvt_student = (
-        profile and profile.university and 'west university' in profile.university.lower()
-    ) or (user.email and user.email.endswith('@e-uvt.ro'))
-    if not is_uvt_student and not is_admin and not is_initiator and not is_delegate:
+    can_access_uvt = _user_can_access_uvt_projects(user, profile)
+    if not can_access_uvt and not is_admin and not is_initiator and not is_delegate:
         return Response(
-            {"error": "This section is for West University of Timisoara students and admins."},
+            {"error": "This section is available to users with an @e-uvt.ro email or with all academic fields completed (faculty, study type, program, specialization, year), or to admins, initiators and delegates."},
             status=status.HTTP_403_FORBIDDEN
         )
     categories = UVTProjectCategory.objects.all().order_by('order', 'name')
     # Admins and initiators see all categories; students and delegates get only categories they are allowed to see (faculty, open/ALL_UVT, or email in allowed_apply_emails)
     if not is_admin and not is_initiator:
-        user_faculty_norm = _normalize_faculty_for_match(profile.faculty)
+        user_faculties = _user_faculties_normalized(profile)
         user_email = (request.user.email or '').strip().lower()
         filtered = []
         for cat in categories:
@@ -918,7 +978,7 @@ def list_uvt_categories(request):
             email_ok = user_email and user_email in set((e or '').strip().lower() for e in cat_allowed if e)
             if not cat_faculty or cat_faculty.upper() == 'ALL_UVT':
                 filtered.append(cat)
-            elif user_faculty_norm and _normalize_faculty_for_match(cat_faculty) == user_faculty_norm:
+            elif _normalize_faculty_for_match(cat_faculty) in user_faculties:
                 filtered.append(cat)
             elif email_ok:
                 filtered.append(cat)
@@ -1019,6 +1079,16 @@ def admin_uvt_category_detail(request, category_id):
         v = request.data['max_applications_per_applicant']
         cat.max_applications_per_applicant = int(v) if v not in (None, '') else None
     cat.save()
+
+    # Propagate category settings to all posts in this category so they stay in sync.
+    # application_mode, acceptance_deadline_hours, restrictions etc. are read from category at runtime (uvt_category_details).
+    # Only stored post fields that must be updated here: end date when category has a fixed end date.
+    if cat.restrict_end_date and cat.fixed_end_date:
+        IdeaPost.objects.filter(
+            uvt_category=cat,
+            data_inceput__lte=cat.fixed_end_date
+        ).update(data_final=cat.fixed_end_date)
+
     return Response(UVTProjectCategorySerializer(cat, context={'include_allowed_apply_emails': True}).data)
 
 

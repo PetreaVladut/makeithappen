@@ -84,6 +84,23 @@ class TeamApplication(models.Model):
     def __str__(self):
         return f"Team {self.team.name} applied to {self.idea_post.nume}"
 
+class TeamApplicationLeftMember(models.Model):
+    """Records a user who left (or was kicked from) a team that had an application on this project. Kept for history and view participants."""
+    idea_post = models.ForeignKey(IdeaPost, on_delete=models.CASCADE, related_name='team_left_members')
+    team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name='left_members_per_idea')
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    left_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-left_at']
+        unique_together = ('idea_post', 'team', 'user')
+        verbose_name = 'Team application left member'
+        verbose_name_plural = 'Team application left members'
+
+    def __str__(self):
+        return f"{self.user.username} left team {self.team.name} for idea {self.idea_post_id} at {self.left_at}"
+
+
 class Notification(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='notifications')
     message = models.TextField()

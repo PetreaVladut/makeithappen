@@ -165,11 +165,12 @@ export default function SideMenu() {
 
     const role = userData?.role || "";
 
-    // Check if user is from West University of Timisoara
-    const isUvtStudent = userData && (
-        (userData.university && userData.university.toLowerCase().includes('west university')) ||
-        (userData.email && userData.email.endsWith('@e-uvt.ro'))
-    );
+    // UVT Projects (student): show if @e-uvt.ro email OR all academic fields completed
+    const email = (userData?.email || '').trim().toLowerCase();
+    const isEuvtEmail = !!email && email.endsWith('@e-uvt.ro');
+    const mainAcademic = [userData?.faculty, userData?.study_type, userData?.study_program, userData?.specialization, userData?.study_year];
+    const allAcademicComplete = userData && mainAcademic.every(v => v != null && String(v).trim() !== '');
+    const isUvtStudent = isEuvtEmail || allAcademicComplete;
 
     const menuItems = getMenuItemsForRole(role, isUvtStudent);
     const fullName = userData

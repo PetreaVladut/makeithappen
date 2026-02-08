@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import IdeaApplication, TeamApplication, Notification
+from .models import IdeaApplication, TeamApplication, TeamApplicationLeftMember, Notification
 
 
 class IdeaApplicationSerializer(serializers.ModelSerializer):
@@ -38,18 +38,32 @@ class TeamApplicationSerializer(serializers.ModelSerializer):
     
     def get_team_members(self, obj):
         from posts.models import TeamMember
+        out = []
         members = TeamMember.objects.filter(team=obj.team).select_related('user')
-        return [
-            {
+        for m in members:
+            out.append({
                 'user_id': m.user.id,
                 'username': m.user.username,
                 'numePrenume': f"{m.user.first_name} {m.user.last_name}".strip(),
                 'email': m.user.email,
                 'is_leader': m.is_leader,
-                'cv': m.user.profile.cv.url if hasattr(m.user, 'profile') and m.user.profile.cv else None
-            }
-            for m in members
-        ]
+                'cv': m.user.profile.cv.url if hasattr(m.user, 'profile') and m.user.profile.cv else None,
+                'left_the_team': False,
+                'left_at': None,
+            })
+        for left in TeamApplicationLeftMember.objects.filter(idea_post=obj.idea_post, team=obj.team).select_related('user'):
+            u = left.user
+            out.append({
+                'user_id': u.id,
+                'username': u.username,
+                'numePrenume': f"{u.first_name} {u.last_name}".strip(),
+                'email': u.email,
+                'is_leader': False,
+                'cv': u.profile.cv.url if hasattr(u, 'profile') and u.profile.cv else None,
+                'left_the_team': True,
+                'left_at': left.left_at.isoformat(),
+            })
+        return out
 
 class NotificationSerializer(serializers.ModelSerializer):
     class Meta:

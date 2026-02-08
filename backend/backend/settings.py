@@ -63,9 +63,16 @@ MIDDLEWARE = [
     'authmain.middleware.ActivityLogMiddleware',  # Add activity logging middleware
 ]
 
+# When DEBUG=False, disable the browsable API (no HTML forms on GET); only JSON is returned.
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
+    ),
+    'DEFAULT_RENDERER_CLASSES': (
+        'rest_framework.renderers.JSONRenderer',
+    ) if not DEBUG else (
+        'rest_framework.renderers.JSONRenderer',
+        'rest_framework.renderers.BrowsableAPIRenderer',
     ),
 }
 

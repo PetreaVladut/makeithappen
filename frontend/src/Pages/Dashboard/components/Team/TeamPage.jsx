@@ -37,6 +37,7 @@ export default function TeamPage() {
     const [alreadyAutoJoined, setAlreadyAutoJoined] = useState(false);
     const [joining, setJoining] = useState(false);
     const [successMessage, setSuccessMessage] = useState("");
+    const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
     const hasFetchedRef = useRef(false);
 
 
@@ -339,7 +340,7 @@ export default function TeamPage() {
                                 teamData={teamData}
                                 setTeamData={setTeamData}
                                 userId={userId}
-                                onLeave={handleLeaveTeam}
+                                onLeave={() => setLeaveDialogOpen(true)}
                                 leaving={leaving}
                                 onCopyCode={handleCopy}
                                 onAddMembers={handleOpenAddMembers}
@@ -395,6 +396,52 @@ export default function TeamPage() {
                         </Box>
                     </>
                 )}
+
+                {/* Delete / Leave team confirmation */}
+                <Dialog
+                    open={leaveDialogOpen}
+                    onClose={() => !leaving && setLeaveDialogOpen(false)}
+                    maxWidth="xs"
+                    fullWidth
+                    PaperProps={{
+                        sx: {
+                            borderRadius: '20px',
+                            overflow: 'hidden',
+                            background: theme.palette.mode === 'dark'
+                                ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.98) 0%, rgba(30, 41, 59, 0.95) 100%)'
+                                : 'linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(248, 250, 252, 1) 100%)',
+                            border: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
+                            boxShadow: theme.palette.mode === 'dark' ? '0 4px 20px rgba(0,0,0,0.4)' : '0 10px 30px rgba(0,0,0,0.08)',
+                        },
+                    }}
+                >
+                    <DialogTitle sx={{ fontWeight: 600 }}>
+                        {currentUser?.is_founder ? 'Delete team?' : 'Leave team?'}
+                    </DialogTitle>
+                    <DialogContent>
+                        <Typography color="text.secondary">
+                            {currentUser?.is_founder
+                                ? 'Are you sure you want to delete this team? All members will lose access. This cannot be undone.'
+                                : 'Are you sure you want to leave this team? You will need a new invitation to rejoin.'}
+                        </Typography>
+                    </DialogContent>
+                    <DialogActions sx={{ px: 3, py: 2 }}>
+                        <Button onClick={() => setLeaveDialogOpen(false)} disabled={leaving}>
+                            Cancel
+                        </Button>
+                        <Button
+                            variant="contained"
+                            color={currentUser?.is_founder ? 'error' : 'primary'}
+                            onClick={async () => {
+                                setLeaveDialogOpen(false);
+                                await handleLeaveTeam();
+                            }}
+                            disabled={leaving}
+                        >
+                            {leaving ? 'Processing...' : currentUser?.is_founder ? 'Delete team' : 'Leave team'}
+                        </Button>
+                    </DialogActions>
+                </Dialog>
 
                 <Snackbar
                     open={copySuccess}

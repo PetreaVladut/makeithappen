@@ -28,8 +28,10 @@ export default function TeamAbout({
     const [processing, setProcessing] = useState(false);
     const [showAllModal, setShowAllModal] = useState(false);
     const [kickingMemberId, setKickingMemberId] = useState(null);
-    const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
+    const [kickConfirmOpen, setKickConfirmOpen] = useState(false);
     const [memberToKick, setMemberToKick] = useState(null);
+    const [transferConfirmOpen, setTransferConfirmOpen] = useState(false);
+    const [memberToTransfer, setMemberToTransfer] = useState(null);
     const theme = useTheme();
 
     if (!teamData || !userId) return null;
@@ -48,46 +50,49 @@ export default function TeamAbout({
     const { founder, leaders, others } = groupMembers(teamData.members);
 
     const handleKickMember = async (userId) => {
-    if (!userId) return;
-
-    setKickingMemberId(userId);
-    setConfirmDialogOpen(false);
-
-    try {
-        const res = await authFetch("/posts/team/kick/", {
-            method: "POST",
-            body: JSON.stringify({ user_id: userId }),
-        });
-
-        if (res.ok) {
-            await new Promise(resolve => setTimeout(resolve, 300));
-            setTeamData(prev => ({
-                ...prev,
-                members: prev.members.filter(m => m.user_id !== userId)
-            }));
-        } else {
-            const err = await res.json();
-            alert(err.error || "Failed to remove member.");
+        if (!userId) return;
+        setKickingMemberId(userId);
+        setKickConfirmOpen(false);
+        setMemberToKick(null);
+        try {
+            const res = await authFetch("/posts/team/kick/", {
+                method: "POST",
+                body: JSON.stringify({ user_id: userId }),
+            });
+            if (res.ok) {
+                await new Promise(resolve => setTimeout(resolve, 300));
+                setTeamData(prev => ({
+                    ...prev,
+                    members: prev.members.filter(m => m.user_id !== userId)
+                }));
+            } else {
+                const err = await res.json();
+                alert(err.error || "Failed to remove member.");
+            }
+        } catch (e) {
+            alert("Unexpected error while removing member.");
+        } finally {
+            setKickingMemberId(null);
         }
-    } catch (e) {
-        alert("Unexpected error while removing member.");
-    } finally {
-        setKickingMemberId(null);
-    }
-};
+    };
 
 
 
     const handleTransfer = async (targetId) => {
-        if (!window.confirm("Are you sure you want to transfer leadership to this user?")) return;
+        if (!targetId) return;
         setProcessing(true);
-        const res = await authFetch("/posts/team/transfer-founder/", {
-            method: "POST",
-            body: JSON.stringify({ user_id: targetId }),
-        });
-        if (res.ok) window.location.reload();
-        else alert("Failed to transfer leadership.");
-        setProcessing(false);
+        setTransferConfirmOpen(false);
+        setMemberToTransfer(null);
+        try {
+            const res = await authFetch("/posts/team/transfer-founder/", {
+                method: "POST",
+                body: JSON.stringify({ user_id: targetId }),
+            });
+            if (res.ok) window.location.reload();
+            else alert("Failed to transfer leadership.");
+        } finally {
+            setProcessing(false);
+        }
     };
 
     const renderMemberCard = (member) => {
@@ -179,12 +184,12 @@ export default function TeamAbout({
                             {isLeader && !member.is_founder && member.user_id !== userId && (
                                 <>
                                     <Tooltip title="Transfer Leadership">
-                                        <IconButton size="small" color="primary" onClick={() => handleTransfer(member.user_id)}>
+                                        <IconButton size="small" color="primary" onClick={() => { setMemberToTransfer(member); setTransferConfirmOpen(true); }}>
                                             <TransferWithinAStationIcon fontSize="small" />
                                         </IconButton>
                                     </Tooltip>
                                     <Tooltip title="Kick Member">
-                                        <IconButton size="small" color="error" onClick={() => handleKickMember(member.user_id)}>
+                                        <IconButton size="small" color="error" onClick={() => { setMemberToKick(member); setKickConfirmOpen(true); }}>
                                             <RemoveCircleOutlineIcon fontSize="small" />
                                         </IconButton>
                                     </Tooltip>
@@ -375,9 +380,12 @@ export default function TeamAbout({
                     <Button onClick={() => setShowAllModal(false)}>Close</Button>
                 </DialogActions>
             </Dialog>
+            {/* Kick member confirmation */}
             <Dialog
-                open={confirmDialogOpen}
-                onClose={() => setConfirmDialogOpen(false)}
+                open={kickConfirmOpen}
+                onClose={() => { setKickConfirmOpen(false); setMemberToKick(null); }}
+                maxWidth="xs"
+                fullWidth
                 PaperProps={{
                     sx: {
                         borderRadius: '20px',
@@ -390,21 +398,49 @@ export default function TeamAbout({
                     },
                 }}
             >
-                <DialogTitle>Remove Team Member</DialogTitle>
-                <DialogContent sx={{ borderColor: alpha(theme.palette.divider, 0.15) }}>
-                    <Typography>
-                        Are you sure you want to remove this team member? They will lose access to your team.
+                <DialogTitle>Remove team member</DialogTitle>
+                <DialogContent>
+                    <Typography color="text.secondary">
+                        Are you sure you want to remove {memberToKick ? (memberToKick.numePrenume || memberToKick.username) : 'this member'} from the team? They will lose access.
                     </Typography>
                 </DialogContent>
                 <DialogActions>
-                    <Button onClick={() => setConfirmDialogOpen(false)}>Cancel</Button>
-                    <IconButton size="small" color="error" onClick={() => {
-                        setMemberToKick(member.user_id);
-                        setConfirmDialogOpen(true);
-                    }}>
-                        <RemoveCircleOutlineIcon fontSize="small" />
-                    </IconButton>
+                    <Button onClick={() => { setKickConfirmOpen(false); setMemberToKick(null); }}>Cancel</Button>
+                    <Button color="error" variant="contained" disabled={kickingMemberId !== null} onClick={() => memberToKick && handleKickMember(memberToKick.user_id)}>
+                        {kickingMemberId ? 'Removing...' : 'Remove'}
+                    </Button>
+                </DialogActions>
+            </Dialog>
 
+            {/* Transfer leadership confirmation */}
+            <Dialog
+                open={transferConfirmOpen}
+                onClose={() => { setTransferConfirmOpen(false); setMemberToTransfer(null); }}
+                maxWidth="xs"
+                fullWidth
+                PaperProps={{
+                    sx: {
+                        borderRadius: '20px',
+                        overflow: 'hidden',
+                        background: theme.palette.mode === 'dark'
+                            ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.98) 0%, rgba(30, 41, 59, 0.95) 100%)'
+                            : 'linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(248, 250, 252, 1) 100%)',
+                        border: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
+                        boxShadow: theme.palette.mode === 'dark' ? '0 4px 20px rgba(0,0,0,0.4)' : '0 10px 30px rgba(0,0,0,0.08)',
+                    },
+                }}
+            >
+                <DialogTitle>Transfer leadership</DialogTitle>
+                <DialogContent>
+                    <Typography color="text.secondary">
+                        Are you sure you want to transfer leadership to {memberToTransfer ? (memberToTransfer.numePrenume || memberToTransfer.username) : 'this user'}? They will become the team founder.
+                    </Typography>
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => { setTransferConfirmOpen(false); setMemberToTransfer(null); }}>Cancel</Button>
+                    <Button color="primary" variant="contained" disabled={processing} onClick={() => memberToTransfer && handleTransfer(memberToTransfer.user_id)}>
+                        {processing ? 'Transferring...' : 'Transfer'}
+                    </Button>
                 </DialogActions>
             </Dialog>
 

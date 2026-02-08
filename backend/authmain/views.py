@@ -223,6 +223,56 @@ class GoogleLoginView(APIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+class UvtDecodeView(APIView):
+    permission_classes = []  # allow unauthenticated for dev
+    authentication_classes = []
+
+    def post(self, request):
+        token = request.data.get("token")
+        if not token:
+            return Response({"detail": "No token provided"}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            import ssl
+            from urllib.request import urlopen
+            ssl_context = ssl.create_default_context()
+            ssl_context.check_hostname = False
+            ssl_context.verify_mode = ssl.CERT_NONE
+            jwks_url = "https://aai.e-uvt.ro/realms/euvt/protocol/openid-connect/certs"
+            jwks = json.loads(urlopen(jwks_url, context=ssl_context).read())
+            unverified_header = jwt.get_unverified_header(token)
+            rsa_key = {}
+            for key in jwks["keys"]:
+                if key["kid"] == unverified_header.get("kid"):
+                    rsa_key = {"kty": key["kty"], "kid": key["kid"], "use": key["use"], "n": key["n"], "e": key["e"]}
+                    break
+            if not rsa_key:
+                return Response({"detail": "Public key not found."}, status=status.HTTP_400_BAD_REQUEST)
+            payload = jwt.decode(
+                token,
+                rsa_key,
+                algorithms=["RS256"],
+                audience="makeithappen",
+                issuer="https://aai.e-uvt.ro/realms/euvt",
+                options={"verify_at_hash": False},
+            )
+            # Make JSON-serializable (e.g. bytes -> str)
+            def to_serializable(obj):
+                if isinstance(obj, dict):
+                    return {k: to_serializable(v) for k, v in obj.items()}
+                if isinstance(obj, list):
+                    return [to_serializable(v) for v in obj]
+                if isinstance(obj, bytes):
+                    return obj.decode("utf-8", errors="replace")
+                return obj
+            return Response(to_serializable(payload))
+        except ExpiredSignatureError:
+            return Response({"detail": "Token has expired."}, status=status.HTTP_401_UNAUTHORIZED)
+        except JWTError as e:
+            return Response({"detail": "Invalid token.", "error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            return Response({"detail": "Decode failed.", "error": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class UvtLoginView(APIView):
     def post(self, request):
         token = request.data.get("token")
@@ -289,33 +339,32 @@ class UvtLoginView(APIView):
                     if old.lower() in name.lower():
                         return True
                 return False
-            
+
+            def valid_entries(entries):
+                """Yield (entry, faculty_name) for each valid enrollment string (not old faculty)."""
+                if not entries:
+                    return
+                if isinstance(entries, str):
+                    entries = [entries]
+                for entry in entries:
+                    if not isinstance(entry, str):
+                        continue
+                    faculty_name = entry.split("|")[0].strip()
+                    if not faculty_name:
+                        continue
+                    if faculty_name.startswith("Facultatea") and not is_old_faculty(faculty_name):
+                        yield entry, faculty_name
+                    elif not faculty_name.startswith("Facultatea") and not is_old_faculty(faculty_name):
+                        yield entry, faculty_name
+
+            valid_list = list(valid_entries(enrollment_info))
             selected_entry = None
-            if enrollment_info and isinstance(enrollment_info, list):
-                # Find the first entry that starts with "Facultatea" and is NOT an old faculty
-                for entry in enrollment_info:
-                    if isinstance(entry, str):
-                        faculty_name = entry.split("|")[0].strip()
-                        if faculty_name.startswith("Facultatea") and not is_old_faculty(faculty_name):
-                            selected_entry = entry
-                            faculty = faculty_name
-                            break
-                
-                # Fallback: any entry that's not old faculty
-                if not faculty:
-                    for entry in enrollment_info:
-                        if isinstance(entry, str):
-                            faculty_name = entry.split("|")[0].strip()
-                            if not is_old_faculty(faculty_name):
-                                selected_entry = entry
-                                faculty = faculty_name
-                                break
-            elif isinstance(enrollment_info, str):
-                faculty_name = enrollment_info.split("|")[0].strip() if enrollment_info else ""
-                if not is_old_faculty(faculty_name):
-                    selected_entry = enrollment_info
-                    faculty = faculty_name
-            
+            other_contexts_raw = []
+            if valid_list:
+                selected_entry, faculty = valid_list[0]
+                # Rest of valid entries go to other_contexts (second faculty, etc.)
+                other_contexts_raw = [entry for entry, _ in valid_list[1:]]
+
             # Parse additional fields from the selected enrollment entry
             # Format: Faculty|StudyType|Program|Specialization|ZI|Year|?
             if selected_entry:
@@ -370,10 +419,11 @@ class UvtLoginView(APIView):
             if created or profile_created or not profile.position:
                 profile.position = position
             
-            # Always update faculty from e-UVT
+            # Always update from e-UVT token on every login: main faculty + other enrollments (second faculty, etc.)
             if faculty:
                 profile.faculty = faculty
-            
+            profile.other_contexts = other_contexts_raw if isinstance(other_contexts_raw, list) else []
+
             # Update student-specific fields (only for students with XX@e-uvt.ro pattern)
             if position == "Student":
                 if study_type:
@@ -384,7 +434,17 @@ class UvtLoginView(APIView):
                     profile.specialization = specialization
                 if study_year:
                     profile.study_year = study_year
-            
+
+            # eduPersonEntitlement: if token contains teacher entitlement, set initiator with role_selected (not stored in DB)
+            entitlements_raw = payload.get("eduPersonEntitlement", [])
+            if isinstance(entitlements_raw, str):
+                entitlements_raw = [entitlements_raw] if entitlements_raw.strip() else []
+            elif not isinstance(entitlements_raw, list):
+                entitlements_raw = []
+            if any((e or "").strip() == "urn:mace:uvt.ro:euvt:teacher" for e in entitlements_raw if isinstance(e, str)):
+                profile.role = "initiator"
+                profile.role_selected = True
+
             profile.save()
 
             refresh = RefreshToken.for_user(user)
@@ -883,6 +943,7 @@ class AllUsersView(APIView):
                 'study_program': profile.study_program if profile else None,
                 'specialization': profile.specialization if profile else None,
                 'study_year': profile.study_year if profile else None,
+                'other_contexts': list(profile.other_contexts) if profile and getattr(profile, 'other_contexts', None) else [],
             })
         return Response(data)
     

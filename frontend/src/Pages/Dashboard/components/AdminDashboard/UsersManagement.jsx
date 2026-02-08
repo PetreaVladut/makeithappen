@@ -31,6 +31,7 @@ import {
     Card,
     CardContent,
     Grid,
+    Stack,
 } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import PersonIcon from '@mui/icons-material/Person';
@@ -147,7 +148,8 @@ export default function UsersManagement({ isReadOnlyAdmin = false, highlightUser
                     (user.first_name && user.first_name.toLowerCase().includes(query)) ||
                     (user.last_name && user.last_name.toLowerCase().includes(query)) ||
                     (user.university && user.university.toLowerCase().includes(query)) ||
-                    (user.faculty && user.faculty.toLowerCase().includes(query))
+                    (user.faculty && user.faculty.toLowerCase().includes(query)) ||
+                    (Array.isArray(user.other_contexts) && user.other_contexts.some((oc) => typeof oc === 'string' && oc.toLowerCase().includes(query)))
             );
         }
 
@@ -539,7 +541,7 @@ export default function UsersManagement({ isReadOnlyAdmin = false, highlightUser
                                             {user.faculty || ''}
                                         </Typography>
                                         {/* e-UVT badge with academic info tooltip */}
-                                        {(user.study_type || user.study_program || user.study_year) && (
+                                        {(user.study_type || user.study_program || user.study_year || (Array.isArray(user.other_contexts) && user.other_contexts.length > 0)) && (
                                             <Tooltip
                                                 title={
                                                     <Box sx={{ p: 0.5 }}>
@@ -570,6 +572,24 @@ export default function UsersManagement({ isReadOnlyAdmin = false, highlightUser
                                                             <Typography variant="caption" sx={{ display: 'block' }}>
                                                                 Year: {user.study_year}
                                                             </Typography>
+                                                        )}
+                                                        {Array.isArray(user.other_contexts) && user.other_contexts.length > 0 && (
+                                                            <>
+                                                                <Typography variant="caption" sx={{ fontWeight: 'bold', display: 'block', mt: 0.5 }}>
+                                                                    Other enrollments
+                                                                </Typography>
+                                                                {user.other_contexts.map((raw, idx) => {
+                                                                    if (typeof raw !== 'string' || !raw.trim()) return null;
+                                                                    const parts = raw.split('|');
+                                                                    const fac = parts[0]?.trim() || '';
+                                                                    const y = parts[5]?.trim() || '';
+                                                                    return (
+                                                                        <Typography key={idx} variant="caption" sx={{ display: 'block', ml: 0.5 }}>
+                                                                            {fac}{y ? ` · Year ${y}` : ''}
+                                                                        </Typography>
+                                                                    );
+                                                                })}
+                                                            </>
                                                         )}
                                                     </Box>
                                                 }
@@ -941,8 +961,8 @@ export default function UsersManagement({ isReadOnlyAdmin = false, highlightUser
                                 {userDetailsDialog.data.email}
                             </Typography>
 
-                            {/* Academic Details for e-UVT students */}
-                            {(userDetailsDialog.user?.study_type || userDetailsDialog.user?.study_program || userDetailsDialog.user?.study_year) && (
+                            {/* Academic Details for e-UVT students (main + other enrollments) */}
+                            {(userDetailsDialog.user?.study_type || userDetailsDialog.user?.study_program || userDetailsDialog.user?.study_year || (Array.isArray(userDetailsDialog.user?.other_contexts) && userDetailsDialog.user.other_contexts.length > 0)) && (
                                 <Paper
                                     sx={{
                                         p: 2,
@@ -1001,6 +1021,35 @@ export default function UsersManagement({ isReadOnlyAdmin = false, highlightUser
                                             </Grid>
                                         )}
                                     </Grid>
+                                    {/* Other enrollments */}
+                                    {Array.isArray(userDetailsDialog.user?.other_contexts) && userDetailsDialog.user.other_contexts.length > 0 && (
+                                        <Box sx={{ mt: 2, pt: 1.5, borderTop: '1px solid rgba(0,0,0,0.08)' }}>
+                                            <Typography variant="caption" color="text.secondary" fontWeight="bold" sx={{ display: 'block', mb: 1 }}>
+                                                Other enrollments
+                                            </Typography>
+                                            <Stack spacing={1}>
+                                                {userDetailsDialog.user.other_contexts.map((raw, idx) => {
+                                                    if (typeof raw !== 'string' || !raw.trim()) return null;
+                                                    const parts = raw.split('|');
+                                                    const faculty = parts[0]?.trim() || '';
+                                                    const studyType = parts[1]?.trim() || '';
+                                                    const program = parts[2]?.trim() || '';
+                                                    const specialization = parts[3]?.trim() || '';
+                                                    const year = parts[5]?.trim() || '';
+                                                    return (
+                                                        <Box key={idx} sx={{ pl: 1, borderLeft: '2px solid rgba(0,0,0,0.12)' }}>
+                                                            {faculty && (
+                                                                <Typography variant="body2" fontWeight="bold">{faculty}</Typography>
+                                                            )}
+                                                            <Typography variant="caption" color="text.secondary">
+                                                                {[year && `Year ${year}`, studyType, program, specialization].filter(Boolean).join(' · ')}
+                                                            </Typography>
+                                                        </Box>
+                                                    );
+                                                })}
+                                            </Stack>
+                                        </Box>
+                                    )}
                                 </Paper>
                             )}
 

@@ -25,6 +25,9 @@ class UserProfile(models.Model):
     study_program = models.CharField(max_length=100, blank=True, null=True)  # e.g., "Informatică"
     specialization = models.CharField(max_length=500, blank=True, null=True)  # e.g., "Informatică engleză"
     study_year = models.CharField(max_length=10, blank=True, null=True)  # e.g., "3"
+    # Other enrollment contexts (e.g. second faculty). List of raw strings: "Facultatea|Tip|Program|Specializare|...".
+    # Main context stays in faculty + study_type/study_program/specialization/study_year.
+    other_contexts = models.JSONField(default=list, blank=True)  # list of str
 
     def __str__(self):
         return f"{self.user.username} ({self.role})"

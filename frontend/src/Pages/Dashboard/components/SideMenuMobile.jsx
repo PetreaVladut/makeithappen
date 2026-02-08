@@ -31,6 +31,7 @@ import { getMenuItemsForRole } from "./menuConfig.jsx";
 import { getShortDisplayName } from "../../../utils/nameUtils.js";
 import SelectContent from "./SelectContent.jsx";
 import { useCreateDialog } from "../CreateDialogContext.jsx";
+import GoogleTranslateWidget from "../../../components/GoogleTranslateWidget.jsx";
 
 const drawerWidth = 260;
 
@@ -119,10 +120,12 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
   };
 
   const role = userData?.role || "";
-  const isUvtStudent = userData && (
-    (userData.university && userData.university.toLowerCase().includes('west university')) ||
-    (userData.email && userData.email.endsWith('@e-uvt.ro'))
-  );
+  // UVT Projects (student): show if @e-uvt.ro email OR all academic fields completed
+  const email = (userData?.email || '').trim().toLowerCase();
+  const isEuvtEmail = !!email && email.endsWith('@e-uvt.ro');
+  const mainAcademic = [userData?.faculty, userData?.study_type, userData?.study_program, userData?.specialization, userData?.study_year];
+  const allAcademicComplete = userData && mainAcademic.every(v => v != null && String(v).trim() !== '');
+  const isUvtStudent = isEuvtEmail || allAcademicComplete;
   const menuItems = getMenuItemsForRole(role, isUvtStudent);
   const fullName = userData
     ? getShortDisplayName(userData.first_name, userData.last_name)
@@ -345,6 +348,9 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
             </Box>
           </Stack>
 
+          <Box sx={{ width: '100%' }}>
+            <GoogleTranslateWidget variant="mobile" />
+          </Box>
           <Stack direction="row" spacing={1}>
             <Button
               fullWidth

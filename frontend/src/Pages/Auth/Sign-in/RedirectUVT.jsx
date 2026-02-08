@@ -17,10 +17,19 @@ const RedirectUVT = () => {
                     pkceMethod: 'S256',
                 });
 
+                const nextParam = new URLSearchParams(window.location.search).get('next');
+                const redirectUri = nextParam
+                    ? `${window.location.origin}/redirect-uvt?next=${nextParam}`
+                    : `${window.location.origin}/redirect-uvt`;
+
                 if (!keycloak.authenticated || !keycloak.idToken) {
-                    keycloak.login({
-                        redirectUri: `${window.location.origin}/redirect-uvt`,
-                    });
+                    keycloak.login({ redirectUri });
+                    return;
+                }
+
+                if (nextParam === 'euvtdev') {
+                    sessionStorage.setItem('euvt_dev_token', keycloak.idToken);
+                    navigate('/euvtdev');
                     return;
                 }
 

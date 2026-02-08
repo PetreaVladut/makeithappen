@@ -59,6 +59,10 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview, categorySetting
                 </Typography>
             )}
 
+            <Typography variant="subtitle1" color="rgba(255,255,255,0.95)" textAlign="center" mb={1.5} fontWeight={500}>
+                How many members do you need for your project?
+            </Typography>
+
             <NumberInput
                 aria-label="Team Members Needed"
                 min={teamOnly ? 2 : 1}
@@ -71,6 +75,17 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview, categorySetting
                 }}
                 disabled={individualOnly}
             />
+
+            {!individualOnly && !teamOnly && (
+                <Typography variant="body2" color="rgba(255,255,255,0.75)" textAlign="center" mt={2} sx={{ maxWidth: 420, mx: 'auto' }}>
+                    How it works: this is the total number of participants you need. It can be filled by any combination of individual applications and teams. For example, if you set 10 members, you could accept 6 individual applicants and 1 team of 4 people.
+                </Typography>
+            )}
+            {teamOnly && (
+                <Typography variant="body2" color="rgba(255,255,255,0.75)" textAlign="center" mt={2} sx={{ maxWidth: 420, mx: 'auto' }}>
+                    This is the total number of participants you need. It will be filled by one or more accepted teams (e.g. 2 teams of 5 = 10 members).
+                </Typography>
+            )}
 
             {errors.teamSize && (
                 <Typography variant="caption" color="error" mt={1} display="block" textAlign="center">

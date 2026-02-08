@@ -11,11 +11,13 @@ import MicrosoftRedirectHandler from "./Pages/Auth/MicrosoftRedirectHandler.jsx"
 import JoinRedirectHandler from "./Pages/Dashboard/components/Team/JoinRedirectHandler.jsx";
 import { NotificationProvider } from "./Pages/Dashboard/components/NotificationContext.jsx";
 import NotFound from "./Pages/NotFound.jsx";
+import EuvtDev from "./Pages/EuvtDev.jsx";
 
 const AppRoutes = () => (
   <Routes>
     {/* Public Routes */}
     <Route path="/" element={<Home />} />
+    <Route path="/euvtdev" element={<EuvtDev />} />
     <Route path="/register" element={<Register />} />
     <Route path="/signup" element={<Register />} />
     <Route path="/login" element={<Login />} />

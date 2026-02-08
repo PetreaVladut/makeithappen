@@ -54,8 +54,23 @@ export default function GoogleTranslateWidget({ variant = 'floating' }) {
     };
 
     const isInline = variant === 'inline';
+    const isMobile = variant === 'mobile';
 
-    const buttonSx = isInline
+    const buttonSx = isMobile
+        ? {
+              width: '100%',
+              justifyContent: 'flex-start',
+              py: 1.25,
+              borderRadius: 2,
+              border: '1px solid rgba(51, 167, 73, 0.5)',
+              color: 'rgba(255,255,255,0.9)',
+              bgcolor: 'transparent',
+              '&:hover': {
+                  borderColor: '#33A749',
+                  bgcolor: 'rgba(51, 167, 73, 0.1)',
+              },
+          }
+        : isInline
         ? {
               height: 42,
               minWidth: 42,
@@ -85,11 +100,11 @@ export default function GoogleTranslateWidget({ variant = 'floating' }) {
             <Button
                 size="small"
                 onClick={handleOpen}
-                startIcon={<TranslateIcon sx={{ fontSize: isInline ? 18 : 20 }} />}
+                startIcon={<TranslateIcon sx={{ fontSize: isInline || isMobile ? 18 : 20 }} />}
                 sx={{
                     ...buttonSx,
                     textTransform: 'none',
-                    fontSize: isInline ? '0.8125rem' : '0.875rem',
+                    fontSize: isInline || isMobile ? '0.8125rem' : '0.875rem',
                 }}
             >
                 {currentLang ? LANGUAGES.find((l) => l.value === currentLang)?.label || 'Language' : 'Language'}

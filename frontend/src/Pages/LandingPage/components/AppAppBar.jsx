@@ -68,7 +68,7 @@ const StyledToolbar = styled(Toolbar)(({ theme }) => ({
     })),
 }));
 
-export default function AppAppBar() {
+export default function AppAppBar({ showNavItems = true }) {
     const theme = useTheme();
     const handleLogoClick = () => {
         window.location.href = '/';
@@ -315,6 +315,7 @@ export default function AppAppBar() {
                                 </Box>
 
 
+                                {showNavItems && (
                                 <Box sx={{ display: { xs: 'none', md: 'flex' }, ml: 2, gap: 2 }}>
                                     {navItems.map((item) => (
                                         <Box key={item.label} sx={{ position: 'relative' }}>
@@ -367,6 +368,7 @@ export default function AppAppBar() {
                                         </Box>
                                     ))}
                                 </Box>
+                                )}
                             </Box>
 
                             {/* Desktop Buttons */}
@@ -565,6 +567,8 @@ export default function AppAppBar() {
                                         </Typography>
                                     </Box>
 
+                                    {showNavItems && (
+                                    <>
                                     {/* Nav links – homepage sections, modern style */}
                                     <Box sx={{ flexGrow: 1, overflowY: 'auto', py: 1 }}>
                                         {navItems.map((item) => (
@@ -599,6 +603,8 @@ export default function AppAppBar() {
                                     <Box sx={{ px: 2 }}>
                                         <Divider sx={{ borderColor: 'rgba(51, 167, 73, 0.2)' }} />
                                     </Box>
+                                    </>
+                                    )}
 
                                     {/* Footer – auth block, same style as dashboard drawer */}
                                     <Stack spacing={1.5} sx={{ p: 2 }}>

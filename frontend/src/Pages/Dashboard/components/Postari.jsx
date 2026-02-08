@@ -291,20 +291,31 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     );
     const isInitiatorOnUvtCollective = post.is_uvt_collective && currentUser?.role === "initiator";
     const normalizeFaculty = (s) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
-    // Does initiator's faculty match this project? (category restriction_faculty and/or post uvt_restrictions)
+    // User's faculties: main + from other_contexts (e.g. second faculty)
+    const currentUserFaculties = (() => {
+        const list = [];
+        const main = (currentUser?.faculty || '').trim();
+        if (main) list.push(main);
+        const others = Array.isArray(currentUser?.other_contexts) ? currentUser.other_contexts : [];
+        for (const raw of others) {
+            if (typeof raw !== 'string' || !raw.trim()) continue;
+            const faculty = raw.split('|')[0]?.trim();
+            if (faculty) list.push(faculty);
+        }
+        return list;
+    })();
+    // Does initiator's faculty match this project? (any of user's faculties: main or other_contexts)
     const initiatorFacultyMatchesProject = (() => {
-        if (!isInitiatorOnUvtCollective || !currentUser?.faculty) return false;
-        const userFaculty = String(currentUser.faculty).trim().toLowerCase();
-        if (!userFaculty) return false;
+        if (!isInitiatorOnUvtCollective || currentUserFaculties.length === 0) return false;
         const catFaculty = (post.uvt_category_details?.restriction_faculty || '').trim();
         const categoryOpen = !catFaculty || catFaculty.toUpperCase() === 'ALL_UVT';
-        if (!categoryOpen && normalizeFaculty(userFaculty) !== normalizeFaculty(catFaculty)) return false;
+        if (!categoryOpen && !currentUserFaculties.some(f => normalizeFaculty(f) === normalizeFaculty(catFaculty))) return false;
         const restrictions = Array.isArray(post.uvt_restrictions) ? post.uvt_restrictions : (post.uvt_restrictions && typeof post.uvt_restrictions === 'object' ? [post.uvt_restrictions] : []);
         if (restrictions.length === 0) return true;
         for (const r of restrictions) {
             if (!r || typeof r !== 'object') continue;
             const rFaculty = (r.faculty || '').trim().toLowerCase();
-            if (rFaculty && normalizeFaculty(userFaculty) === normalizeFaculty(rFaculty)) return true;
+            if (rFaculty && currentUserFaculties.some(f => normalizeFaculty(f) === normalizeFaculty(rFaculty))) return true;
         }
         return restrictions.every(r => !(r && typeof r === 'object' && (r.faculty || '').trim()));
     })();
@@ -652,7 +663,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
 
     /**
      * Check if current user is eligible for this UVT project (faculty, study type, specialization, year).
-     * Returns { eligible: boolean, message?: string, details?: string }. Only runs for UVT projects with restrictions.
+     * Considers main profile + other_contexts (e.g. second faculty). Returns { eligible: boolean, message?: string, details?: string }.
      */
     const checkUvtEligibility = (type) => {
         if (!post.is_uvt_collective) return { eligible: true };
@@ -663,32 +674,57 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
             return { eligible: false, message: "Unable to verify eligibility.", details: "Please refresh the page and try again." };
         }
 
-        const userFaculty = (currentUser.faculty || '').trim().toLowerCase();
-        const userSpec = (currentUser.specialization || '').trim().toLowerCase();
-        const userStudyType = (currentUser.study_type || '').trim().toLowerCase();
-        const userYear = (currentUser.study_year != null && currentUser.study_year !== undefined) ? String(currentUser.study_year).trim() : '';
+        // Build list of contexts: main profile + each other_contexts entry (Faculty|StudyType|Program|Specialization|ZI|Year|?)
+        const contexts = [];
+        const mainFaculty = (currentUser.faculty || '').trim();
+        if (mainFaculty) {
+            contexts.push({
+                faculty: mainFaculty,
+                study_type: (currentUser.study_type || '').trim(),
+                specialization: (currentUser.specialization || '').trim(),
+                study_year: (currentUser.study_year != null && currentUser.study_year !== undefined) ? String(currentUser.study_year).trim() : '',
+            });
+        }
+        const others = Array.isArray(currentUser.other_contexts) ? currentUser.other_contexts : [];
+        for (const raw of others) {
+            if (typeof raw !== 'string' || !raw.trim()) continue;
+            const parts = raw.split('|');
+            const faculty = parts[0]?.trim();
+            if (!faculty) continue;
+            contexts.push({
+                faculty,
+                study_type: (parts[1] || '').trim(),
+                specialization: (parts[3] || '').trim(),
+                study_year: (parts[5] || '').trim(),
+            });
+        }
 
         for (const restriction of restrictions) {
             if (!restriction || typeof restriction !== 'object') continue;
             const rFaculty = (restriction.faculty || '').trim().toLowerCase();
-            if (!userFaculty || !rFaculty || userFaculty !== rFaculty) continue;
+            if (!rFaculty) continue;
 
-            if (type === 'team') {
-                const rStudyType = (restriction.study_type || '').trim().toLowerCase();
-                if (rStudyType && userStudyType !== rStudyType) continue;
+            for (const ctx of contexts) {
+                if (normalizeFaculty(ctx.faculty) !== normalizeFaculty(rFaculty)) continue;
+
+                if (type === 'team') {
+                    const rStudyType = (restriction.study_type || '').trim().toLowerCase();
+                    if (rStudyType && normalizeFaculty(ctx.study_type) !== normalizeFaculty(rStudyType)) continue;
+                }
+
+                const allowedSpecs = (restriction.specializations || []).map(s => String(s).trim().toLowerCase()).filter(Boolean);
+                if (allowedSpecs.length && (!ctx.specialization || !allowedSpecs.includes(ctx.specialization.toLowerCase()))) continue;
+
+                const allowedYears = (restriction.years || []).map(y => String(y).trim());
+                if (allowedYears.length && (!ctx.study_year || !allowedYears.includes(ctx.study_year))) continue;
+
+                return { eligible: true };
             }
-
-            const allowedSpecs = (restriction.specializations || []).map(s => String(s).trim().toLowerCase()).filter(Boolean);
-            if (allowedSpecs.length && (!userSpec || !allowedSpecs.includes(userSpec))) continue;
-
-            const allowedYears = (restriction.years || []).map(y => String(y).trim());
-            if (allowedYears.length && (!userYear || !allowedYears.includes(userYear))) continue;
-
-            return { eligible: true };
         }
 
         const profileParts = [];
         if (currentUser.faculty) profileParts.push(`Faculty: ${currentUser.faculty}`);
+        if (currentUser.other_contexts?.length) profileParts.push(`Other faculties: ${currentUser.other_contexts.length}`);
         if (currentUser.study_type) profileParts.push(`Study type: ${currentUser.study_type}`);
         if (currentUser.specialization) profileParts.push(`Specialization: ${currentUser.specialization}`);
         if (currentUser.study_year != null && currentUser.study_year !== undefined && currentUser.study_year !== '') profileParts.push(`Year: ${currentUser.study_year}`);

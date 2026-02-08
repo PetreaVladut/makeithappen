@@ -1,7 +1,7 @@
 from django.urls import path
 from .views import (
-    RegisterView, LoginView, MeView, LogoutView, GoogleLoginView, 
-    UvtLoginView, MicrosoftLoginView, UploadCVView, UserPublicProfileView, 
+    RegisterView, LoginView, MeView, LogoutView, GoogleLoginView,
+    UvtDecodeView, UvtLoginView, MicrosoftLoginView, UploadCVView, UserPublicProfileView, 
     AllUsersView, ActivityLogsView, SetRoleView, SendDeleteConfirmationCodeView, 
     ConfirmDeleteUserView, ResetRoleSelectionView, GetUserDetailsView, 
     GetInitiatorsListView, InstitutionListView, InstitutionDetailView, 
@@ -28,7 +28,8 @@ urlpatterns = [
 
     path('google-oauth/', GoogleLoginView.as_view(), name='google-oauth'),
 
-    path('uvt-login/', UvtLoginView.as_view(), name='uvt-login' ),
+    path('uvt-login/', UvtLoginView.as_view(), name='uvt-login'),
+    path('euvt-decode/', UvtDecodeView.as_view(), name='euvt-decode'),
     path('microsoft-login/', MicrosoftLoginView.as_view(), name='microsoft-login'),
     path('upload-cv/', UploadCVView.as_view(), name='upload-cv'),
     path('user-profile/<int:user_id>/', UserPublicProfileView.as_view(), name='user-profile'),
