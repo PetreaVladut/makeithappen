@@ -435,15 +435,16 @@ class UvtLoginView(APIView):
                 if study_year:
                     profile.study_year = study_year
 
-            # eduPersonEntitlement: if token contains teacher entitlement, set initiator with role_selected (not stored in DB)
+            # eduPersonEntitlement: if token contains teacher entitlement, set initiator only when user is not already admin/sub_admin (preserve elevated roles on reconnect)
             entitlements_raw = payload.get("eduPersonEntitlement", [])
             if isinstance(entitlements_raw, str):
                 entitlements_raw = [entitlements_raw] if entitlements_raw.strip() else []
             elif not isinstance(entitlements_raw, list):
                 entitlements_raw = []
             if any((e or "").strip() == "urn:mace:uvt.ro:euvt:teacher" for e in entitlements_raw if isinstance(e, str)):
-                profile.role = "initiator"
-                profile.role_selected = True
+                if profile.role not in ("admin", "sub_admin"):
+                    profile.role = "initiator"
+                    profile.role_selected = True
 
             profile.save()
 
