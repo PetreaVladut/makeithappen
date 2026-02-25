@@ -452,6 +452,11 @@ def apply_to_idea(request, idea_id):
             "error": "You have already applied to this idea.",
             "current_status": existing.status,
         }, status=400)
+    if existing and existing.status == 'rejected':
+        return Response({
+            "error": "You cannot apply to this project again because your previous application was rejected.",
+            "details": "Rejected applications cannot be resubmitted for this project.",
+        }, status=status.HTTP_400_BAD_REQUEST)
 
     # Block applying to any project while user has an accepted offer whose deadline has passed (not yet auto-withdrawn)
     if _user_has_expired_accepted_offer(request.user):
@@ -507,8 +512,8 @@ def apply_to_idea(request, idea_id):
         return Response({"error": f"Applications for this project closed on {deadline}."}, status=400)
     
     answers = request.data.get('answers', [])
-    # Re-activate existing withdrawn/rejected application instead of creating a new record
-    if existing and existing.status in ('withdrawn', 'rejected'):
+    # Re-activate existing withdrawn application (rejected cannot re-apply)
+    if existing and existing.status == 'withdrawn':
         existing.status = 'pending'
         existing.answers = answers or existing.answers
         existing.accepted_at = None
@@ -758,6 +763,11 @@ def apply_team_to_idea(request, idea_id):
     existing_team_app = TeamApplication.objects.filter(team=team, idea_post=idea).first()
     if existing_team_app and existing_team_app.status in ('pending', 'accepted', 'confirmed'):
         return Response({"error": "Your team has already applied to this idea."}, status=400)
+    if existing_team_app and existing_team_app.status == 'rejected':
+        return Response({
+            "error": "Your team cannot apply to this project again because your previous application was rejected.",
+            "details": "Rejected applications cannot be resubmitted for this project.",
+        }, status=status.HTTP_400_BAD_REQUEST)
 
     # Block applying while user (team) has an accepted offer whose deadline has passed (not yet auto-withdrawn)
     if _user_has_expired_accepted_offer(request.user):
@@ -799,8 +809,8 @@ def apply_team_to_idea(request, idea_id):
         return Response({"error": f"Applications for this project closed on {deadline}."}, status=400)
     
     answers = request.data.get('answers', [])
-    # Re-activate existing withdrawn/rejected team application instead of creating a new record
-    if existing_team_app and existing_team_app.status in ('withdrawn', 'rejected'):
+    # Re-activate existing withdrawn team application (rejected cannot re-apply)
+    if existing_team_app and existing_team_app.status == 'withdrawn':
         existing_team_app.status = 'pending'
         existing_team_app.answers = answers or existing_team_app.answers
         existing_team_app.applied_by = request.user
