@@ -602,11 +602,12 @@ def accept_applicant(request, idea_id, applicant_id):
     if request.user.profile.role != 'admin' and idea.user != request.user:
         return Response({"error": "You do not have permission to modify this idea."}, status=403)
     application = get_object_or_404(IdeaApplication, idea_post=idea, user__id=applicant_id)
-    if application.status != 'pending':
-        return Response({"error": "Application is not pending."}, status=400)
+    if application.status == 'confirmed':
+        return Response({"error": "Cannot change decision: applicant has already confirmed acceptance."}, status=400)
+    # Allow accept when pending or when reversing a previous reject
     application.status = 'accepted'
     application.accepted_at = now()
-    application.save()
+    application.save(update_fields=['status', 'accepted_at'])
     _add_application_history(idea, 'individual', 'accepted', user=application.user)
     actualizeaza_nr_de_utilizatori(idea)
     send_notification(application.user, f"You have been accepted to the project: '{idea.nume}'. You can confirm or refuse this offer from your Applied projects.")
@@ -621,8 +622,11 @@ def reject_applicant(request, idea_id, applicant_id):
     if request.user.profile.role != 'admin' and idea.user != request.user:
         return Response({"error": "You do not have permission to modify this idea."}, status=403)
     application = get_object_or_404(IdeaApplication, idea_post=idea, user__id=applicant_id)
+    if application.status == 'confirmed':
+        return Response({"error": "Cannot change decision: applicant has already confirmed acceptance."}, status=400)
     application.status = 'rejected'
-    application.save()
+    application.accepted_at = None  # clear if was previously accepted
+    application.save(update_fields=['status', 'accepted_at'])
     _add_application_history(idea, 'individual', 'rejected', user=application.user)
     actualizeaza_nr_de_utilizatori(idea)
     send_notification(application.user, f"You have been rejected from the project: '{idea.nume}'")
@@ -867,11 +871,12 @@ def accept_team_applicant(request, idea_id, team_id):
     if request.user.profile.role != 'admin' and idea.user != request.user:
         return Response({"error": "You do not have permission to modify this idea."}, status=403)
     application = get_object_or_404(TeamApplication, idea_post=idea, team__id=team_id)
-    if application.status != 'pending':
-        return Response({"error": "Application is not pending."}, status=400)
+    if application.status == 'confirmed':
+        return Response({"error": "Cannot change decision: applicant has already confirmed acceptance."}, status=400)
+    # Allow accept when pending or when reversing a previous reject
     application.status = 'accepted'
     application.accepted_at = now()
-    application.save()
+    application.save(update_fields=['status', 'accepted_at'])
     _add_application_history(idea, 'team', 'accepted', team=application.team)
     actualizeaza_nr_de_utilizatori(idea)
     team_members = TeamMember.objects.filter(team=application.team).select_related('user')
@@ -893,8 +898,11 @@ def reject_team_applicant(request, idea_id, team_id):
         return Response({"error": "You do not have permission to modify this idea."}, status=403)
     
     application = get_object_or_404(TeamApplication, idea_post=idea, team__id=team_id)
+    if application.status == 'confirmed':
+        return Response({"error": "Cannot change decision: applicant has already confirmed acceptance."}, status=400)
     application.status = 'rejected'
-    application.save()
+    application.accepted_at = None  # clear if was previously accepted
+    application.save(update_fields=['status', 'accepted_at'])
     _add_application_history(idea, 'team', 'rejected', team=application.team)
     actualizeaza_nr_de_utilizatori(idea)
     # Notify all team members

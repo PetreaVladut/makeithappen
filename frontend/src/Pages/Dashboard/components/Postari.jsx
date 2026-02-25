@@ -2122,7 +2122,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                                 opacity: (teamApp.status === "accepted" || teamApp.status === "confirmed") ? 0.5 : 1,
                                                 pointerEvents: (teamApp.status === "accepted" || teamApp.status === "confirmed") ? "none" : "auto",
                                             }}
-                                            onClick={() => (teamApp.status !== "confirmed" && teamApp.status !== "rejected") && handleTeamDecision(teamApp.team, "reject")}
+                                            onClick={() => (teamApp.status !== "confirmed" && teamApp.status !== "accepted") && handleTeamDecision(teamApp.team, "accept")}
                                         >
                                             Accept
                                         </Box>
@@ -2141,7 +2141,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                                 opacity: (teamApp.status === "rejected" || teamApp.status === "confirmed") ? 0.5 : 1,
                                                 pointerEvents: (teamApp.status === "rejected" || teamApp.status === "confirmed") ? "none" : "auto",
                                             }}
-                                            onClick={() => (teamApp.status !== "confirmed" && teamApp.status !== "accepted") && handleTeamDecision(teamApp.team, "accept")}
+                                            onClick={() => (teamApp.status !== "confirmed" && teamApp.status !== "rejected") && handleTeamDecision(teamApp.team, "reject")}
                                         >
                                             Reject
                                         </Box>
