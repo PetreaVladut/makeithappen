@@ -18,7 +18,7 @@ class IdeaPost(models.Model):
         related_name='delegated_posts',
         help_text='The user/institution on whose behalf this idea was posted (for delegat role)'
     )
-    nume = models.CharField(max_length=45)
+    nume = models.CharField(max_length=100)
     industrie = models.ForeignKey('Industry', on_delete=models.PROTECT)
     descriere = models.TextField()
     data_inceput = models.DateField()

@@ -27,7 +27,7 @@ import WorkspacePremiumIcon from "@mui/icons-material/WorkspacePremium";
 import StarIcon from "@mui/icons-material/Star";
 import axios from "axios";
 import { API_BASE } from "../../Auth/Utilities/contants.js";
-import { getFirstPartOfFirstName, getShortDisplayName } from "../../../utils/nameUtils.js";
+import { getFirstPartOfFirstName } from "../../../utils/nameUtils.js";
 
 const glassStyle = {
     background: 'linear-gradient(135deg, rgba(10, 15, 30, 0.95) 0%, rgba(15, 23, 42, 0.95) 100%)',
@@ -115,7 +115,7 @@ const UserProfileDialog = ({ open, onClose, userId, showAcademicData = true }) =
                             </Avatar>
                             <Box>
                                 <Typography variant="h5" fontWeight="bold" color="white">
-                                    {getShortDisplayName(profile.first_name, profile.last_name)}
+                                    {[profile.first_name, profile.last_name].filter(Boolean).join(' ').trim() || '—'}
                                 </Typography>
                                 <Typography variant="body2" color="gray">
                                     @{profile.username}

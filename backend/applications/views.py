@@ -320,12 +320,39 @@ def check_profile_complete(user):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def check_profile_complete_endpoint(request):
-    """Endpoint to check if user profile is complete. Optional ?idea_id= to also check if user can apply to that UVT idea."""
-    is_complete, missing_fields = check_profile_complete(request.user)
-    payload = {
-        "is_complete": is_complete,
-        "missing_fields": missing_fields,
-    }
+    """Endpoint to check if user profile is complete. Optional ?idea_id= to also check if user can apply to that UVT idea.
+    Optional ?team=1: when applying as team, check all team members' profiles; is_complete is true only if all are complete; returns incomplete_members list."""
+    team_check = request.query_params.get('team', '').strip().lower() in ('1', 'true', 'yes')
+    if team_check:
+        try:
+            team_member = TeamMember.objects.select_related('team').get(user=request.user)
+            if not team_member.is_leader:
+                team_check = False
+            else:
+                team = team_member.team
+        except TeamMember.DoesNotExist:
+            team_check = False
+
+    if team_check:
+        team_members = TeamMember.objects.filter(team=team).select_related('user')
+        incomplete_members = []
+        for member in team_members:
+            mem_complete, mem_missing = check_profile_complete(member.user)
+            if not mem_complete:
+                name = (member.user.get_full_name() or member.user.username or member.user.email or "Unknown").strip() or "Unknown"
+                incomplete_members.append({"name": name, "email": member.user.email or "", "missing_fields": mem_missing})
+        is_complete = len(incomplete_members) == 0
+        payload = {
+            "is_complete": is_complete,
+            "missing_fields": [] if is_complete else (incomplete_members[0]["missing_fields"] if len(incomplete_members) == 1 and incomplete_members[0]["email"] == request.user.email else []),
+            "incomplete_members": incomplete_members,
+        }
+    else:
+        is_complete, missing_fields = check_profile_complete(request.user)
+        payload = {
+            "is_complete": is_complete,
+            "missing_fields": missing_fields,
+        }
     idea_id = request.query_params.get('idea_id')
     if idea_id:
         try:
@@ -663,14 +690,39 @@ def apply_team_to_idea(request, idea_id):
     # Check if user is team leader
     if not team_member.is_leader:
         return Response({"error": "Only the team leader can apply on behalf of the team."}, status=403)
+
+    # Team must have at least 2 members to apply
+    if TeamMember.objects.filter(team=team).count() < 2:
+        return Response({
+            "error": "A team must have at least 2 members to apply.",
+            "details": "A team must be formed by at least 2 members in order to apply.",
+        }, status=status.HTTP_400_BAD_REQUEST)
     
-    # Check if profile is complete
+    # Check if profile is complete (leader)
     is_complete, missing_fields = check_profile_complete(request.user)
     if not is_complete:
         return Response({
             "error": "Profile incomplete",
             "missing_fields": missing_fields,
             "message": "Please complete your profile before applying. Missing fields: " + ", ".join(missing_fields)
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    # Check that ALL team members have complete profiles
+    team_members = TeamMember.objects.filter(team=team).select_related('user')
+    incomplete_members = []
+    for member in team_members:
+        mem_complete, mem_missing = check_profile_complete(member.user)
+        if not mem_complete:
+            name = (member.user.get_full_name() or member.user.username or member.user.email or "Unknown").strip() or "Unknown"
+            incomplete_members.append({"name": name, "email": member.user.email or "", "missing_fields": mem_missing})
+    if incomplete_members:
+        details = "; ".join(
+            f"{m['name']}: {', '.join(m['missing_fields'])}" for m in incomplete_members
+        )
+        return Response({
+            "error": "Not all team members have complete profiles.",
+            "incomplete_members": incomplete_members,
+            "message": "Every team member must have a complete profile (first name, last name, phone, institution, position, CV) before applying. " + details
         }, status=status.HTTP_400_BAD_REQUEST)
     
     # Check if this is a UVT collective project - eligibility via check_can_apply_to_uvt_idea (initiators with UVT academic context can apply for their faculty)

@@ -544,13 +544,13 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode, uvtCategories: u
                     margin="dense"
                     value={data.projectName || ""}
                     onChange={(e) =>
-                        setData({ ...data, projectName: e.target.value.slice(0, 45) })
+                        setData({ ...data, projectName: e.target.value.slice(0, 100) })
                     }
                     error={!!errors.projectName}
-                    helperText={errors.projectName || "Max 45 characters"}
+                    helperText={errors.projectName || "Max 100 characters"}
                     sx={inputStyles}
                     inputProps={{
-                        maxLength: 45,
+                        maxLength: 100,
                         style: {
                             textAlign: "center",
                         },

@@ -204,7 +204,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
 
     // State for user profile dialog
     const [profileDialog, setProfileDialog] = useState({ open: false, userId: null });
-    const [profileIncompleteDialog, setProfileIncompleteDialog] = useState({ open: false, missingFields: [] });
+    const [profileIncompleteDialog, setProfileIncompleteDialog] = useState({ open: false, missingFields: [], incompleteMembers: [] });
     const [applicationSuccessDialog, setApplicationSuccessDialog] = useState({ open: false, message: "" });
     const [applicationErrorDialog, setApplicationErrorDialog] = useState({ open: false, message: "", details: "" });
     const [withdrawConfirmDialog, setWithdrawConfirmDialog] = useState({ open: false, type: null, onConfirm: null });
@@ -632,7 +632,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
             if (err.response?.data?.error === "Profile incomplete" && err.response?.data?.missing_fields) {
                 setProfileIncompleteDialog({
                     open: true,
-                    missingFields: err.response.data.missing_fields
+                    missingFields: err.response.data.missing_fields || [],
+                    incompleteMembers: err.response.data.incomplete_members || []
                 });
             } else {
                 // If backend says "already applied", refetch status so UI matches backend (e.g. show Withdraw again)
@@ -645,9 +646,10 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
         }
     };
 
-    const checkProfileComplete = async (ideaId) => {
+    const checkProfileComplete = async (ideaId, applicationType) => {
         try {
             const params = ideaId != null ? { idea_id: ideaId } : {};
+            if (applicationType === "team") params.team = "1";
             const response = await axios.get(`${API_BASE}/applications/profile/check-complete/`, {
                 params,
                 headers: {
@@ -657,7 +659,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
             return response.data;
         } catch (error) {
             console.error("Error checking profile:", error);
-            return { is_complete: false, missing_fields: [] };
+            return { is_complete: false, missing_fields: [], incomplete_members: [] };
         }
     };
 
@@ -740,12 +742,13 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     };
 
     const initiateApply = async (type) => {
-        // Check profile complete and (for UVT projects) server-side eligibility (incl. allowed_apply_emails)
-        const profileCheck = await checkProfileComplete(post?.id);
+        // Check profile complete (for team: all members) and (for UVT projects) server-side eligibility (incl. allowed_apply_emails)
+        const profileCheck = await checkProfileComplete(post?.id, type);
         if (!profileCheck.is_complete) {
             setProfileIncompleteDialog({
                 open: true,
-                missingFields: profileCheck.missing_fields || []
+                missingFields: profileCheck.missing_fields || [],
+                incompleteMembers: profileCheck.incomplete_members || []
             });
             return;
         }
@@ -1879,9 +1882,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                     ) : filteredParticipants.length === 0 ? (
                         <Typography>{participantsStatusFilter === 'all' ? 'No individual applicants yet.' : 'No applicants match the selected status.'}</Typography>
                     ) : (
-                        filteredParticipants.map((participant, index) => {
-                            const username = participant.username;
-                            return (
+                        filteredParticipants.map((participant, index) => (
                                 <Box key={index} sx={{
                                     display: "flex",
                                     flexDirection: { xs: "column", md: "row" },
@@ -1896,7 +1897,6 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                 }}>
                                     <Box textAlign="left" sx={{ flex: 1, minWidth: 0 }}>
                                         <Typography variant="h6" fontWeight="bold">{participant.numePrenume}</Typography>
-                                        <Typography variant="body2" color="gray">@{username}</Typography>
                                         <Typography variant="body2" color="gray">{participant.email}</Typography>
                                         <Typography variant="caption" color="lightgray">Status: {participant.status}</Typography>
                                     </Box>
@@ -2070,8 +2070,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                         </Box>
                                     </Box>
                                 </Box>
-                            );
-                        })
+                        ))
                     )}
                     </>
                     )}
@@ -2123,7 +2122,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                                 opacity: (teamApp.status === "accepted" || teamApp.status === "confirmed") ? 0.5 : 1,
                                                 pointerEvents: (teamApp.status === "accepted" || teamApp.status === "confirmed") ? "none" : "auto",
                                             }}
-                                            onClick={() => (teamApp.status !== "confirmed" && teamApp.status !== "accepted") && handleTeamDecision(teamApp.team, "accept")}
+                                            onClick={() => (teamApp.status !== "confirmed" && teamApp.status !== "rejected") && handleTeamDecision(teamApp.team, "reject")}
                                         >
                                             Accept
                                         </Box>
@@ -2142,7 +2141,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                                 opacity: (teamApp.status === "rejected" || teamApp.status === "confirmed") ? 0.5 : 1,
                                                 pointerEvents: (teamApp.status === "rejected" || teamApp.status === "confirmed") ? "none" : "auto",
                                             }}
-                                            onClick={() => (teamApp.status !== "confirmed" && teamApp.status !== "rejected") && handleTeamDecision(teamApp.team, "reject")}
+                                            onClick={() => (teamApp.status !== "confirmed" && teamApp.status !== "accepted") && handleTeamDecision(teamApp.team, "accept")}
                                         >
                                             Reject
                                         </Box>
@@ -2211,14 +2210,15 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                         mb: 1,
                                         borderRadius: 1,
                                         background: "rgba(255,255,255,0.05)",
-                                        border: "1px solid rgba(255,255,255,0.1)"
+                                        border: "1px solid rgba(255,255,255,0.1)",
+                                        textAlign: 'left'
                                     }}>
-                                        <Box>
-                                            <Typography variant="body1" fontWeight="bold">
+                                        <Box sx={{ textAlign: 'left' }}>
+                                            <Typography variant="body1" fontWeight="bold" sx={{ textAlign: 'left' }}>
                                                 {member.numePrenume} {member.is_leader && <WorkspacePremium sx={{ ml: 0.5, verticalAlign: 'middle', fontSize: 16, color: '#ffd700' }} />}
                                             </Typography>
-                                            <Typography variant="body2" color="gray">
-                                                @{member.username} • {member.email}
+                                            <Typography variant="body2" color="gray" sx={{ textAlign: 'left' }}>
+                                                {member.email}
                                             </Typography>
                                         </Box>
                                         <Box display="flex" gap={1}>
@@ -2387,7 +2387,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
             {/* Profile Incomplete Dialog */}
             <Dialog
                 open={profileIncompleteDialog.open}
-                onClose={() => setProfileIncompleteDialog({ open: false, missingFields: [] })}
+                onClose={() => setProfileIncompleteDialog({ open: false, missingFields: [], incompleteMembers: [] })}
                 PaperProps={{
                     sx: {
                         ...glassStyle,
@@ -2401,22 +2401,45 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                 </DialogTitle>
                 <DialogContent>
                     <Typography variant="body1" sx={{ mb: 2, color: 'white' }}>
-                        Please complete your profile before applying to projects.
+                        {profileIncompleteDialog.incompleteMembers?.length
+                            ? "Every team member must have a complete profile before applying. The following team members have incomplete profiles:"
+                            : "Please complete your profile before applying to projects."}
                     </Typography>
-                    <Typography variant="subtitle2" sx={{ mb: 1, color: '#90caf9', fontWeight: 'bold' }}>
-                        Missing fields:
-                    </Typography>
-                    <Box component="ul" sx={{ pl: 2, color: 'white' }}>
-                        {profileIncompleteDialog.missingFields.map((field, index) => (
-                            <Typography key={index} component="li" variant="body2" sx={{ mb: 0.5 }}>
-                                {field}
+                    {profileIncompleteDialog.incompleteMembers?.length > 0 ? (
+                        <Box sx={{ pl: 0, color: 'white' }}>
+                            {profileIncompleteDialog.incompleteMembers.map((member, idx) => (
+                                <Box key={idx} sx={{ mb: 1.5 }}>
+                                    <Typography variant="subtitle2" sx={{ color: '#90caf9', fontWeight: 'bold' }}>
+                                        {member.name}{member.email ? ` (${member.email})` : ''}
+                                    </Typography>
+                                    <Box component="ul" sx={{ pl: 2, mt: 0.5 }}>
+                                        {(member.missing_fields || []).map((field, i) => (
+                                            <Typography key={i} component="li" variant="body2" sx={{ mb: 0.5 }}>
+                                                {field}
+                                            </Typography>
+                                        ))}
+                                    </Box>
+                                </Box>
+                            ))}
+                        </Box>
+                    ) : (
+                        <>
+                            <Typography variant="subtitle2" sx={{ mb: 1, color: '#90caf9', fontWeight: 'bold' }}>
+                                Missing fields:
                             </Typography>
-                        ))}
-                    </Box>
+                            <Box component="ul" sx={{ pl: 2, color: 'white' }}>
+                                {profileIncompleteDialog.missingFields.map((field, index) => (
+                                    <Typography key={index} component="li" variant="body2" sx={{ mb: 0.5 }}>
+                                        {field}
+                                    </Typography>
+                                ))}
+                            </Box>
+                        </>
+                    )}
                 </DialogContent>
                 <DialogActions sx={{ p: 2 }}>
                     <Button
-                        onClick={() => setProfileIncompleteDialog({ open: false, missingFields: [] })}
+                        onClick={() => setProfileIncompleteDialog({ open: false, missingFields: [], incompleteMembers: [] })}
                         variant="outlined"
                         sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)' }}
                     >
@@ -2424,14 +2447,12 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                     </Button>
                     <Button
                         onClick={() => {
-                            // Close all dialogs first
-                            setProfileIncompleteDialog({ open: false, missingFields: [] });
+                            setProfileIncompleteDialog({ open: false, missingFields: [], incompleteMembers: [] });
                             setApplyDialogOpen(false);
                             setViewAnswersDialog({ open: false, answers: [], applicantName: "" });
                             setProfileDialog({ open: false, userId: null });
                             setApplyAnswers({});
                             setPendingApplyType(null);
-                            // Navigate to profile
                             navigate('/profile');
                         }}
                         variant="contained"

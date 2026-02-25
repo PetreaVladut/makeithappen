@@ -124,6 +124,23 @@ class PostSerializer(serializers.ModelSerializer):
         """Username of the user who actually created the post (for delegate: the delegate; else same as username)"""
         return obj.user.username
 
+    def validate_nume(self, value):
+        if value and len(value) > 100:
+            raise serializers.ValidationError("Title must be at most 100 characters.")
+        return value
+
+    def validate_descriere(self, value):
+        if not value:
+            return value
+        import re
+        plain = re.sub(r'<[^>]+>', '', value).strip()
+        if len(plain) > 2000:
+            raise serializers.ValidationError("Description must be at most 2000 characters.")
+        words = plain.split()
+        if len(words) > 300:
+            raise serializers.ValidationError("Description must be at most 300 words.")
+        return value
+
     def validate_data_inceput(self, value):
         # Allow keeping the same start date on update even if it's in the past
         if self.instance and self.instance.data_inceput == value:

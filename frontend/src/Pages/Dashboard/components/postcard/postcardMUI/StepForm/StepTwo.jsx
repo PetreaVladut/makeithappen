@@ -23,8 +23,8 @@ import PersonAdd from '@mui/icons-material/PersonAdd';
 import Delete from '@mui/icons-material/Delete';
 import { isValidEmail } from "../utils/validation";
 
-const MAX_WORDS = 150;
-const MAX_CHARACTERS = 1000;
+const MAX_WORDS = 300;
+const MAX_CHARACTERS = 2000;
 
 const StepTwo = ({ data, setData, errors, currentUser }) => {
     const theme = useTheme();
@@ -81,10 +81,10 @@ const StepTwo = ({ data, setData, errors, currentUser }) => {
             if (editor) {
                 const plain = editor.getText().replace(/\s+/g, ' ').trim(); // text curat
 
-                // Tăiem la 1000 caractere
+                // Tăiem la MAX_CHARACTERS
                 let limitedByChar = plain.slice(0, MAX_CHARACTERS);
 
-                // Tăiem și la 150 de cuvinte
+                // Tăiem și la MAX_WORDS cuvinte
                 const words = limitedByChar.split(' ').slice(0, MAX_WORDS);
                 const finalPlain = words.join(' ');
 
