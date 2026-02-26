@@ -21,16 +21,12 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview, categorySetting
     const teamOnly = applicationMode === 'team_only';
 
     useEffect(() => {
-        if (individualOnly) {
-            if (data.teamSize !== 1) setData(prev => ({ ...prev, teamSize: 1 }));
-            return;
-        }
         if (teamOnly) {
             const n = Number.isInteger(data.teamSize) ? data.teamSize : 2;
             if (n < 2) setData(prev => ({ ...prev, teamSize: 2 }));
             return;
         }
-        if (!Number.isInteger(data.teamSize)) {
+        if (!individualOnly && !Number.isInteger(data.teamSize)) {
             setData(prev => ({ ...prev, teamSize: 1 }));
         }
     }, [data.teamSize, setData, individualOnly, teamOnly]);
@@ -50,7 +46,7 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview, categorySetting
 
             {individualOnly && (
                 <Typography variant="body2" color="rgba(255,255,255,0.8)" textAlign="center" mb={2}>
-                    This category allows only individual applications. Team size is fixed to 1.
+                    This category allows only individual applications. Set how many participants you need (each will be one individual).
                 </Typography>
             )}
             {teamOnly && (
@@ -64,21 +60,25 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview, categorySetting
             </Typography>
 
             <NumberInput
-                aria-label="Team Members Needed"
+                aria-label="Participants needed"
                 min={teamOnly ? 2 : 1}
                 max={99}
-                value={individualOnly ? 1 : (Number.isInteger(data.teamSize) ? data.teamSize : (teamOnly ? 2 : 1))}
+                value={Number.isInteger(data.teamSize) ? data.teamSize : (teamOnly ? 2 : 1)}
                 onChange={(_, val) => {
                     const safeValue = typeof val === "number" && !isNaN(val) ? val : (teamOnly ? 2 : 1);
-                    const clamped = individualOnly ? 1 : (teamOnly && safeValue < 2 ? 2 : safeValue);
+                    const clamped = teamOnly && safeValue < 2 ? 2 : Math.max(1, safeValue);
                     setData({ ...data, teamSize: clamped });
                 }}
-                disabled={individualOnly}
             />
 
             {!individualOnly && !teamOnly && (
                 <Typography variant="body2" color="rgba(255,255,255,0.75)" textAlign="center" mt={2} sx={{ maxWidth: 420, mx: 'auto' }}>
                     How it works: this is the total number of participants you need. It can be filled by any combination of individual applications and teams. For example, if you set 10 members, you could accept 6 individual applicants and 1 team of 4 people.
+                </Typography>
+            )}
+            {individualOnly && (
+                <Typography variant="body2" color="rgba(255,255,255,0.75)" textAlign="center" mt={2} sx={{ maxWidth: 420, mx: 'auto' }}>
+                    This is the total number of participants you need. It will be filled by individual applicants (e.g. 5 participants = 5 individual applicants).
                 </Typography>
             )}
             {teamOnly && (

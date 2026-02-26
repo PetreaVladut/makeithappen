@@ -142,12 +142,10 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                 : null;
             const mode = catSettings?.application_mode || 'both';
             const teamSize = Number.isInteger(formData.teamSize) ? formData.teamSize : 0;
-            if (mode === 'individual_only' && teamSize !== 1) {
-                newErrors.teamSize = "This category allows only individual applications (team size 1).";
-            } else if (mode === 'team_only' && teamSize < 2) {
-                newErrors.teamSize = "This category allows only team applications (minimum 2 members).";
+            if (mode === 'team_only' && teamSize < 2) {
+                newErrors.teamSize = "This category allows only team applications (minimum 2 participants).";
             } else if (!Number.isInteger(formData.teamSize) || formData.teamSize < 1) {
-                newErrors.teamSize = "Team size must be at least 1.";
+                newErrors.teamSize = "Number of participants must be at least 1.";
             }
         }
 

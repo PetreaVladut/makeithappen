@@ -1163,7 +1163,7 @@ def confirm_acceptance_individual(request, idea_id):
     applicant_label = f"{request.user.get_full_name() or request.user.username}".strip() or request.user.username
     if category_id:
         others = IdeaApplication.objects.filter(
-            user=request.user, status='accepted', idea_post__uvt_category_id=category_id
+            user=request.user, status__in=['accepted', 'pending'], idea_post__uvt_category_id=category_id
         ).exclude(idea_post_id=idea_id).select_related('idea_post', 'idea_post__user')
         for other in others:
             other.status = 'withdrawn'
@@ -1220,7 +1220,7 @@ def confirm_acceptance_team(request, idea_id):
     team_name = team_member.team.name
     if category_id:
         others = TeamApplication.objects.filter(
-            team=team_member.team, status='accepted', idea_post__uvt_category_id=category_id
+            team=team_member.team, status__in=['accepted', 'pending'], idea_post__uvt_category_id=category_id
         ).exclude(idea_post_id=idea_id).select_related('idea_post', 'idea_post__user')
         for other in others:
             other.status = 'withdrawn'

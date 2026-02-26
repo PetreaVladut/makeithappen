@@ -212,6 +212,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     const [confirmAcceptanceDialog, setConfirmAcceptanceDialog] = useState({ open: false, type: null, onConfirm: null });
     const [refuseAcceptanceDialog, setRefuseAcceptanceDialog] = useState({ open: false, type: null, onConfirm: null });
     const [exportExcelLoading, setExportExcelLoading] = useState(false);
+    /** { type: 'individual'|'team', id: number|string } while Accept/Reject request is in progress */
+    const [decisionLoading, setDecisionLoading] = useState(null);
     const [participantsStatusFilter, setParticipantsStatusFilter] = useState('all');
     const [exportDialogOpen, setExportDialogOpen] = useState(false);
     const [exportApplicationType, setExportApplicationType] = useState('all');
@@ -460,6 +462,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     };
 
     const handleDecision = async (applicantId, type) => {
+        setDecisionLoading({ type: 'individual', id: applicantId });
         try {
             await axios.post(
                 `${API_BASE}/applications/posts/${post.id}/${type}/${applicantId}/`,
@@ -488,10 +491,13 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
             }
         } catch (err) {
             console.error("Error during decision:", err);
+        } finally {
+            setDecisionLoading(null);
         }
     };
 
     const handleTeamDecision = async (teamId, type) => {
+        setDecisionLoading({ type: 'team', id: teamId });
         try {
             await axios.post(
                 `${API_BASE}/applications/posts/${post.id}/${type}-team/${teamId}/`,
@@ -520,6 +526,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
             }
         } catch (err) {
             console.error("Error during team decision:", err);
+        } finally {
+            setDecisionLoading(null);
         }
     };
 
@@ -1905,7 +1913,14 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, minWidth: { xs: "100%", md: "auto" } }}>
                                         {/* Row 1: Decision buttons - hidden for withdrawn; disabled (not hidden) for confirmed */}
                                         {canManageParticipants && participant.status !== "withdrawn" && (
-                                        <Box display="flex" gap={1} justifyContent={{ xs: "stretch", md: "flex-end" }}>
+                                        <Box display="flex" gap={1} alignItems="center" justifyContent={{ xs: "stretch", md: "flex-end" }}>
+                                            {decisionLoading?.type === 'individual' && decisionLoading?.id === participant.user_id ? (
+                                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 0.5 }}>
+                                                    <CircularProgress size={22} sx={{ color: 'rgba(255,255,255,0.9)' }} />
+                                                    <Typography variant="body2" color="rgba(255,255,255,0.8)">Processing…</Typography>
+                                                </Box>
+                                            ) : (
+                                                <>
                                             <Box
                                                 sx={{
                                                     flex: { xs: 1, md: "none" },
@@ -1954,6 +1969,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                                 <Cancel sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 16 }} />
                                                 Reject
                                             </Box>
+                                                </>
+                                            )}
                                         </Box>
                                         )}
 
@@ -2104,8 +2121,15 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                             Status: {teamApp.status}
                                         </Typography>
                                     </Box>
-                                    <Box display="flex" gap={2}>
+                                    <Box display="flex" gap={2} alignItems="center">
                                         {canManageParticipants && teamApp.status !== "withdrawn" && (
+                                        <>
+                                        {decisionLoading?.type === 'team' && decisionLoading?.id === teamApp.team ? (
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                                <CircularProgress size={24} sx={{ color: 'rgba(255,255,255,0.9)' }} />
+                                                <Typography variant="body2" color="rgba(255,255,255,0.8)">Processing…</Typography>
+                                            </Box>
+                                        ) : (
                                         <>
                                         <Box
                                             sx={{
@@ -2145,6 +2169,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                         >
                                             Reject
                                         </Box>
+                                        </>
+                                        )}
                                         </>
                                         )}
                                     </Box>
