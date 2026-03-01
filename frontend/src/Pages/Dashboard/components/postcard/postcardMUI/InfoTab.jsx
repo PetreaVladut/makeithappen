@@ -74,9 +74,9 @@ const InfoTab = ({ data, authorName }) => {
             <Box display="flex" flexWrap="wrap" gap={2} justifyContent="center" mb={3}>
                 {[
                     `Category: ${domainLabel}`,
-                    `Individual Applicants: ${individualApplicants}`,
+                    `Accepted participants: ${individualApplicants}`,
                     ...(!is_uvt_collective ? [`Team Applicants: ${teamApplicants}`] : []),
-                    `Team Size: ${teamSize}`,
+                    `Needed participants: ${teamSize}`,
                 ].map((text, idx) => (
                     <Paper
                         key={idx}

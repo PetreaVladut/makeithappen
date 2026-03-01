@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
     Box,
     Typography,
@@ -211,6 +211,12 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     const [withdrawResultDialog, setWithdrawResultDialog] = useState({ open: false, success: false, message: "" });
     const [confirmAcceptanceDialog, setConfirmAcceptanceDialog] = useState({ open: false, type: null, onConfirm: null });
     const [refuseAcceptanceDialog, setRefuseAcceptanceDialog] = useState({ open: false, type: null, onConfirm: null });
+    const [applyButtonLoading, setApplyButtonLoading] = useState(null); // 'individual' | 'team' | null
+    const applyInProgressRef = useRef(false); // blocare sincronă: evită al doilea click înainte de re-render
+    const [applySubmitLoading, setApplySubmitLoading] = useState(false);
+    const [confirmAcceptanceLoading, setConfirmAcceptanceLoading] = useState(false);
+    const [refuseAcceptanceLoading, setRefuseAcceptanceLoading] = useState(false);
+    const [withdrawConfirmLoading, setWithdrawConfirmLoading] = useState(false);
     const [exportExcelLoading, setExportExcelLoading] = useState(false);
     /** { type: 'individual'|'team', id: number|string } while Accept/Reject request is in progress */
     const [decisionLoading, setDecisionLoading] = useState(null);
@@ -605,6 +611,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
         : teamParticipants.filter(t => t.status === participantsStatusFilter);
 
     const submitApplication = async (type, answersList = []) => {
+        setApplySubmitLoading(true);
         try {
             const payload = { answers: answersList };
             const url = type === "individual"
@@ -617,7 +624,9 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                 },
             });
 
-            // Close application dialog first
+            // Close application dialog first and clear apply button loading
+            applyInProgressRef.current = false;
+            setApplyButtonLoading(null);
             setApplyDialogOpen(false);
             setApplyAnswers({});
             setPendingApplyType(null);
@@ -636,6 +645,13 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
             const errorMsg = err.response?.data?.error || "An error occurred while applying.";
             const currentStatus = err.response?.data?.current_status;
 
+            // Reset apply loading și închide dialogul apply când apare eroare, ca butoanele să nu rămână pe Processing
+            applyInProgressRef.current = false;
+            setApplyButtonLoading(null);
+            setApplyDialogOpen(false);
+            setApplyAnswers({});
+            setPendingApplyType(null);
+
             // Check if it's a profile incomplete error
             if (err.response?.data?.error === "Profile incomplete" && err.response?.data?.missing_fields) {
                 setProfileIncompleteDialog({
@@ -651,6 +667,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                 const details = (err.response?.data?.details ?? "") || (currentStatus ? `Current status from server: ${currentStatus}. Withdraw your application first if you want to re-apply.` : "");
                 setApplicationErrorDialog({ open: true, message: errorMsg, details });
             }
+        } finally {
+            setApplySubmitLoading(false);
         }
     };
 
@@ -750,9 +768,15 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     };
 
     const initiateApply = async (type) => {
+        if (applyInProgressRef.current) return; // deja rulează o aplicare, ignoră al doilea click
+        applyInProgressRef.current = true;
+        setApplyButtonLoading(type);
+        try {
         // Check profile complete (for team: all members) and (for UVT projects) server-side eligibility (incl. allowed_apply_emails)
         const profileCheck = await checkProfileComplete(post?.id, type);
         if (!profileCheck.is_complete) {
+            applyInProgressRef.current = false;
+            setApplyButtonLoading(null);
             setProfileIncompleteDialog({
                 open: true,
                 missingFields: profileCheck.missing_fields || [],
@@ -767,6 +791,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                 message: "You are not eligible for this project.",
                 details: profileCheck.can_apply_reason || ""
             });
+            applyInProgressRef.current = false;
+            setApplyButtonLoading(null);
             return;
         }
         if (profileCheck.can_apply_to_idea === true) {
@@ -780,6 +806,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                     message: uvtCheck.message || "You are not eligible for this project.",
                     details: uvtCheck.details || ""
                 });
+                applyInProgressRef.current = false;
+                setApplyButtonLoading(null);
                 return;
             }
         }
@@ -791,9 +819,10 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
 
         setPendingApplyType(type);
 
+        let openedDialog = false;
         if (questions.length > 0) {
             setApplyDialogOpen(true);
-
+            openedDialog = true;
             // Initialize empty answers
             const initialAnswers = {};
             questions.forEach(q => {
@@ -802,8 +831,22 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
             setApplyAnswers(initialAnswers);
         } else {
             // No questions, submit directly
-            submitApplication(type);
+            await submitApplication(type);
         }
+        } finally {
+            if (!openedDialog) {
+                applyInProgressRef.current = false;
+                setApplyButtonLoading(null);
+            }
+        }
+    };
+
+    const closeApplyDialog = () => {
+        applyInProgressRef.current = false;
+        setApplyButtonLoading(null);
+        setApplyDialogOpen(false);
+        setApplyAnswers({});
+        setPendingApplyType(null);
     };
 
     const handleDialogSubmit = () => {
@@ -849,11 +892,11 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                             {getCategoryIcon(post.domain)}
                             Category: {post.domain}
                         </Paper>
-                        <Paper sx={{ p: 2, ...glassStyle }}>Individual Applicants: {individuals}</Paper>
+                        <Paper sx={{ p: 2, ...glassStyle }}>Accepted participants: {individuals}</Paper>
                         {!post.is_uvt_collective && (
                             <Paper sx={{ p: 2, ...glassStyle }}>Team Applicants: {teams}</Paper>
                         )}
-                        <Paper sx={{ p: 2, ...glassStyle }}>Team Size: {post.size}</Paper>
+                        <Paper sx={{ p: 2, ...glassStyle }}>Needed participants: {post.size}</Paper>
 
                     </Box>
 
@@ -1409,7 +1452,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                 fullWidth
                                 variant="contained"
                                 color="success"
-                                disabled={isFull || hasActiveIndividualApplication || hasActiveTeamApplication || confirmLimitReached || hasExpiredAcceptedOffer || applicationStatus.loading || isApplicationClosed}
+                                disabled={isFull || hasActiveIndividualApplication || hasActiveTeamApplication || confirmLimitReached || hasExpiredAcceptedOffer || applicationStatus.loading || isApplicationClosed || !!applyButtonLoading}
                                 onClick={() => initiateApply("individual")}
                                 sx={{
                                     whiteSpace: "normal",
@@ -1419,7 +1462,12 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                     minWidth: 120,
                                 }}
                             >
-                                {hasActiveIndividualApplication ? (
+                                {applyButtonLoading === 'individual' ? (
+                                    <>
+                                        <CircularProgress size={18} sx={{ color: 'inherit', mr: 1 }} />
+                                        Processing…
+                                    </>
+                                ) : hasActiveIndividualApplication ? (
                                     <>
                                         <CheckCircleOutline sx={{ mr: 1, verticalAlign: 'middle', color: '#4caf50' }} />
                                         ALREADY APPLIED
@@ -1450,7 +1498,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                     confirmLimitReached ||
                                     hasExpiredAcceptedOffer ||
                                     applicationStatus.loading ||
-                                    isApplicationClosed
+                                    isApplicationClosed ||
+                                    !!applyButtonLoading
                                 }
                                 onClick={() => initiateApply("team")}
                                 sx={{
@@ -1462,7 +1511,12 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                     color: '#fff'
                                 }}
                             >
-                                {hasActiveTeamApplication
+                                {applyButtonLoading === 'team' ? (
+                                    <>
+                                        <CircularProgress size={18} sx={{ color: 'inherit', mr: 1 }} />
+                                        Processing…
+                                    </>
+                                ) : hasActiveTeamApplication
                                     ? (
                                         <>
                                             <CheckCircleOutline sx={{ mr: 1, verticalAlign: 'middle', color: '#4caf50' }} />
@@ -2297,7 +2351,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
 
             <Dialog
                 open={applyDialogOpen}
-                onClose={() => setApplyDialogOpen(false)}
+                onClose={closeApplyDialog}
                 fullWidth
                 maxWidth="sm"
             >
@@ -2335,11 +2389,11 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                     ))}
                 </DialogContent>
                 <DialogActions>
-                    <Button onClick={() => setApplyDialogOpen(false)}>Cancel</Button>
+                    <Button onClick={closeApplyDialog} disabled={applySubmitLoading}>Cancel</Button>
                     <Button
                         onClick={handleDialogSubmit}
                         variant="contained"
-                        disabled={Object.values(applyAnswers).some(a => !a.trim())}
+                        disabled={Object.values(applyAnswers).some(a => !a.trim()) || applySubmitLoading}
                         sx={{
                             backgroundColor: "white",
                             color: "black",
@@ -2349,12 +2403,17 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                             },
                             "&.Mui-disabled": {
                                 backgroundColor: "white",
-                                color: "#666666", // Dark gray for disabled text
-                                opacity: 0.7
+                                color: "#333",
+                                opacity: 0.95
                             }
                         }}
                     >
-                        Submit Application
+                        {applySubmitLoading ? (
+                            <>
+                                <CircularProgress size={18} sx={{ color: '#333', mr: 1 }} />
+                                <span>Processing…</span>
+                            </>
+                        ) : "Submit Application"}
                     </Button>
 
                 </DialogActions>
@@ -2526,7 +2585,11 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
             {/* Application Error Dialog (restriction, etc.) */}
             <Dialog
                 open={applicationErrorDialog.open}
-                onClose={() => setApplicationErrorDialog({ open: false, message: "", details: "" })}
+                onClose={() => {
+                    applyInProgressRef.current = false;
+                    setApplyButtonLoading(null);
+                    setApplicationErrorDialog({ open: false, message: "", details: "" });
+                }}
                 PaperProps={{
                     sx: {
                         ...glassStyle,
@@ -2550,7 +2613,11 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                 </DialogContent>
                 <DialogActions sx={{ p: 2, justifyContent: 'center' }}>
                     <Button
-                        onClick={() => setApplicationErrorDialog({ open: false, message: "", details: "" })}
+                        onClick={() => {
+                            applyInProgressRef.current = false;
+                            setApplyButtonLoading(null);
+                            setApplicationErrorDialog({ open: false, message: "", details: "" });
+                        }}
                         variant="contained"
                         sx={{ bgcolor: '#ef5350', '&:hover': { bgcolor: '#e53935' } }}
                     >
@@ -2586,21 +2653,53 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                     <Button
                         onClick={() => setWithdrawConfirmDialog({ open: false, type: null, onConfirm: null })}
                         variant="outlined"
+                        disabled={withdrawConfirmLoading}
                         sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)' }}
                     >
                         Cancel
                     </Button>
-                    <Button
-                        onClick={() => {
-                            if (withdrawConfirmDialog.onConfirm) {
-                                withdrawConfirmDialog.onConfirm();
+                    <Box
+                        component="button"
+                        type="button"
+                        onClick={withdrawConfirmLoading ? undefined : async () => {
+                            if (!withdrawConfirmDialog.onConfirm) return;
+                            setWithdrawConfirmLoading(true);
+                            try {
+                                await withdrawConfirmDialog.onConfirm();
+                            } finally {
+                                setWithdrawConfirmLoading(false);
                             }
                         }}
-                        variant="contained"
-                        sx={{ bgcolor: '#ff9800', '&:hover': { bgcolor: '#f57c00' } }}
+                        disabled={withdrawConfirmLoading}
+                        sx={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 1,
+                            px: 2,
+                            py: 1.5,
+                            border: 'none',
+                            borderRadius: 1,
+                            cursor: withdrawConfirmLoading ? 'default' : 'pointer',
+                            fontFamily: 'inherit',
+                            fontSize: '0.875rem',
+                            fontWeight: 600,
+                            backgroundColor: '#ff9800',
+                            color: '#ffffff',
+                            opacity: withdrawConfirmLoading ? 0.95 : 1,
+                            '&:hover': withdrawConfirmLoading ? {} : { backgroundColor: '#f57c00' },
+                            '&:disabled': { cursor: 'default' }
+                        }}
                     >
-                        Yes, Withdraw
-                    </Button>
+                        {withdrawConfirmLoading ? (
+                            <>
+                                <CircularProgress size={18} sx={{ color: '#ffffff' }} />
+                                <span style={{ color: '#ffffff' }}>Processing…</span>
+                            </>
+                        ) : (
+                            <span style={{ color: '#ffffff' }}>Yes, Withdraw</span>
+                        )}
+                    </Box>
                 </DialogActions>
             </Dialog>
 
@@ -2673,8 +2772,40 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                     </Typography>
                 </DialogContent>
                 <DialogActions sx={{ p: 2, justifyContent: 'center', gap: 1 }}>
-                    <Button onClick={() => setConfirmAcceptanceDialog({ open: false, type: null, onConfirm: null })} variant="outlined" sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)' }}>Cancel</Button>
-                    <Button onClick={() => { if (confirmAcceptanceDialog.onConfirm) confirmAcceptanceDialog.onConfirm(); }} variant="contained" sx={{ bgcolor: '#2e7d32', '&:hover': { bgcolor: '#1b5e20' } }}>Yes, Confirm Acceptance</Button>
+                    <Button onClick={() => setConfirmAcceptanceDialog({ open: false, type: null, onConfirm: null })} variant="outlined" disabled={confirmAcceptanceLoading} sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)' }}>Cancel</Button>
+                    <Box
+                        component="button"
+                        type="button"
+                        onClick={confirmAcceptanceLoading ? undefined : async () => {
+                            if (!confirmAcceptanceDialog.onConfirm) return;
+                            setConfirmAcceptanceLoading(true);
+                            try {
+                                await confirmAcceptanceDialog.onConfirm();
+                            } finally {
+                                setConfirmAcceptanceLoading(false);
+                            }
+                        }}
+                        disabled={confirmAcceptanceLoading}
+                        sx={{
+                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 1,
+                            px: 2, py: 1.5, border: 'none', borderRadius: 1,
+                            cursor: confirmAcceptanceLoading ? 'default' : 'pointer',
+                            fontFamily: 'inherit', fontSize: '0.875rem', fontWeight: 600,
+                            backgroundColor: '#2e7d32', color: '#ffffff',
+                            opacity: confirmAcceptanceLoading ? 0.95 : 1,
+                            '&:hover': confirmAcceptanceLoading ? {} : { backgroundColor: '#1b5e20' },
+                            '&:disabled': { cursor: 'default' }
+                        }}
+                    >
+                        {confirmAcceptanceLoading ? (
+                            <>
+                                <CircularProgress size={18} sx={{ color: '#ffffff' }} />
+                                <span style={{ color: '#ffffff' }}>Processing…</span>
+                            </>
+                        ) : (
+                            <span style={{ color: '#ffffff' }}>Yes, Confirm Acceptance</span>
+                        )}
+                    </Box>
                 </DialogActions>
             </Dialog>
 
@@ -2691,8 +2822,40 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                     </Typography>
                 </DialogContent>
                 <DialogActions sx={{ p: 2, justifyContent: 'center', gap: 1 }}>
-                    <Button onClick={() => setRefuseAcceptanceDialog({ open: false, type: null, onConfirm: null })} variant="outlined" sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)' }}>Cancel</Button>
-                    <Button onClick={() => { if (refuseAcceptanceDialog.onConfirm) refuseAcceptanceDialog.onConfirm(); }} variant="contained" color="warning">Yes, Refuse</Button>
+                    <Button onClick={() => setRefuseAcceptanceDialog({ open: false, type: null, onConfirm: null })} variant="outlined" disabled={refuseAcceptanceLoading} sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)' }}>Cancel</Button>
+                    <Box
+                        component="button"
+                        type="button"
+                        onClick={refuseAcceptanceLoading ? undefined : async () => {
+                            if (!refuseAcceptanceDialog.onConfirm) return;
+                            setRefuseAcceptanceLoading(true);
+                            try {
+                                await refuseAcceptanceDialog.onConfirm();
+                            } finally {
+                                setRefuseAcceptanceLoading(false);
+                            }
+                        }}
+                        disabled={refuseAcceptanceLoading}
+                        sx={{
+                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 1,
+                            px: 2, py: 1.5, border: 'none', borderRadius: 1,
+                            cursor: refuseAcceptanceLoading ? 'default' : 'pointer',
+                            fontFamily: 'inherit', fontSize: '0.875rem', fontWeight: 600,
+                            backgroundColor: '#ed6c02', color: '#ffffff',
+                            opacity: refuseAcceptanceLoading ? 0.95 : 1,
+                            '&:hover': refuseAcceptanceLoading ? {} : { backgroundColor: '#e65100' },
+                            '&:disabled': { cursor: 'default' }
+                        }}
+                    >
+                        {refuseAcceptanceLoading ? (
+                            <>
+                                <CircularProgress size={18} sx={{ color: '#ffffff' }} />
+                                <span style={{ color: '#ffffff' }}>Processing…</span>
+                            </>
+                        ) : (
+                            <span style={{ color: '#ffffff' }}>Yes, Refuse</span>
+                        )}
+                    </Box>
                 </DialogActions>
             </Dialog>
 

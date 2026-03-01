@@ -1078,6 +1078,30 @@ def admin_uvt_category_detail(request, category_id):
     if 'max_applications_per_applicant' in request.data:
         v = request.data['max_applications_per_applicant']
         cat.max_applications_per_applicant = int(v) if v not in (None, '') else None
+    # Team size restrictions for team applications
+    if 'team_size_restrictions' in request.data:
+        cat.team_size_restrictions = bool(request.data['team_size_restrictions'])
+    if 'min_team_size' in request.data:
+        v = request.data['min_team_size']
+        cat.min_team_size = int(v) if v not in (None, '') else None
+    if 'max_team_size' in request.data:
+        v = request.data['max_team_size']
+        cat.max_team_size = int(v) if v not in (None, '') else None
+    # Validate: if team_size_restrictions enabled, min and max must be set and min < max
+    if cat.team_size_restrictions:
+        min_val = cat.min_team_size
+        max_val = cat.max_team_size
+        if min_val is None or max_val is None:
+            return Response({
+                "error": "When team size restrictions are enabled, both minimum and maximum team size must be set."
+            }, status=status.HTTP_400_BAD_REQUEST)
+        if min_val >= max_val:
+            return Response({
+                "error": "Minimum team size must be strictly less than maximum team size."
+            }, status=status.HTTP_400_BAD_REQUEST)
+    else:
+        cat.min_team_size = None
+        cat.max_team_size = None
     cat.save()
 
     # Propagate category settings to all posts in this category so they stay in sync.

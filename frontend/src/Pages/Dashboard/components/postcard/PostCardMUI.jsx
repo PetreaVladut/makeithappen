@@ -708,10 +708,10 @@ const PostCardMUI = ({ onSubmit }) => {
                     Category: {industries.find((i) => i.code === domain)?.label || "N/A"}
                   </Paper>
                   <Paper sx={{ p: 2 }}>
-                    Individual Applicants: {individualApplicants}
+                    Accepted participants: {individualApplicants}
                   </Paper>
                   <Paper sx={{ p: 2 }}>Team Applicants: {teamApplicants}</Paper>
-                  <Paper sx={{ p: 2 }}>Team Size: {teamSize}</Paper>
+                  <Paper sx={{ p: 2 }}>Needed participants: {teamSize}</Paper>
                 </Box>
 
                 <Divider sx={{ my: 2 }} />

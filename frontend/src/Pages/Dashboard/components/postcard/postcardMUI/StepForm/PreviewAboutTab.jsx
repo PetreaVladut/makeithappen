@@ -77,7 +77,7 @@ const PreviewAboutTab = ({ data, previewDocuments = [] }) => {
             <Box display="flex" flexWrap="wrap" gap={2} justifyContent="center" mb={3}>
                 {[
                     `Category: ${domainLabel}`,
-                    `Team Size: ${teamSize}`
+                    `Needed participants: ${teamSize}`
                 ].map((text, idx) => (
                     <Paper
                         key={idx}

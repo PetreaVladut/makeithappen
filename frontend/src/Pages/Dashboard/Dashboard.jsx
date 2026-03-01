@@ -108,7 +108,7 @@ const UvtCategoryIcon = ({ logoPath }) => {
     );
 };
 
-const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startDate, endDate, applicationStatus, partnerInstitution, createdAt, hideActiveStatus = false, showUvtLabel = false }) => {
+const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startDate, endDate, applicationStatus, partnerInstitution, createdAt, hideActiveStatus = false, showUvtLabel = false, showNeededParticipants = true, compactCard = false }) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const end = endDate ? new Date(endDate) : null;
@@ -179,11 +179,11 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
             component={motion.div}
             whileHover={{ y: -5, transition: { duration: 0.2 } }}
             sx={(theme) => ({
-                width: showUvtLabel ? 340 : 300,
+                width: compactCard ? 300 : (showUvtLabel ? 360 : 320),
                 maxWidth: '100%',
-                height: showUvtLabel ? 292 : 272,
-                minHeight: showUvtLabel ? 292 : 200,
-                [theme.breakpoints.down('sm')]: { width: '100%', minWidth: 0, height: 'auto', minHeight: 200 },
+                height: compactCard ? 280 : (showUvtLabel ? 360 : 340),
+                minHeight: compactCard ? 260 : (showUvtLabel ? 360 : 320),
+                [theme.breakpoints.down('sm')]: { width: '100%', minWidth: 0, height: 'auto', minHeight: compactCard ? 240 : 280 },
                 display: "flex",
                 flexDirection: "column",
                 borderRadius: '20px',
@@ -224,93 +224,112 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                     }
                 }}
             >
-                {/* Status Chips - Top right; on Applied/Accepted/Rejected use row wrap so they don't overlap */}
-                <Box sx={{
-                    position: 'absolute',
-                    top: { xs: 8, sm: 12 },
-                    right: { xs: 8, sm: 12 },
-                    maxWidth: showUvtLabel ? '55%' : 'none',
-                    display: 'flex',
-                    flexDirection: showUvtLabel ? 'row' : 'column',
-                    flexWrap: 'wrap',
-                    alignItems: 'flex-end',
-                    justifyContent: 'flex-end',
-                    gap: 0.5,
-                    zIndex: 2
-                }}>
-                    {!hideActiveStatus && (
+                {/* Pe home/categorie (compactCard=false): chip-uri în colț dreapta-sus, titlu mare – ca în poza 1. Pe applied/accepted/rejected: chip-uri pe un rând deasupra titlului. */}
+                {compactCard ? (
+                    <>
                         <Box sx={{
+                            width: '100%',
                             display: 'flex',
+                            flexDirection: 'row',
+                            flexWrap: 'nowrap',
                             alignItems: 'center',
-                            gap: 0.8,
-                            bgcolor: 'rgba(15, 23, 42, 0.8)',
-                            borderRadius: '20px',
-                            px: 1.5,
-                            py: 0.5,
-                            border: '1px solid rgba(255,255,255,0.15)',
-                            backdropFilter: 'blur(4px)',
-                            boxShadow: '0 2px 8px rgba(0,0,0,0.2)'
+                            justifyContent: 'center',
+                            gap: 0.5,
+                            flexShrink: 0,
+                            minHeight: 28
                         }}>
-                            <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: isActive ? '#4caf50' : '#f44336' }} />
-                            <Typography sx={{ color: '#fff', fontSize: '0.6rem', fontWeight: 850, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                                {isActive ? 'Active' : 'Inactive'}
-                            </Typography>
+                            {!hideActiveStatus && (
+                                <Box sx={{
+                                    display: 'flex', alignItems: 'center', gap: 0.5,
+                                    bgcolor: 'rgba(15, 23, 42, 0.8)', borderRadius: '20px', px: 1, py: 0.35,
+                                    border: '1px solid rgba(255,255,255,0.15)', backdropFilter: 'blur(4px)', boxShadow: '0 2px 8px rgba(0,0,0,0.2)', flexShrink: 0
+                                }}>
+                                    <Box sx={{ width: 5, height: 5, borderRadius: '50%', bgcolor: isActive ? '#4caf50' : '#f44336' }} />
+                                    <Typography sx={{ color: '#fff', fontSize: '0.5rem', fontWeight: 850, textTransform: 'uppercase', letterSpacing: 0.3 }}>{isActive ? 'Active' : 'Inactive'}</Typography>
+                                </Box>
+                            )}
+                            {statusBadge && (
+                                <Box sx={{
+                                    display: 'flex', alignItems: 'center', borderRadius: '20px', px: 1, py: 0.35,
+                                    bgcolor: 'rgba(15, 23, 42, 0.7)', border: '1px solid rgba(255,255,255,0.1)', backdropFilter: 'blur(4px)', flexShrink: 1, minWidth: 0, maxWidth: '45%'
+                                }}>
+                                    <Typography sx={{ color: '#fff', fontSize: '0.5rem', fontWeight: 800, textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{statusBadge}</Typography>
+                                </Box>
+                            )}
+                            {showUvtLabel && post?.is_uvt_collective && (
+                                <Box sx={{
+                                    display: 'flex', alignItems: 'center', borderRadius: '20px', px: 1, py: 0.35,
+                                    bgcolor: 'rgba(51, 167, 73, 0.35)', border: '1px solid rgba(51, 167, 73, 0.5)', backdropFilter: 'blur(4px)', flexShrink: 0
+                                }}>
+                                    <Typography sx={{ color: '#fff', fontSize: '0.5rem', fontWeight: 800, textTransform: 'uppercase' }}>UVT PROJECT</Typography>
+                                </Box>
+                            )}
                         </Box>
-                    )}
-                    {statusBadge && (
+                        <Typography variant="h5" sx={{ fontWeight: 800, color: 'text.primary', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', fontSize: { xs: '1rem', sm: '1.15rem' }, lineHeight: 1.35, mt: 0.5, mb: { xs: 0.5, sm: 1 }, width: '100%', minHeight: '2.6em', flexShrink: 0 }}>
+                            {title}
+                        </Typography>
+                    </>
+                ) : (
+                    <>
                         <Box sx={{
+                            position: 'absolute',
+                            top: { xs: 8, sm: 12 },
+                            right: { xs: 8, sm: 12 },
                             display: 'flex',
-                            alignItems: 'center',
-                            gap: 0.8,
-                            bgcolor: 'rgba(15, 23, 42, 0.7)',
-                            borderRadius: '20px',
-                            px: 1.2,
-                            py: 0.4,
-                            border: '1px solid rgba(255,255,255,0.1)',
-                            backdropFilter: 'blur(4px)'
+                            flexDirection: 'column',
+                            alignItems: 'flex-end',
+                            justifyContent: 'flex-start',
+                            gap: 0.5,
+                            zIndex: 2
                         }}>
-                            <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>
-                                {statusBadge}
-                            </Typography>
+                            {!hideActiveStatus && (
+                                <Box sx={{
+                                    display: 'flex', alignItems: 'center', gap: 0.8,
+                                    bgcolor: 'rgba(15, 23, 42, 0.8)', borderRadius: '20px', px: 1.5, py: 0.5,
+                                    border: '1px solid rgba(255,255,255,0.15)', backdropFilter: 'blur(4px)', boxShadow: '0 2px 8px rgba(0,0,0,0.2)'
+                                }}>
+                                    <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: isActive ? '#4caf50' : '#f44336' }} />
+                                    <Typography sx={{ color: '#fff', fontSize: '0.6rem', fontWeight: 850, textTransform: 'uppercase', letterSpacing: 0.5 }}>{isActive ? 'Active' : 'Inactive'}</Typography>
+                                </Box>
+                            )}
+                            {statusBadge && (
+                                <Box sx={{
+                                    display: 'flex', alignItems: 'center', gap: 0.8,
+                                    bgcolor: 'rgba(15, 23, 42, 0.7)', borderRadius: '20px', px: 1.2, py: 0.4,
+                                    border: '1px solid rgba(255,255,255,0.1)', backdropFilter: 'blur(4px)'
+                                }}>
+                                    <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>{statusBadge}</Typography>
+                                </Box>
+                            )}
+                            {showUvtLabel && post?.is_uvt_collective && (
+                                <Box sx={{
+                                    display: 'flex', alignItems: 'center', gap: 0.8,
+                                    bgcolor: 'rgba(51, 167, 73, 0.35)', borderRadius: '20px', px: 1.2, py: 0.4,
+                                    border: '1px solid rgba(51, 167, 73, 0.5)', backdropFilter: 'blur(4px)'
+                                }}>
+                                    <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>UVT PROJECT</Typography>
+                                </Box>
+                            )}
                         </Box>
-                    )}
-                    {showUvtLabel && post?.is_uvt_collective && (
-                        <Box sx={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 0.8,
-                            bgcolor: 'rgba(51, 167, 73, 0.35)',
-                            borderRadius: '20px',
-                            px: 1.2,
-                            py: 0.4,
-                            border: '1px solid rgba(51, 167, 73, 0.5)',
-                            backdropFilter: 'blur(4px)'
+                        <Typography variant="h5" sx={{
+                            fontWeight: 800,
+                            color: 'text.primary',
+                            display: '-webkit-box',
+                            WebkitLineClamp: 3,
+                            WebkitBoxOrient: 'vertical',
+                            overflow: 'hidden',
+                            fontSize: { xs: '1.1rem', sm: '1.25rem' },
+                            lineHeight: 1.35,
+                            mt: { xs: showUvtLabel ? 3.5 : 2, sm: 1.5, md: 2 },
+                            mb: { xs: 0.5, sm: 1 },
+                            width: '100%',
+                            minHeight: '2.8em',
+                            flexShrink: 0
                         }}>
-                            <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>
-                                UVT PROJECT
-                            </Typography>
-                        </Box>
-                    )}
-                </Box>
-
-                <Typography
-                    variant="h5"
-                    sx={{
-                        fontWeight: 800,
-                        color: 'text.primary',
-                        display: '-webkit-box',
-                        WebkitLineClamp: 3,
-                        WebkitBoxOrient: 'vertical',
-                        overflow: 'hidden',
-                        fontSize: { xs: '1.1rem', sm: '1.25rem' },
-                        lineHeight: 1.3,
-                        mt: { xs: showUvtLabel ? 3.5 : 2, sm: 1.5, md: 2 },
-                        mb: { xs: 0.5, sm: 1 },
-                        width: '100%'
-                    }}
-                >
-                    {title}
-                </Typography>
+                            {title}
+                        </Typography>
+                    </>
+                )}
 
                 <Stack spacing={{ xs: 0.5, sm: 0.8 }} sx={{ width: '100%', alignItems: 'center' }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -346,6 +365,15 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                                     </Typography>
                                 </Box>
                             )}
+                        </Box>
+                    )}
+
+                    {showNeededParticipants && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Groups sx={{ fontSize: 13, color: 'primary.main' }} />
+                            <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
+                                Needed participants: {post?.nr_max_de_utilizatori ?? post?.size ?? '—'}
+                            </Typography>
                         </Box>
                     )}
                 </Stack>
@@ -865,6 +893,8 @@ function DashboardContent(props) {
                                                     onSelect={handleCardSelect}
                                                     hideActiveStatus={false}
                                                     showUvtLabel={isAppliedSection}
+                                                    showNeededParticipants={false}
+                                                    compactCard={true}
                                                 />
                                             );
                                         })
@@ -994,6 +1024,11 @@ function DashboardContent(props) {
                                                                     <strong>Application mode:</strong>{" "}
                                                                     {cat.application_mode === "individual_only" ? "Individual only" : cat.application_mode === "team_only" ? "Team only" : "Individual and team"}
                                                                 </Typography>
+                                                                {cat.team_size_restrictions && cat.min_team_size != null && cat.max_team_size != null && (
+                                                                    <Typography variant="body2">
+                                                                        <strong>Team size to apply:</strong> Teams must have between {cat.min_team_size} and {cat.max_team_size} members (inclusive) to apply in this category.
+                                                                    </Typography>
+                                                                )}
                                                                 {(cat.restriction_faculty != null && cat.restriction_faculty !== "") && (
                                                                     <Typography variant="body2">
                                                                         <strong>Eligible faculty:</strong> {cat.restriction_faculty === "ALL_UVT" || !cat.restriction_faculty ? "All (UVT)" : cat.restriction_faculty}
@@ -1071,6 +1106,8 @@ function DashboardContent(props) {
                                                     onSelect={handleCardSelect}
                                                     hideActiveStatus={isMyIdeas}
                                                     showUvtLabel={showUvtLabel}
+                                                    showNeededParticipants={!isAppliedSection}
+                                                    compactCard={isAppliedSection || isMyIdeas}
                                                 />
                                             );
                                         })

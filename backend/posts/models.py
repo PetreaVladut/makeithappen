@@ -156,6 +156,22 @@ class UVTProjectCategory(models.Model):
         help_text="Max number of projects an applicant (individual or team) can apply to in this category"
     )
 
+    # Team size restrictions: when True, min_team_size and max_team_size apply; teams outside range cannot apply
+    team_size_restrictions = models.BooleanField(
+        default=False,
+        help_text="If enabled, only teams with size between min and max (inclusive) can apply in this category"
+    )
+    min_team_size = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Minimum number of members in a team to apply (required if team_size_restrictions is True)"
+    )
+    max_team_size = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Maximum number of members in a team to apply (required if team_size_restrictions is True; must be > min_team_size)"
+    )
+
     class Meta:
         ordering = ['order', 'name']
         verbose_name = 'UVT Project Category'

@@ -24,6 +24,9 @@ class UVTProjectCategorySerializer(serializers.ModelSerializer):
             'acceptance_deadline_hours',
             'max_confirm_acceptance_projects',
             'max_applications_per_applicant',
+            'team_size_restrictions',
+            'min_team_size',
+            'max_team_size',
         ]
 
     def to_representation(self, instance):

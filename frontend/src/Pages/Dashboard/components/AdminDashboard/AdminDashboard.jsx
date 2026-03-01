@@ -402,6 +402,9 @@ export default function AdminDashboard() {
                 max_confirm_acceptance_projects: cat.max_confirm_acceptance_projects ?? 1,
                 enable_max_applications_per_applicant: cat.max_applications_per_applicant != null && cat.max_applications_per_applicant !== '',
                 max_applications_per_applicant: cat.max_applications_per_applicant ?? '',
+                enable_team_size_restrictions: !!cat.team_size_restrictions,
+                min_team_size: cat.min_team_size ?? '',
+                max_team_size: cat.max_team_size ?? '',
             } : null,
         });
     };
@@ -416,6 +419,19 @@ export default function AdminDashboard() {
     const handleSaveManageSettings = async () => {
         const cat = manageSettingsDialog.category;
         if (!cat || !cat.id) return;
+        // Validate team size restrictions: min < max, both required when enabled
+        if (cat.enable_team_size_restrictions) {
+            const minVal = cat.min_team_size !== '' && cat.min_team_size != null ? Number(cat.min_team_size) : null;
+            const maxVal = cat.max_team_size !== '' && cat.max_team_size != null ? Number(cat.max_team_size) : null;
+            if (minVal == null || maxVal == null) {
+                setSnackbar({ open: true, message: 'When team size restrictions are enabled, both minimum and maximum team size are required.', severity: 'error' });
+                return;
+            }
+            if (minVal >= maxVal) {
+                setSnackbar({ open: true, message: 'Minimum team size must be strictly less than maximum team size.', severity: 'error' });
+                return;
+            }
+        }
         setManageSettingsSaving(true);
         try {
             const payload = {
@@ -436,6 +452,9 @@ export default function AdminDashboard() {
                 acceptance_deadline_hours: cat.enable_acceptance_deadline && (cat.acceptance_deadline_hours != null && cat.acceptance_deadline_hours !== '') ? Number(cat.acceptance_deadline_hours) : null,
                 max_confirm_acceptance_projects: cat.enable_max_confirm_projects && (cat.max_confirm_acceptance_projects != null && cat.max_confirm_acceptance_projects !== '') ? Number(cat.max_confirm_acceptance_projects) : null,
                 max_applications_per_applicant: cat.enable_max_applications_per_applicant && (cat.max_applications_per_applicant != null && cat.max_applications_per_applicant !== '') ? Number(cat.max_applications_per_applicant) : null,
+                team_size_restrictions: !!cat.enable_team_size_restrictions,
+                min_team_size: cat.enable_team_size_restrictions && (cat.min_team_size !== '' && cat.min_team_size != null) ? Number(cat.min_team_size) : null,
+                max_team_size: cat.enable_team_size_restrictions && (cat.max_team_size !== '' && cat.max_team_size != null) ? Number(cat.max_team_size) : null,
             };
             const res = await authFetch(`/posts/uvt-categories/admin/${cat.id}/`, {
                 method: 'PUT',
@@ -1006,6 +1025,45 @@ export default function AdminDashboard() {
                                                     <FormControlLabel value="team_only" control={<Radio />} label="Team only" />
                                                 </RadioGroup>
                                             </FormControl>
+
+                                            <Typography variant="subtitle2" color="primary" sx={{ mt: 2 }}>Team size for applications</Typography>
+                                            <FormControlLabel
+                                                control={
+                                                    <Switch
+                                                        checked={!!manageSettingsDialog.category.enable_team_size_restrictions}
+                                                        onChange={(e) => handleManageSettingsChange('enable_team_size_restrictions', e.target.checked)}
+                                                        color="primary"
+                                                    />
+                                                }
+                                                label="Restrict team size (min/max members to apply as team)"
+                                                sx={{ display: 'block', mt: 0.5 }}
+                                            />
+                                            {manageSettingsDialog.category.enable_team_size_restrictions && (
+                                                <Box sx={{ pl: 4, mt: 0.5, display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'flex-start' }}>
+                                                    <TextField
+                                                        size="small"
+                                                        type="number"
+                                                        inputProps={{ min: 2, step: 1 }}
+                                                        label="Min team size"
+                                                        placeholder="e.g. 3"
+                                                        value={manageSettingsDialog.category.min_team_size ?? ''}
+                                                        onChange={(e) => handleManageSettingsChange('min_team_size', e.target.value === '' ? '' : e.target.value)}
+                                                        sx={{ maxWidth: 140, '& .MuiInputBase-root': { fontSize: '0.875rem' } }}
+                                                        helperText="Minimum members in a team to apply"
+                                                    />
+                                                    <TextField
+                                                        size="small"
+                                                        type="number"
+                                                        inputProps={{ min: 2, step: 1 }}
+                                                        label="Max team size"
+                                                        placeholder="e.g. 6"
+                                                        value={manageSettingsDialog.category.max_team_size ?? ''}
+                                                        onChange={(e) => handleManageSettingsChange('max_team_size', e.target.value === '' ? '' : e.target.value)}
+                                                        sx={{ maxWidth: 140, '& .MuiInputBase-root': { fontSize: '0.875rem' } }}
+                                                        helperText="Maximum members in a team to apply (must be > min)"
+                                                    />
+                                                </Box>
+                                            )}
 
                                             <Typography variant="subtitle2" color="primary" sx={{ mt: 2 }}>Allow apply by email (e.g. recontractare/restanta)</Typography>
                                             <TextField

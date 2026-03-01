@@ -49,13 +49,13 @@ def _user_has_expired_accepted_offer(user):
 
 
 def _acceptance_deadline_passed(application, idea):
-    """True if this accepted application's confirmation deadline has passed (remaining_seconds <= 0)."""
+    """True if this accepted application's confirmation deadline has passed (remaining_seconds <= 0). For home (no category) use 48h default."""
     if not getattr(application, 'accepted_at', None):
         return False
     cat = getattr(idea, 'uvt_category', None)
-    if not cat:
-        return False
-    hours = getattr(cat, 'acceptance_deadline_hours', None) or 48
+    hours = 48
+    if cat:
+        hours = getattr(cat, 'acceptance_deadline_hours', None) or 48
     if not hours or hours <= 0:
         return False
     deadline = application.accepted_at + timedelta(hours=hours)
@@ -569,17 +569,15 @@ def _application_payload(app, application_type, team_name=None, idea=None):
     if app.status == 'accepted' and getattr(app, 'accepted_at', None):
         idea = idea or getattr(app, 'idea_post', None)
         cat = getattr(idea, 'uvt_category', None) if idea else None
-        if cat:
-            hours = getattr(cat, 'acceptance_deadline_hours', None)
-            if hours is None:
-                hours = 48
-            if hours and hours > 0:
-                from datetime import timedelta
-                deadline = app.accepted_at + timedelta(hours=hours)
-                remaining = (deadline - now()).total_seconds()
-                payload["acceptance_deadline_hours"] = hours
-                payload["acceptance_deadline_utc"] = deadline.isoformat()
-                payload["remaining_seconds"] = max(0, int(remaining))
+        hours = getattr(cat, 'acceptance_deadline_hours', None) if cat else None
+        hours = hours or 48  # 48h default pentru proiecte home (fără categorie)
+        if hours and hours > 0:
+            from datetime import timedelta
+            deadline = app.accepted_at + timedelta(hours=hours)
+            remaining = (deadline - now()).total_seconds()
+            payload["acceptance_deadline_hours"] = hours
+            payload["acceptance_deadline_utc"] = deadline.isoformat()
+            payload["remaining_seconds"] = max(0, int(remaining))
     return payload
 
 
@@ -701,11 +699,29 @@ def apply_team_to_idea(request, idea_id):
         return Response({"error": "Only the team leader can apply on behalf of the team."}, status=403)
 
     # Team must have at least 2 members to apply
-    if TeamMember.objects.filter(team=team).count() < 2:
+    team_member_count = TeamMember.objects.filter(team=team).count()
+    if team_member_count < 2:
         return Response({
             "error": "A team must have at least 2 members to apply.",
             "details": "A team must be formed by at least 2 members in order to apply.",
         }, status=status.HTTP_400_BAD_REQUEST)
+
+    # Category team size restrictions: if category has min/max team size, enforce them
+    category = getattr(idea, 'uvt_category', None)
+    if category and getattr(category, 'team_size_restrictions', False):
+        min_size = getattr(category, 'min_team_size', None)
+        max_size = getattr(category, 'max_team_size', None)
+        if min_size is not None and max_size is not None:
+            if team_member_count < min_size:
+                return Response({
+                    "error": f"This category requires teams to have at least {min_size} members to apply. Your team has {team_member_count}.",
+                    "details": f"Minimum team size for this category is {min_size} members.",
+                }, status=status.HTTP_400_BAD_REQUEST)
+            if team_member_count > max_size:
+                return Response({
+                    "error": f"This category allows teams of at most {max_size} members to apply. Your team has {team_member_count}.",
+                    "details": f"Maximum team size for this category is {max_size} members.",
+                }, status=status.HTTP_400_BAD_REQUEST)
     
     # Check if profile is complete (leader)
     is_complete, missing_fields = check_profile_complete(request.user)
@@ -996,23 +1012,23 @@ def check_application_status(request, idea_id):
         payload["user_confirmed_count_in_category"] = _count_user_confirmed_projects_in_category(request.user, cat.id)
     if individual_app and individual_app.status == 'accepted' and getattr(individual_app, 'accepted_at', None):
         cat = getattr(idea, 'uvt_category', None)
-        if cat:
-            hours = getattr(cat, 'acceptance_deadline_hours', None) or 48
-            if hours and hours > 0:
-                from datetime import timedelta
-                deadline = individual_app.accepted_at + timedelta(hours=hours)
-                payload["remaining_seconds"] = max(0, int((deadline - now()).total_seconds()))
+        hours = getattr(cat, 'acceptance_deadline_hours', None) if cat else None
+        hours = hours or 48  # 48h default pentru proiecte home (fără categorie UVT)
+        if hours and hours > 0:
+            from datetime import timedelta
+            deadline = individual_app.accepted_at + timedelta(hours=hours)
+            payload["remaining_seconds"] = max(0, int((deadline - now()).total_seconds()))
     try:
         tm = TeamMember.objects.select_related('team').get(user=request.user)
         team_app = TeamApplication.objects.filter(team=tm.team, idea_post=idea).first()
         if team_app and team_app.status == 'accepted' and getattr(team_app, 'accepted_at', None):
             cat = getattr(idea, 'uvt_category', None)
-            if cat:
-                hours = getattr(cat, 'acceptance_deadline_hours', None) or 48
-                if hours and hours > 0:
-                    from datetime import timedelta
-                    deadline = team_app.accepted_at + timedelta(hours=hours)
-                    payload["team_remaining_seconds"] = max(0, int((deadline - now()).total_seconds()))
+            hours = getattr(cat, 'acceptance_deadline_hours', None) if cat else None
+            hours = hours or 48  # 48h default pentru proiecte home
+            if hours and hours > 0:
+                from datetime import timedelta
+                deadline = team_app.accepted_at + timedelta(hours=hours)
+                payload["team_remaining_seconds"] = max(0, int((deadline - now()).total_seconds()))
     except TeamMember.DoesNotExist:
         pass
     return Response(payload)
