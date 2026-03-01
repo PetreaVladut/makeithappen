@@ -57,6 +57,7 @@ class IdeaApplication(models.Model):
     answers = models.JSONField(blank=True, null=True, default=list)
     applied_at = models.DateTimeField(auto_now_add=True)
     accepted_at = models.DateTimeField(null=True, blank=True, help_text='When the company accepted the application (deadline for confirm starts here)')
+    reminder_24h_sent_at = models.DateTimeField(null=True, blank=True, help_text='When the 24h-before-deadline reminder email was sent')
 
     def __str__(self):
         return f"{self.user.username} applied to {self.idea_post.nume}"
@@ -77,6 +78,7 @@ class TeamApplication(models.Model):
     answers = models.JSONField(blank=True, null=True, default=list)
     applied_at = models.DateTimeField(auto_now_add=True)
     accepted_at = models.DateTimeField(null=True, blank=True, help_text='When the company accepted (deadline for confirm starts here)')
+    reminder_24h_sent_at = models.DateTimeField(null=True, blank=True, help_text='When the 24h-before-deadline reminder email was sent')
 
     class Meta:
         unique_together = ('team', 'idea_post')  # O echipă poate aplica o singură dată la aceeași idee

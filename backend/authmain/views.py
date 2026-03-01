@@ -1278,6 +1278,99 @@ class GetUserDetailsView(APIView):
         })
 
 
+class AdminTeamsStatsView(APIView):
+    """Admin-only: list all teams with application statistics (inscrieri, accepted, etc.)."""
+    permission_classes = [IsAdminOrSubAdmin]
+
+    def get(self, request):
+        from posts.models import Team
+        from applications.models import TeamApplication
+
+        teams = Team.objects.all().order_by('name')
+        data = []
+        for team in teams:
+            members_count = team.members.count()
+            apps = TeamApplication.objects.filter(team=team)
+            total = apps.count()
+            pending = apps.filter(status='pending').count()
+            accepted = apps.filter(status='accepted').count()
+            confirmed = apps.filter(status='confirmed').count()
+            rejected = apps.filter(status='rejected').count()
+            withdrawn = apps.filter(status='withdrawn').count()
+            data.append({
+                'id': team.id,
+                'name': team.name,
+                'code': team.code,
+                'created_at': team.created_at.isoformat() if team.created_at else None,
+                'members_count': members_count,
+                'applications_total': total,
+                'applications_pending': pending,
+                'applications_accepted': accepted,
+                'applications_confirmed': confirmed,
+                'applications_rejected': rejected,
+                'applications_withdrawn': withdrawn,
+            })
+        return Response(data)
+
+
+class AdminTeamDetailView(APIView):
+    """Admin-only: get one team's details — members, applications (where accepted etc.), application history."""
+    permission_classes = [IsAdminOrSubAdmin]
+
+    def get(self, request, team_id):
+        from posts.models import Team
+        from applications.models import TeamApplication, ApplicationHistory
+
+        try:
+            team = Team.objects.get(id=team_id)
+        except Team.DoesNotExist:
+            return Response({"detail": "Team not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        members = []
+        for m in team.members.select_related('user').all():
+            members.append({
+                'user_id': m.user.id,
+                'username': m.user.username,
+                'email': m.user.email or '',
+                'full_name': f"{m.user.first_name or ''} {m.user.last_name or ''}".strip() or m.user.username,
+                'is_leader': m.is_leader,
+                'is_founder': m.is_founder,
+            })
+
+        applications = []
+        for app in TeamApplication.objects.filter(team=team).select_related('idea_post', 'applied_by').order_by('-applied_at'):
+            applications.append({
+                'id': app.id,
+                'idea_post_id': app.idea_post_id,
+                'post_name': app.idea_post.nume,
+                'status': app.status,
+                'applied_at': app.applied_at.isoformat() if app.applied_at else None,
+                'accepted_at': app.accepted_at.isoformat() if app.accepted_at else None,
+                'applied_by': f"{app.applied_by.first_name or ''} {app.applied_by.last_name or ''}".strip() or app.applied_by.username,
+            })
+
+        history = []
+        for h in ApplicationHistory.objects.filter(team=team).select_related('idea_post').order_by('-created_at')[:200]:
+            history.append({
+                'event': h.event,
+                'event_display': dict(ApplicationHistory.EVENT_CHOICES).get(h.event, h.event),
+                'post_name': h.idea_post.nume if h.idea_post_id else None,
+                'idea_post_id': h.idea_post_id,
+                'created_at': h.created_at.isoformat() if h.created_at else None,
+            })
+
+        return Response({
+            'id': team.id,
+            'name': team.name,
+            'code': team.code,
+            'created_at': team.created_at.isoformat() if team.created_at else None,
+            'members_count': len(members),
+            'members': members,
+            'applications': applications,
+            'history': history,
+        })
+
+
 class ResetRoleSelectionView(APIView):
     permission_classes = [IsAdmin]
     

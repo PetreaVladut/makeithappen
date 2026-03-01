@@ -43,6 +43,7 @@ import { authFetch } from '../../../Auth/Utilities/authFetch';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
 import UsersManagement from './UsersManagement';
+import TeamsStatsView from './TeamsStatsView';
 import LogsView from './LogsView';
 import InstitutionsManagement from './InstitutionsManagement';
 import ReportsManagement from './ReportsManagement';
@@ -86,6 +87,7 @@ export default function AdminDashboard() {
     const [manageSettingsDialog, setManageSettingsDialog] = useState({ open: false, category: null });
     const [manageSettingsSaving, setManageSettingsSaving] = useState(false);
     const [collectiveStatusFilter, setCollectiveStatusFilter] = useState('all');
+    const [usersSubTab, setUsersSubTab] = useState(0); // 0 = All users, 1 = Team statistics
 
     const FACULTY_KEYS = Object.keys(UVT_FACULTY_STUDY_YEARS || {});
     const ALL_UVT_VALUE = 'ALL_UVT'; // Category restriction "ALL UVT" = project visible to all UVT students
@@ -1249,7 +1251,20 @@ export default function AdminDashboard() {
                         />
                     </Box>
                 ) : activeTab === 3 ? (
-                    <UsersManagement isReadOnlyAdmin={isReadOnlyAdmin} highlightUserId={location.state?.highlightUserId} />
+                    <Box>
+                        <Tabs
+                            value={usersSubTab}
+                            onChange={(e, v) => setUsersSubTab(v)}
+                            sx={{ borderBottom: 1, borderColor: 'divider', mb: 2, minHeight: 40 }}
+                        >
+                            <Tab label="All users" id="users-tab-0" aria-controls="users-panel-0" />
+                            <Tab label="Team statistics" id="users-tab-1" aria-controls="users-panel-1" />
+                        </Tabs>
+                        {usersSubTab === 0 && (
+                            <UsersManagement isReadOnlyAdmin={isReadOnlyAdmin} highlightUserId={location.state?.highlightUserId} />
+                        )}
+                        {usersSubTab === 1 && <TeamsStatsView />}
+                    </Box>
                 ) : activeTab === 4 ? (
                     <InstitutionsManagement isReadOnlyAdmin={isReadOnlyAdmin} />
                 ) : activeTab === 5 ? (

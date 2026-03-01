@@ -7,6 +7,7 @@ def start_scheduler():
     from .reminders import (
         send_milestone_reminders,
         withdraw_expired_acceptances,
+        send_acceptance_reminder_24h,
         get_seconds_until_next_acceptance_deadline,
     )
 
@@ -21,6 +22,11 @@ def start_scheduler():
         withdraw_expired_acceptances()
     except Exception as e:
         print(f"[Scheduler] Error during startup check (expired acceptances): {e}")
+    print("[Scheduler] Running startup check for 24h acceptance reminders...")
+    try:
+        send_acceptance_reminder_24h()
+    except Exception as e:
+        print(f"[Scheduler] Error during startup check (24h reminders): {e}")
 
     # Loop: sleep until next acceptance deadline (real-time) or 1 hour max, then run both tasks
     max_interval = 3600  # never sleep more than 1 hour (for milestone reminders)
@@ -40,6 +46,10 @@ def start_scheduler():
             withdraw_expired_acceptances()
         except Exception as e:
             print(f"[Scheduler] Error executing expired acceptances check: {e}")
+        try:
+            send_acceptance_reminder_24h()
+        except Exception as e:
+            print(f"[Scheduler] Error executing 24h acceptance reminders: {e}")
         try:
             send_milestone_reminders()
         except Exception as e:

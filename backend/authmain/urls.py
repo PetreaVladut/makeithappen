@@ -3,7 +3,7 @@ from .views import (
     RegisterView, LoginView, MeView, LogoutView, GoogleLoginView,
     UvtDecodeView, UvtLoginView, MicrosoftLoginView, UploadCVView, UserPublicProfileView, 
     AllUsersView, ActivityLogsView, SetRoleView, SendDeleteConfirmationCodeView, 
-    ConfirmDeleteUserView, ResetRoleSelectionView, GetUserDetailsView, 
+    ConfirmDeleteUserView, ResetRoleSelectionView, GetUserDetailsView, AdminTeamsStatsView, AdminTeamDetailView,
     GetInitiatorsListView, InstitutionListView, InstitutionDetailView, 
     InstitutionImportCSVView, InstitutionTypesView,
     ForgotPasswordRequestView, ForgotPasswordConfirmView, ChangePasswordRequestView,
@@ -39,6 +39,8 @@ urlpatterns = [
     path('users/<int:user_id>/confirm-delete/', ConfirmDeleteUserView.as_view(), name='confirm-delete'),
     path('users/<int:user_id>/reset-role-selection/', ResetRoleSelectionView.as_view(), name='reset-role-selection'),
     path('users/<int:user_id>/details/', GetUserDetailsView.as_view(), name='user-details'),
+    path('admin/teams-stats/', AdminTeamsStatsView.as_view(), name='admin-teams-stats'),
+    path('admin/teams-stats/<int:team_id>/', AdminTeamDetailView.as_view(), name='admin-team-detail'),
     path('activity-logs/', ActivityLogsView.as_view(), name='activity-logs'),
     path('set-role/', SetRoleView.as_view(), name='set-role'),
     path('initiators/', GetInitiatorsListView.as_view(), name='initiators-list'),  # For delegate role

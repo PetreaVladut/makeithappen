@@ -114,6 +114,127 @@ def _notify_expired_acceptance_individual(user, project_name):
             print(f"[Scheduler] Error sending expiry email to {user.username}: {e}")
 
 
+def _send_24h_reminder_individual(user, project_name):
+    """Send email and notification: you have 24 hours left to confirm acceptance for project X."""
+    message = (
+        f"You have 24 hours left to confirm your acceptance for the project '{project_name}'. "
+        "Please confirm or refuse the offer before the deadline."
+    )
+    Notification.objects.create(user=user, message=message)
+    if user.email:
+        try:
+            reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
+            extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+            name = get_email_display_name(user)
+            body = make_email_html(
+                f"Hello {name},\n\n{message}\n\n{EMAIL_CLOSING}",
+                footer_text="Acceptance deadline reminder",
+            )
+            msg = EmailMessage(
+                subject=f"Reminder: 24 hours left to confirm – {project_name}",
+                body=body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=[user.email],
+                headers=extra,
+            )
+            msg.content_subtype = 'html'
+            msg.send(fail_silently=True)
+        except Exception as e:
+            print(f"[Scheduler] Error sending 24h reminder email to {user.username}: {e}")
+
+
+def _send_24h_reminder_team(team, project_name):
+    """Send email and notification to each team member: 24 hours left to confirm for project X."""
+    message = (
+        f"Your team has 24 hours left to confirm acceptance for the project '{project_name}'. "
+        "Please confirm or refuse the offer before the deadline."
+    )
+    for member in TeamMember.objects.filter(team=team).select_related('user'):
+        user = member.user
+        Notification.objects.create(user=user, message=message)
+        if user.email:
+            try:
+                reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
+                extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+                name = get_email_display_name(user)
+                body = make_email_html(
+                    f"Hello {name},\n\n{message}\n\n{EMAIL_CLOSING}",
+                    footer_text="Acceptance deadline reminder",
+                )
+                msg = EmailMessage(
+                    subject=f"Reminder: 24 hours left to confirm – {project_name}",
+                    body=body,
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    to=[user.email],
+                    headers=extra,
+                )
+                msg.content_subtype = 'html'
+                msg.send(fail_silently=True)
+            except Exception as e:
+                print(f"[Scheduler] Error sending 24h reminder email to {user.username}: {e}")
+
+
+def send_acceptance_reminder_24h():
+    """
+    For applications with status='accepted' and a category acceptance deadline:
+    when 24 hours or less remain to confirm, send one reminder email (and in-app notification)
+    to the user or to each team member. Only send once per application (reminder_24h_sent_at).
+    """
+    now = timezone.now()
+    window_24h = timedelta(hours=24)
+    count_individual = 0
+    count_team = 0
+
+    # Individual: accepted, has category deadline, reminder not yet sent, deadline in (0, 24h]
+    for app in IdeaApplication.objects.filter(
+        status='accepted',
+        accepted_at__isnull=False,
+        reminder_24h_sent_at__isnull=True,
+    ).select_related('idea_post', 'idea_post__uvt_category', 'user'):
+        idea = app.idea_post
+        cat = getattr(idea, 'uvt_category', None)
+        if not cat:
+            continue
+        hours = getattr(cat, 'acceptance_deadline_hours', None)
+        if hours is None or hours <= 0:
+            continue
+        deadline = app.accepted_at + timedelta(hours=hours)
+        remaining = deadline - now
+        if remaining <= timedelta(0) or remaining > window_24h:
+            continue
+        _send_24h_reminder_individual(app.user, idea.nume)
+        app.reminder_24h_sent_at = now
+        app.save(update_fields=['reminder_24h_sent_at'])
+        count_individual += 1
+        print(f"[Scheduler] Sent 24h reminder to {app.user.username} for project '{idea.nume}'.")
+
+    # Team: same logic
+    for app in TeamApplication.objects.filter(
+        status='accepted',
+        accepted_at__isnull=False,
+        reminder_24h_sent_at__isnull=True,
+    ).select_related('idea_post', 'idea_post__uvt_category', 'team'):
+        idea = app.idea_post
+        cat = getattr(idea, 'uvt_category', None)
+        if not cat:
+            continue
+        hours = getattr(cat, 'acceptance_deadline_hours', None)
+        if hours is None or hours <= 0:
+            continue
+        deadline = app.accepted_at + timedelta(hours=hours)
+        remaining = deadline - now
+        if remaining <= timedelta(0) or remaining > window_24h:
+            continue
+        _send_24h_reminder_team(app.team, idea.nume)
+        app.reminder_24h_sent_at = now
+        app.save(update_fields=['reminder_24h_sent_at'])
+        count_team += 1
+        print(f"[Scheduler] Sent 24h reminder to team {app.team.name} for project '{idea.nume}'.")
+
+    if count_individual or count_team:
+        print(f"[Scheduler] 24h acceptance reminders: {count_individual} individual, {count_team} team.")
+
+
 def _notify_expired_acceptance_team(team, project_name):
     """Notify and email each team member when their team application is auto-withdrawn (not accepted in time)."""
     message = (
