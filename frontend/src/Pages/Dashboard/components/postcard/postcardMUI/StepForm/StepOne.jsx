@@ -315,36 +315,56 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode, uvtCategories: u
                             onClick={() => setData({ ...data, is_uvt_collective: !data.is_uvt_collective })}
                             sx={{
                                 display: 'inline-flex',
+                                flexDirection: 'column',
                                 alignItems: 'center',
                                 gap: 0.5,
-                                mt: 1,
+                                mt: 1.5,
                                 cursor: 'pointer',
-                                transition: 'all 0.2s ease',
+                                px: 2.5,
+                                py: 1.25,
+                                borderRadius: 2,
+                                bgcolor: data.is_uvt_collective ? 'rgba(61,170,74,0.15)' : 'rgba(33,150,243,0.08)',
+                                border: data.is_uvt_collective ? '1px solid rgba(61,170,74,0.4)' : '1px solid rgba(33,150,243,0.25)',
+                                transition: 'all 0.25s ease',
+                                '&:hover': {
+                                    bgcolor: data.is_uvt_collective ? 'rgba(61,170,74,0.22)' : 'rgba(33,150,243,0.15)',
+                                    border: data.is_uvt_collective ? '1px solid rgba(61,170,74,0.6)' : '1px solid rgba(33,150,243,0.4)',
+                                },
                             }}
                         >
-                            <Checkbox
-                                size="small"
-                                checked={data.is_uvt_collective || false}
-                                onChange={(e) => setData({ ...data, is_uvt_collective: e.target.checked })}
-                                sx={{
-                                    p: 0,
-                                    color: 'rgba(255,255,255,0.7)',
-                                    '&.Mui-checked': {
-                                        color: '#3daa4a',
-                                    }
-                                }}
-                            />
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                                <SchoolIcon sx={{ fontSize: 20, color: data.is_uvt_collective ? '#81c784' : '#64b5f6', transition: 'color 0.2s ease' }} />
+                                <Typography
+                                    variant="subtitle2"
+                                    sx={{
+                                        color: data.is_uvt_collective ? '#81c784' : '#90caf9',
+                                        fontWeight: 700,
+                                        fontSize: '0.95rem',
+                                        letterSpacing: 0.3,
+                                        transition: 'color 0.2s ease',
+                                    }}
+                                >
+                                    UVT Project
+                                </Typography>
+                                <Checkbox
+                                    size="small"
+                                    checked={data.is_uvt_collective || false}
+                                    onChange={(e) => setData({ ...data, is_uvt_collective: e.target.checked })}
+                                    sx={{
+                                        p: 0,
+                                        color: 'rgba(255,255,255,0.7)',
+                                        '&.Mui-checked': { color: '#3daa4a' },
+                                    }}
+                                />
+                            </Box>
                             <Typography
-                                variant="body2"
+                                variant="caption"
                                 sx={{
-                                    color: 'white',
-                                    fontStyle: 'normal',
-                                    fontSize: '0.85rem',
-                                    fontWeight: 400,
-                                    ml: 0.5
+                                    color: 'rgba(255,255,255,0.5)',
+                                    fontSize: '0.75rem',
                                 }}
                             >
-                                Check this if you want to restrict this project for UVT Students
+                                Check this to include your project in the UVT collective projects list
                             </Typography>
                         </Box>
                     )}
