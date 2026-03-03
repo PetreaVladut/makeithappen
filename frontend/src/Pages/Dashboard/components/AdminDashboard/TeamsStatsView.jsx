@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
     Box,
     Typography,
@@ -11,6 +11,7 @@ import {
     TableHead,
     TableRow,
     TablePagination,
+    TableSortLabel,
     Chip,
     TextField,
     InputAdornment,
@@ -47,6 +48,33 @@ export default function TeamsStatsView() {
     const [page, setPage] = useState(0);
     const [rowsPerPage, setRowsPerPage] = useState(10);
     const [detailDialog, setDetailDialog] = useState({ open: false, teamId: null, data: null, loading: false });
+    const [orderBy, setOrderBy] = useState('name');
+    const [order, setOrder] = useState('asc');
+
+    const handleSort = (column) => {
+        if (orderBy === column) {
+            setOrder(order === 'asc' ? 'desc' : 'asc');
+        } else {
+            setOrderBy(column);
+            setOrder('asc');
+        }
+    };
+
+    const sortedTeams = useMemo(() => {
+        const sorted = [...filteredTeams];
+        sorted.sort((a, b) => {
+            let aVal = a[orderBy];
+            let bVal = b[orderBy];
+            if (typeof aVal === 'string') aVal = (aVal || '').toLowerCase();
+            if (typeof bVal === 'string') bVal = (bVal || '').toLowerCase();
+            aVal = aVal ?? 0;
+            bVal = bVal ?? 0;
+            if (aVal < bVal) return order === 'asc' ? -1 : 1;
+            if (aVal > bVal) return order === 'asc' ? 1 : -1;
+            return 0;
+        });
+        return sorted;
+    }, [filteredTeams, orderBy, order]);
 
     const fetchTeams = async (showLoading = true) => {
         if (showLoading) setLoading(true);
@@ -216,19 +244,31 @@ export default function TeamsStatsView() {
                 <Table size="small">
                     <TableHead>
                         <TableRow sx={{ bgcolor: 'action.hover' }}>
-                            <TableCell>Team</TableCell>
-                            <TableCell align="center">Members</TableCell>
-                            <TableCell align="center">Total applications</TableCell>
-                            <TableCell align="center">Pending</TableCell>
-                            <TableCell align="center">Accepted</TableCell>
-                            <TableCell align="center">Confirmed</TableCell>
-                            <TableCell align="center">Rejected</TableCell>
-                            <TableCell align="center">Withdrawn</TableCell>
+                            {[
+                                { id: 'name', label: 'Team', align: 'left' },
+                                { id: 'members_count', label: 'Members', align: 'center' },
+                                { id: 'applications_total', label: 'Total applications', align: 'center' },
+                                { id: 'applications_pending', label: 'Pending', align: 'center' },
+                                { id: 'applications_accepted', label: 'Accepted', align: 'center' },
+                                { id: 'applications_confirmed', label: 'Confirmed', align: 'center' },
+                                { id: 'applications_rejected', label: 'Rejected', align: 'center' },
+                                { id: 'applications_withdrawn', label: 'Withdrawn', align: 'center' },
+                            ].map((col) => (
+                                <TableCell key={col.id} align={col.align} sortDirection={orderBy === col.id ? order : false}>
+                                    <TableSortLabel
+                                        active={orderBy === col.id}
+                                        direction={orderBy === col.id ? order : 'asc'}
+                                        onClick={() => handleSort(col.id)}
+                                    >
+                                        {col.label}
+                                    </TableSortLabel>
+                                </TableCell>
+                            ))}
                             <TableCell align="center">Actions</TableCell>
                         </TableRow>
                     </TableHead>
                     <TableBody>
-                        {filteredTeams
+                        {sortedTeams
                             .slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
                             .map((team) => (
                                 <TableRow key={team.id} hover>
@@ -309,7 +349,7 @@ export default function TeamsStatsView() {
                     onPageChange={handleChangePage}
                     rowsPerPage={rowsPerPage}
                     onRowsPerPageChange={handleChangeRowsPerPage}
-                    rowsPerPageOptions={[5, 10, 25, 50]}
+                    rowsPerPageOptions={[5, 10, 25, 50, 100, 150, 200]}
                 />
             </TableContainer>
 

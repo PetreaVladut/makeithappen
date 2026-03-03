@@ -1,0 +1,616 @@
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import {
+    Box,
+    Typography,
+    CircularProgress,
+    Card,
+    CardContent,
+    Grid,
+    Button,
+    FormControl,
+    Dialog,
+    DialogTitle,
+    DialogContent,
+    DialogActions,
+    FormControlLabel,
+    Checkbox,
+    Radio,
+    RadioGroup,
+    Stack,
+    Accordion,
+    AccordionSummary,
+    AccordionDetails,
+    Chip,
+    Paper,
+    Autocomplete,
+    TextField,
+    Tooltip,
+} from '@mui/material';
+import FileDownloadIcon from '@mui/icons-material/FileDownload';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import AssignmentIcon from '@mui/icons-material/Assignment';
+import RefreshOutlinedIcon from '@mui/icons-material/RefreshOutlined';
+import PersonIcon from '@mui/icons-material/Person';
+import GroupsIcon from '@mui/icons-material/Groups';
+import FolderIcon from '@mui/icons-material/Folder';
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import { authFetch } from '../../Auth/Utilities/authFetch';
+import ApplicantsInfoPanel from './AdminDashboard/ApplicantsInfoPanel';
+
+const STATUS_OPTIONS = ['pending', 'accepted', 'confirmed', 'rejected', 'withdrawn'];
+
+const panelGradient = 'linear-gradient(160deg, rgba(28, 40, 58, 0.98) 0%, rgba(22, 32, 48, 0.98) 100%)';
+const panelBorder = '1px solid rgba(255,255,255,0.08)';
+const panelShadow = '0 24px 64px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,255,255,0.06)';
+const accentBlue = 'rgba(33, 150, 243, 0.9)';
+const textPrimary = '#fff';
+const textSecondary = 'rgba(255,255,255,0.65)';
+const statusRows = [
+    { key: 'pending', label: 'Pending', dot: '#ff9800' },
+    { key: 'accepted', label: 'Accepted', dot: '#2196f3' },
+    { key: 'confirmed', label: 'Confirmed', dot: '#4caf50' },
+    { key: 'rejected', label: 'Rejected', dot: '#f44336' },
+    { key: 'withdrawn', label: 'Withdrawn', dot: '#78909c' },
+];
+
+function RegistrationsProjectPanel({ projectId, projectName, onRefresh, glassDesign }) {
+    return (
+        <Box sx={{ py: 0.5 }}>
+            <ApplicantsInfoPanel projectId={projectId} readOnly={false} onParticipantsChange={onRefresh} glassDesign={glassDesign} />
+        </Box>
+    );
+}
+
+export default function RegistrationsView({ userRole }) {
+    const isAdmin = userRole === 'admin' || userRole === 'sub_admin';
+
+    const [data, setData] = useState({ projects: [], registrations: [] });
+    const [loading, setLoading] = useState(true);
+    const [refreshLoading, setRefreshLoading] = useState(false);
+    const [exportDialogOpen, setExportDialogOpen] = useState(false);
+    const [exportStatuses, setExportStatuses] = useState([...STATUS_OPTIONS]);
+    const [exportType, setExportType] = useState('all');
+    const [exportLoading, setExportLoading] = useState(false);
+
+    const [initiators, setInitiators] = useState([]);
+    const [viewAsUser, setViewAsUser] = useState(null);
+    const [initiatorsLoading, setInitiatorsLoading] = useState(false);
+
+    useEffect(() => {
+        if (!isAdmin) return;
+        setInitiatorsLoading(true);
+        authFetch('/applications/initiators-list/', { method: 'GET' })
+            .then((res) => res.ok ? res.json() : { initiators: [] })
+            .then((json) => setInitiators(json.initiators || []))
+            .catch(() => {})
+            .finally(() => setInitiatorsLoading(false));
+    }, [isAdmin]);
+
+    const viewAsParam = viewAsUser ? `?view_as=${viewAsUser.id}` : '';
+
+    const fetchRegistrations = useCallback((setLoadingFn) => {
+        setLoadingFn(true);
+        const url = `/applications/initiator-registrations/${viewAsParam}`;
+        return authFetch(url, { method: 'GET' })
+            .then((res) => {
+                if (!res.ok) throw new Error('Failed to load');
+                return res.json();
+            })
+            .then((json) => {
+                setData({
+                    projects: json.projects || [],
+                    registrations: json.registrations || [],
+                    total_individual_applications: json.total_individual_applications ?? 0,
+                    total_team_applications: json.total_team_applications ?? 0,
+                });
+            })
+            .catch(() => setData({ projects: [], registrations: [] }))
+            .finally(() => setLoadingFn(false));
+    }, [viewAsParam]);
+
+    useEffect(() => {
+        fetchRegistrations(setLoading);
+    }, [fetchRegistrations]);
+
+    const onProjectParticipantsChange = (change) => {
+        if (!change || !change.projectId) {
+            fetchRegistrations(setRefreshLoading);
+            return;
+        }
+
+        const { projectId, applicationType, accountId, oldStatus, newStatus } = change;
+        setData((prev) => {
+            const updatedProjects = (prev.projects || []).map((p) => {
+                if (p.id !== projectId) return p;
+                const prefix = applicationType === 'individual' ? 'individual_' : 'team_';
+                const next = { ...p };
+                if (oldStatus) {
+                    const fromKey = `${prefix}${oldStatus}`;
+                    if (fromKey in next && typeof next[fromKey] === 'number' && next[fromKey] > 0) {
+                        next[fromKey] -= 1;
+                    }
+                }
+                const toKey = `${prefix}${newStatus}`;
+                if (toKey in next) {
+                    next[toKey] = (next[toKey] || 0) + 1;
+                }
+                return next;
+            });
+
+            const updatedRegistrations = (prev.registrations || []).map((r) => {
+                if (r.project_id !== projectId) return r;
+                if (applicationType === 'individual' && r.user_id === accountId) {
+                    return { ...r, Status: newStatus };
+                }
+                if (applicationType === 'team' && r.team_id === accountId) {
+                    return { ...r, Status: newStatus };
+                }
+                return r;
+            });
+
+            return {
+                ...prev,
+                projects: updatedProjects,
+                registrations: updatedRegistrations,
+            };
+        });
+    };
+
+    const stats = useMemo(() => {
+        const projs = data.projects || [];
+        const regs = data.registrations || [];
+        const pendingIndividuals = projs.reduce((s, p) => s + (p.individual_pending || 0), 0);
+        const pendingTeams = projs.reduce((s, p) => s + (p.team_pending || 0), 0);
+        const acceptedIndividuals = projs.reduce((s, p) => s + (p.individual_accepted || 0), 0);
+        const acceptedTeams = projs.reduce((s, p) => s + (p.team_accepted || 0), 0);
+        const confirmedIndividuals = projs.reduce((s, p) => s + (p.individual_confirmed || 0), 0);
+        const confirmedTeams = projs.reduce((s, p) => s + (p.team_confirmed || 0), 0);
+        const rejectedIndividuals = projs.reduce((s, p) => s + (p.individual_rejected || 0), 0);
+        const rejectedTeams = projs.reduce((s, p) => s + (p.team_rejected || 0), 0);
+        const withdrawnIndividuals = projs.reduce((s, p) => s + (p.individual_withdrawn || 0), 0);
+        const withdrawnTeams = projs.reduce((s, p) => s + (p.team_withdrawn || 0), 0);
+        return {
+            projects: projs.length,
+            pending: regs.filter((r) => (r.Status || '').toLowerCase() === 'pending').length,
+            accepted: regs.filter((r) => (r.Status || '').toLowerCase() === 'accepted').length,
+            confirmed: regs.filter((r) => (r.Status || '').toLowerCase() === 'confirmed').length,
+            rejected: regs.filter((r) => (r.Status || '').toLowerCase() === 'rejected').length,
+            withdrawn: regs.filter((r) => (r.Status || '').toLowerCase() === 'withdrawn').length,
+            pendingIndividuals,
+            pendingTeams,
+            acceptedIndividuals,
+            acceptedTeams,
+            confirmedIndividuals,
+            confirmedTeams,
+            rejectedIndividuals,
+            rejectedTeams,
+            withdrawnIndividuals,
+            withdrawnTeams,
+            individual: regs.filter((r) => (r['Application type'] || '').toLowerCase() === 'individual').length,
+            team: regs.filter((r) => (r['Application type'] || '').toLowerCase() === 'team').length,
+            uniqueTeamPeople: new Set(regs.filter((r) => (r['Application type'] || '').toLowerCase() === 'team').map((r) => r.user_id)).size,
+            uniqueTotalPeople: new Set(regs.map((r) => r.user_id).filter(Boolean)).size,
+            uniqueConfirmedPeople: new Set(regs.filter((r) => (r.Status || '').toLowerCase() === 'confirmed').map((r) => r.user_id).filter(Boolean)).size,
+        };
+    }, [data.projects, data.registrations]);
+
+    const handleExport = () => {
+        setExportLoading(true);
+        const params = new URLSearchParams();
+        if (exportType !== 'all') params.set('application_type', exportType);
+        if (exportStatuses.length && exportStatuses.length < STATUS_OPTIONS.length) params.set('status', exportStatuses.join(','));
+        if (viewAsUser) params.set('view_as', viewAsUser.id);
+        const query = params.toString();
+        const url = `/applications/initiator-registrations-export/${query ? '?' + query : ''}`;
+        authFetch(url, { method: 'GET' })
+            .then((res) => {
+                if (!res.ok) return res.json().then((err) => Promise.reject(err));
+                return res.blob();
+            })
+            .then((blob) => {
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = 'registrations_all_projects.xlsx';
+                a.click();
+                URL.revokeObjectURL(a.href);
+                setExportDialogOpen(false);
+            })
+            .catch(() => {})
+            .finally(() => setExportLoading(false));
+    };
+
+    if (loading) {
+        return (
+            <Box display="flex" justifyContent="center" alignItems="center" minHeight={320}>
+                <CircularProgress sx={{ color: accentBlue }} />
+            </Box>
+        );
+    }
+
+    const totalTeams = data.total_team_applications ?? 0;
+    const totalIndividuals = data.total_individual_applications ?? 0;
+    const totalPeopleInTeams = stats.uniqueTeamPeople;
+
+    return (
+        <Box sx={{ width: '100%', px: { xs: 1.5, sm: 2 }, py: 2 }}>
+            {/* Header + stats panel — Report a problem style */}
+            <Paper
+                elevation={0}
+                sx={{
+                    p: { xs: 1.5, sm: 2.5 },
+                    mb: 3,
+                    borderRadius: 3,
+                    background: panelGradient,
+                    backdropFilter: 'blur(20px)',
+                    boxShadow: panelShadow,
+                    border: panelBorder,
+                }}
+            >
+                <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'center' }} justifyContent="space-between" gap={2} sx={{ mb: 2 }}>
+                    <Stack direction="row" alignItems="center" gap={1.5}>
+                        <AssignmentIcon sx={{ color: accentBlue, fontSize: 32 }} />
+                        <Box>
+                            <Typography variant="h6" fontWeight={600} sx={{ color: textPrimary }}>
+                                Registrations
+                            </Typography>
+                            <Typography variant="body2" sx={{ color: textSecondary }}>
+                                Overview of your published projects. Expand a project to view participants, Accept/Reject, CVs and export.
+                            </Typography>
+                        </Box>
+                    </Stack>
+                    <Stack direction="row" spacing={1}>
+                        <Button
+                            variant="outlined"
+                            size="small"
+                            startIcon={refreshLoading ? <CircularProgress size={16} sx={{ color: 'inherit' }} /> : <RefreshOutlinedIcon />}
+                            onClick={() => onProjectParticipantsChange(undefined)}
+                            sx={{
+                                textTransform: 'none',
+                                borderRadius: 2,
+                                color: textSecondary,
+                                borderColor: 'rgba(255,255,255,0.3)',
+                                '&:hover': { borderColor: 'rgba(255,255,255,0.6)', bgcolor: 'rgba(255,255,255,0.06)' },
+                            }}
+                            disabled={refreshLoading}
+                        >
+                            {refreshLoading ? 'Refreshing…' : 'Refresh'}
+                        </Button>
+                        <Button
+                            variant="contained"
+                            startIcon={<FileDownloadIcon />}
+                            onClick={() => setExportDialogOpen(true)}
+                            sx={{
+                                flexShrink: 0,
+                                textTransform: 'none',
+                                borderRadius: 2,
+                                px: 2.5,
+                                boxShadow: '0 4px 14px rgba(33, 150, 243, 0.35)',
+                                '&:hover': { boxShadow: '0 6px 20px rgba(33, 150, 243, 0.4)' },
+                            }}
+                        >
+                            Export all (Excel)
+                        </Button>
+                    </Stack>
+                </Stack>
+
+                {isAdmin && (
+                    <Box sx={{ mb: 2, p: { xs: 1, sm: 1.5 }, borderRadius: 2, border: '1px solid rgba(33,150,243,0.2)', bgcolor: 'rgba(33,150,243,0.05)' }}>
+                        <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'center' }} gap={1}>
+                            <Stack direction="row" alignItems="center" gap={1}>
+                                <VisibilityIcon sx={{ color: accentBlue, fontSize: 20 }} />
+                                <Typography variant="body2" fontWeight={500} sx={{ color: textSecondary, whiteSpace: 'nowrap' }}>
+                                    View as:
+                                </Typography>
+                            </Stack>
+                            <Autocomplete
+                                size="small"
+                                options={initiators}
+                                getOptionLabel={(opt) => `${opt.name} (${opt.email})`}
+                                value={viewAsUser}
+                                onChange={(_, newVal) => setViewAsUser(newVal)}
+                                loading={initiatorsLoading}
+                                isOptionEqualToValue={(opt, val) => opt.id === val.id}
+                                sx={{
+                                    flex: 1, minWidth: 0, maxWidth: { sm: 450 },
+                                    '& .MuiAutocomplete-endAdornment': { right: 10, top: '50%', transform: 'translateY(-50%)' },
+                                    '& .MuiAutocomplete-popupIndicator': { color: textSecondary, bgcolor: 'transparent !important', border: 'none', boxShadow: 'none', p: 0.25, '&:hover': { color: textPrimary } },
+                                    '& .MuiAutocomplete-clearIndicator': { color: textSecondary, bgcolor: 'transparent !important', border: 'none', boxShadow: 'none', p: 0.25, '&:hover': { color: textPrimary } },
+                                    '& .MuiIconButton-root': { bgcolor: 'transparent !important', border: 'none !important', boxShadow: 'none !important' },
+                                }}
+                                renderInput={(params) => (
+                                    <TextField
+                                        {...params}
+                                        placeholder="Select an initiator…"
+                                        variant="outlined"
+                                        sx={{
+                                            '& .MuiOutlinedInput-root': {
+                                                color: textPrimary,
+                                                pr: '36px !important',
+                                                '& fieldset': { borderColor: 'rgba(255,255,255,0.15)' },
+                                                '&:hover fieldset': { borderColor: 'rgba(255,255,255,0.3)' },
+                                                '&.Mui-focused fieldset': { borderColor: accentBlue },
+                                            },
+                                            '& .MuiInputBase-input::placeholder': { color: textSecondary, opacity: 1 },
+                                        }}
+                                    />
+                                )}
+                                renderOption={(props, opt) => (
+                                    <li {...props} key={opt.id}>
+                                        <Box>
+                                            <Typography variant="body2" fontWeight={500}>{opt.name}</Typography>
+                                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>{opt.email}</Typography>
+                                        </Box>
+                                    </li>
+                                )}
+                            />
+                            {viewAsUser && (
+                                <Chip
+                                    label={`Viewing as: ${viewAsUser.name}`}
+                                    size="small"
+                                    onDelete={() => setViewAsUser(null)}
+                                    sx={{ bgcolor: 'rgba(33,150,243,0.15)', color: '#90caf9', '& .MuiChip-deleteIcon': { color: 'rgba(144,202,249,0.6)', '&:hover': { color: '#90caf9' } } }}
+                                />
+                            )}
+                        </Stack>
+                    </Box>
+                )}
+
+                <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+                    {/* Individual applicants */}
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Box sx={{ borderRadius: 2, border: '1px solid rgba(156,39,176,0.3)', bgcolor: 'rgba(156,39,176,0.06)', p: 2, height: '100%' }}>
+                            <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1.5 }}>
+                                <PersonIcon sx={{ color: '#ce93d8', fontSize: 22 }} />
+                                <Typography variant="subtitle2" fontWeight={600} sx={{ color: textPrimary }}>Individual applicants</Typography>
+                                <Typography variant="h5" fontWeight={700} sx={{ color: '#ce93d8', ml: 'auto' }}>{totalIndividuals}</Typography>
+                            </Stack>
+                            <Stack spacing={0.5}>
+                                {statusRows.map(({ key, label, dot }) => (
+                                    <Stack key={key} direction="row" alignItems="center" sx={{ px: 0.5 }}>
+                                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: dot, mr: 1, flexShrink: 0 }} />
+                                        <Typography variant="caption" sx={{ color: textSecondary, flex: 1 }}>{label}</Typography>
+                                        <Typography variant="body2" fontWeight={600} sx={{ color: textPrimary }}>{stats[`${key}Individuals`]}</Typography>
+                                    </Stack>
+                                ))}
+                            </Stack>
+                        </Box>
+                    </Box>
+
+                    {/* Team applicants */}
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Box sx={{ borderRadius: 2, border: '1px solid rgba(33,150,243,0.3)', bgcolor: 'rgba(33,150,243,0.06)', p: 2, height: '100%' }}>
+                            <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 0.5 }}>
+                                <GroupsIcon sx={{ color: '#64b5f6', fontSize: 22 }} />
+                                <Typography variant="subtitle2" fontWeight={600} sx={{ color: textPrimary }}>Team applicants</Typography>
+                                <Typography variant="h5" fontWeight={700} sx={{ color: '#64b5f6', ml: 'auto' }}>{totalTeams}</Typography>
+                            </Stack>
+                            <Typography variant="caption" sx={{ color: textSecondary, display: 'block', mb: 1.5 }}>
+                                {totalPeopleInTeams} {totalPeopleInTeams === 1 ? 'person' : 'people'} total across all teams
+                            </Typography>
+                            <Stack spacing={0.5}>
+                                {statusRows.map(({ key, label, dot }) => (
+                                    <Stack key={key} direction="row" alignItems="center" sx={{ px: 0.5 }}>
+                                        <Box sx={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: dot, mr: 1, flexShrink: 0 }} />
+                                        <Typography variant="caption" sx={{ color: textSecondary, flex: 1 }}>{label}</Typography>
+                                        <Typography variant="body2" fontWeight={600} sx={{ color: textPrimary }}>{stats[`${key}Teams`]}</Typography>
+                                    </Stack>
+                                ))}
+                            </Stack>
+                        </Box>
+                    </Box>
+
+                    {/* Combined overview */}
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                        <Box sx={{ borderRadius: 2, border: '1px solid rgba(255,255,255,0.12)', bgcolor: 'rgba(255,255,255,0.04)', p: 2, height: '100%', display: 'flex', flexDirection: 'column' }}>
+                            <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1.5 }}>
+                                <FolderIcon sx={{ color: '#64b5f6', fontSize: 22 }} />
+                                <Typography variant="subtitle2" fontWeight={600} sx={{ color: textPrimary }}>Overview</Typography>
+                            </Stack>
+
+                            <Stack spacing={1} sx={{ flex: 1 }}>
+                                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ px: 0.5 }}>
+                                    <Typography variant="caption" sx={{ color: textSecondary }}>Projects</Typography>
+                                    <Typography variant="body2" fontWeight={700} sx={{ color: '#64b5f6' }}>{stats.projects}</Typography>
+                                </Stack>
+                                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ px: 0.5 }}>
+                                    <Typography variant="caption" sx={{ color: textSecondary }}>Total registrations</Typography>
+                                    <Typography variant="body2" fontWeight={700} sx={{ color: textPrimary }}>{totalIndividuals + totalTeams}</Typography>
+                                </Stack>
+                                <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ px: 0.5 }}>
+                                    <Typography variant="caption" sx={{ color: textSecondary }}>Unique people</Typography>
+                                    <Typography variant="body2" fontWeight={700} sx={{ color: textPrimary }}>{stats.uniqueTotalPeople}</Typography>
+                                </Stack>
+
+                                <Box sx={{ borderTop: '1px solid rgba(255,255,255,0.08)', pt: 1, mt: 'auto' }}>
+                                    <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ px: 0.5, mb: 0.5 }}>
+                                        <Typography variant="caption" sx={{ color: '#81c784' }}>Confirmed people</Typography>
+                                        <Typography variant="body2" fontWeight={700} sx={{ color: '#81c784' }}>{stats.uniqueConfirmedPeople}</Typography>
+                                    </Stack>
+                                    {stats.uniqueTotalPeople > 0 && (
+                                        <Box sx={{ mx: 0.5, height: 6, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+                                            <Box sx={{ height: '100%', borderRadius: 3, bgcolor: '#4caf50', width: `${Math.round((stats.uniqueConfirmedPeople / stats.uniqueTotalPeople) * 100)}%`, transition: 'width 0.3s ease' }} />
+                                        </Box>
+                                    )}
+                                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.4)', display: 'block', mt: 0.5, px: 0.5, fontSize: '0.65rem' }}>
+                                        Withdrawn includes auto-withdrawn (accepted elsewhere)
+                                    </Typography>
+                                </Box>
+                            </Stack>
+                        </Box>
+                    </Box>
+                </Stack>
+            </Paper>
+
+            <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1.5, display: 'block', color: textSecondary }}>
+                By project
+            </Typography>
+            {(data.projects || []).length === 0 ? (
+                <Paper
+                    elevation={0}
+                    sx={{
+                        p: 3,
+                        textAlign: 'center',
+                        borderRadius: 3,
+                        background: panelGradient,
+                        border: panelBorder,
+                        boxShadow: panelShadow,
+                    }}
+                >
+                    <Typography variant="body2" sx={{ color: textSecondary }}>No published projects.</Typography>
+                </Paper>
+            ) : (
+                <Stack spacing={1.5}>
+                    {(data.projects || []).map((p) => (
+                        <Accordion
+                            key={p.id}
+                            disableGutters
+                            sx={{
+                                borderRadius: 2,
+                                '&:before': { display: 'none' },
+                                overflow: 'hidden',
+                                background: panelGradient,
+                                border: panelBorder,
+                                boxShadow: '0 8px 32px rgba(0,0,0,0.3), 0 0 0 1px rgba(255,255,255,0.05)',
+                                '&.Mui-expanded': { my: 0, mt: 0 },
+                            }}
+                            TransitionProps={{ unmountOnExit: true }}
+                        >
+                            <AccordionSummary
+                                expandIcon={<ExpandMoreIcon sx={{ color: textSecondary }} />}
+                                sx={{
+                                    minHeight: { xs: 'auto', md: 56 },
+                                    bgcolor: 'rgba(255,255,255,0.04)',
+                                    borderBottom: '1px solid rgba(255,255,255,0.06)',
+                                    px: { xs: 1.5, md: 2 },
+                                    '& .MuiAccordionSummary-content': {
+                                        my: { xs: 1, md: 1.5 },
+                                        flexDirection: { xs: 'column', md: 'row' },
+                                        alignItems: { xs: 'flex-start', md: 'center' },
+                                        justifyContent: 'space-between',
+                                        width: '100%',
+                                        minWidth: 0,
+                                        gap: { xs: 0.75, md: 0 },
+                                    },
+                                }}
+                            >
+                                <Stack direction="row" alignItems="center" gap={1} sx={{ minWidth: 0, mr: { md: 1 }, flex: { md: 1 }, width: { xs: '100%', md: 'auto' } }}>
+                                    <Typography fontWeight={600} sx={{ color: textPrimary, minWidth: 0, lineHeight: 1.3, fontSize: { xs: '0.85rem', md: '1rem' } }} variant="subtitle1">
+                                        {p.name || `Project #${p.id}`}
+                                    </Typography>
+                                    {p.max_people > 0 && (
+                                        <Tooltip title="Confirmed participants" arrow placement="top">
+                                            <Chip
+                                                size="small"
+                                                label={`${p.confirmed_people || 0} / ${p.max_people}`}
+                                                sx={{
+                                                    flexShrink: 0,
+                                                    height: 22,
+                                                    fontSize: '0.72rem',
+                                                    fontWeight: 600,
+                                                    bgcolor: (p.confirmed_people || 0) >= p.max_people ? 'rgba(76,175,80,0.25)' : 'rgba(255,255,255,0.08)',
+                                                    color: (p.confirmed_people || 0) >= p.max_people ? '#81c784' : textSecondary,
+                                                    border: (p.confirmed_people || 0) >= p.max_people ? '1px solid rgba(76,175,80,0.4)' : '1px solid rgba(255,255,255,0.12)',
+                                                }}
+                                            />
+                                        </Tooltip>
+                                    )}
+                                </Stack>
+                                <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" flexShrink={0} sx={{ pr: 1, rowGap: 0.5 }}>
+                                    {[
+                                        { label: 'P', full: 'Pending', val: (p.individual_pending || 0) + (p.team_pending || 0), bg: 'rgba(255,152,0,0.35)', border: 'rgba(255,152,0,0.5)' },
+                                        { label: 'A', full: 'Accepted', val: (p.individual_accepted || 0) + (p.team_accepted || 0), bg: 'rgba(33,150,243,0.35)', border: 'rgba(33,150,243,0.5)' },
+                                        { label: 'C', full: 'Confirmed', val: (p.individual_confirmed || 0) + (p.team_confirmed || 0), bg: 'rgba(76,175,80,0.35)', border: 'rgba(76,175,80,0.5)' },
+                                        { label: 'R', full: 'Rejected', val: (p.individual_rejected || 0) + (p.team_rejected || 0), bg: 'rgba(244,67,54,0.35)', border: 'rgba(244,67,54,0.5)' },
+                                        { label: 'W', full: 'Withdrawn', val: (p.individual_withdrawn || 0) + (p.team_withdrawn || 0), bg: 'rgba(96,125,139,0.3)', border: 'rgba(96,125,139,0.45)' },
+                                    ].map((t) => (
+                                        <Box key={t.label} component="span" sx={{
+                                            px: { xs: 0.6, md: 1 }, py: 0.35, borderRadius: 1,
+                                            fontSize: { xs: '0.65rem', md: '0.75rem' },
+                                            color: 'rgba(255,255,255,0.95)', backgroundColor: t.bg, border: `1px solid ${t.border}`,
+                                            whiteSpace: 'nowrap',
+                                        }}>
+                                            <Box component="span" sx={{ fontWeight: 700, display: { xs: 'inline', md: 'none' } }}>{t.label}:</Box>
+                                            <Box component="span" sx={{ fontWeight: 700, display: { xs: 'none', md: 'inline' } }}>{t.full}:</Box>
+                                            {' '}{t.val}
+                                        </Box>
+                                    ))}
+                                </Stack>
+                            </AccordionSummary>
+                            <AccordionDetails sx={{ pt: 0, pb: 2, px: { xs: 1, md: 2 }, bgcolor: 'rgba(0,0,0,0.2)' }}>
+                                <RegistrationsProjectPanel
+                                    projectId={p.id}
+                                    projectName={p.name || `#${p.id}`}
+                                    onRefresh={onProjectParticipantsChange}
+                                    glassDesign
+                                />
+                            </AccordionDetails>
+                        </Accordion>
+                    ))}
+                </Stack>
+            )}
+
+            <Dialog
+                open={exportDialogOpen}
+                onClose={() => setExportDialogOpen(false)}
+                maxWidth="sm"
+                fullWidth
+                PaperProps={{
+                    sx: {
+                        borderRadius: 3,
+                        overflow: 'hidden',
+                        background: panelGradient,
+                        backdropFilter: 'blur(20px)',
+                        boxShadow: panelShadow,
+                        border: panelBorder,
+                    },
+                }}
+                slotProps={{ backdrop: { sx: { backdropFilter: 'blur(6px)', bgcolor: 'rgba(0,0,0,0.4)' } } }}
+            >
+                <DialogTitle sx={{ color: textPrimary, fontWeight: 600, fontSize: '1.25rem', pt: 2.5, pb: 1.5, px: 3, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                    <Box component="span" sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+                        <FileDownloadIcon sx={{ color: accentBlue, fontSize: 28 }} />
+                        Export registrations (Excel)
+                    </Box>
+                </DialogTitle>
+                <DialogContent sx={{ px: 3, pt: 2.5, pb: 1 }}>
+                    <FormControl component="fieldset" sx={{ mt: 0.5, display: 'block' }}>
+                        <Typography variant="body2" fontWeight={500} sx={{ color: textSecondary, mb: 0.5 }}>Application type</Typography>
+                        <RadioGroup row value={exportType} onChange={(e) => setExportType(e.target.value)} sx={{ mt: 0.5 }}>
+                            {[{ value: 'all', label: 'All' }, { value: 'individual', label: 'Individual' }, { value: 'team', label: 'Team' }].map((opt) => (
+                                <FormControlLabel
+                                    key={opt.value}
+                                    value={opt.value}
+                                    control={<Radio sx={{ color: 'rgba(255,255,255,0.6)', '&.Mui-checked': { color: accentBlue } }} />}
+                                    label={<Typography sx={{ color: textSecondary }}>{opt.label}</Typography>}
+                                />
+                            ))}
+                        </RadioGroup>
+                    </FormControl>
+                    <FormControl component="fieldset" sx={{ mt: 2, display: 'block' }}>
+                        <Typography variant="body2" fontWeight={500} sx={{ color: textSecondary, mb: 0.5 }}>Include statuses</Typography>
+                        <Stack direction="row" flexWrap="wrap" sx={{ mt: 0.5 }}>
+                            {STATUS_OPTIONS.map((s) => (
+                                <FormControlLabel
+                                    key={s}
+                                    control={<Checkbox checked={exportStatuses.includes(s)} onChange={(e) => setExportStatuses((prev) => e.target.checked ? [...prev, s] : prev.filter((x) => x !== s))} sx={{ color: 'rgba(255,255,255,0.7)', '&.Mui-checked': { color: accentBlue } }} />}
+                                    label={<Typography sx={{ color: textSecondary }}>{s.charAt(0).toUpperCase() + s.slice(1)}</Typography>}
+                                />
+                            ))}
+                        </Stack>
+                    </FormControl>
+                </DialogContent>
+                <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                    <Button onClick={() => setExportDialogOpen(false)} sx={{ color: 'rgba(255,255,255,0.7)', textTransform: 'none', borderRadius: 2, '&:hover': { bgcolor: 'rgba(255,255,255,0.06)', color: textPrimary } }}>Cancel</Button>
+                    {exportLoading ? (
+                        <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, px: 2.5, py: 0.75, borderRadius: 2, bgcolor: 'rgba(33,150,243,0.3)', border: '1px solid rgba(33,150,243,0.5)' }}>
+                            <CircularProgress size={16} style={{ color: '#90caf9' }} />
+                            <span style={{ color: '#90caf9', fontSize: '0.875rem', fontWeight: 500 }}>Exporting...</span>
+                        </Box>
+                    ) : (
+                        <Button variant="contained" onClick={handleExport} startIcon={<FileDownloadIcon />} sx={{ textTransform: 'none', borderRadius: 2, px: 2.5, boxShadow: '0 4px 14px rgba(33, 150, 243, 0.35)', '&:hover': { boxShadow: '0 6px 20px rgba(33, 150, 243, 0.4)' } }}>Export</Button>
+                    )}
+                </DialogActions>
+            </Dialog>
+        </Box>
+    );
+}

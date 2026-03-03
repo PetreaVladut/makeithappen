@@ -1180,29 +1180,30 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                 <Person sx={{ fontSize: 20, color: '#2196f3' }} />
                                 Contact Person(s)
                             </Typography>
-                            <Box display="flex" flexDirection="column" alignItems="center" gap={1} mb={3} maxWidth={400} mx="auto">
+                            <Box display="flex" flexDirection="column" alignItems="center" gap={1} mb={3} maxWidth={500} mx="auto">
                                 {post.contact_persons.map((cp, idx) => (
                                     <Paper
                                         key={idx}
                                         sx={{
-                                            p: 1.5,
+                                            py: 1.5,
+                                            px: 2.5,
                                             width: '100%',
-                                            maxWidth: 380,
+                                            maxWidth: 520,
                                             ...glassStyle,
                                             display: 'flex',
                                             alignItems: 'center',
+                                            justifyContent: 'center',
                                             gap: 1,
-                                            flexWrap: 'wrap',
                                         }}
                                     >
-                                        <Person sx={{ fontSize: 18, color: 'rgba(255,255,255,0.8)' }} />
-                                        <Typography component="span" fontSize="1rem">
+                                        <Person sx={{ fontSize: 18, color: 'rgba(255,255,255,0.8)', flexShrink: 0 }} />
+                                        <Typography component="span" fontSize="1rem" fontWeight={500} sx={{ flexShrink: 0 }}>
                                             {cp.name || '—'}
                                         </Typography>
                                         {cp.email && (
                                             <>
-                                                <Email sx={{ fontSize: 16, color: 'rgba(255,255,255,0.6)' }} />
-                                                <Typography component="span" fontSize="0.9rem" color="rgba(255,255,255,0.85)">
+                                                <Email sx={{ fontSize: 16, color: 'rgba(255,255,255,0.6)', flexShrink: 0 }} />
+                                                <Typography component="span" fontSize="0.9rem" color="rgba(255,255,255,0.85)" sx={{ wordBreak: 'break-all' }}>
                                                     {cp.email}
                                                 </Typography>
                                             </>

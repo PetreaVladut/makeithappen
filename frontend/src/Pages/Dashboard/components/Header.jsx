@@ -529,20 +529,26 @@ export default function Header({ title, reportDialogOpen: reportDialogOpenProp, 
               >
                 Cancel
               </Button>
-              <Button
-                variant="contained"
-                onClick={handleSubmitReport}
-                disabled={reportSubmitting}
-                sx={{
-                  textTransform: 'none',
-                  borderRadius: 2,
-                  px: 2.5,
-                  boxShadow: '0 4px 14px rgba(33, 150, 243, 0.35)',
-                  '&:hover': { boxShadow: '0 6px 20px rgba(33, 150, 243, 0.4)' },
-                }}
-              >
-                {reportSubmitting ? "Sending…" : "Submit"}
-              </Button>
+              {reportSubmitting ? (
+                <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 1, px: 2.5, py: 0.75, borderRadius: 2, bgcolor: 'rgba(33,150,243,0.3)', border: '1px solid rgba(33,150,243,0.5)' }}>
+                  <CircularProgress size={16} style={{ color: '#90caf9' }} />
+                  <span style={{ color: '#90caf9', fontSize: '0.875rem', fontWeight: 500 }}>Sending…</span>
+                </Box>
+              ) : (
+                <Button
+                  variant="contained"
+                  onClick={handleSubmitReport}
+                  sx={{
+                    textTransform: 'none',
+                    borderRadius: 2,
+                    px: 2.5,
+                    boxShadow: '0 4px 14px rgba(33, 150, 243, 0.35)',
+                    '&:hover': { boxShadow: '0 6px 20px rgba(33, 150, 243, 0.4)' },
+                  }}
+                >
+                  Submit
+                </Button>
+              )}
             </DialogActions>
           </Dialog>
     </>

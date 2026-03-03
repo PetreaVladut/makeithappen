@@ -11,6 +11,9 @@ from .views import (
     check_profile_complete_endpoint,
     accepted_participants_export, collective_projects_export,
     get_application_history,
+    initiator_registrations,
+    initiator_registrations_export,
+    list_initiators,
 )
 
 urlpatterns = [
@@ -51,4 +54,8 @@ urlpatterns = [
     path('profile/check-complete/', check_profile_complete_endpoint, name='check-profile-complete'),
     # Admin: export all UVT collective projects' participants
     path('collective-projects-export/', collective_projects_export, name='collective_projects_export'),
+    # Initiator (and admin/sub_admin): registrations across own published projects
+    path('initiator-registrations/', initiator_registrations, name='initiator_registrations'),
+    path('initiator-registrations-export/', initiator_registrations_export, name='initiator_registrations_export'),
+    path('initiators-list/', list_initiators, name='list_initiators'),
 ]

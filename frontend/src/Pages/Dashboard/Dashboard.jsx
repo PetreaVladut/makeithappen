@@ -43,6 +43,7 @@ import CreateTeam from "./components/Team/CreateTeam.jsx";
 import JoinTeam from "./components/Team/JoinTeam.jsx";
 import TeamPage from "./components/Team/TeamPage.jsx";
 import TeamAbout from "./components/Team/TeamAbout.jsx";
+import RegistrationsView from "./components/RegistrationsView.jsx";
 import RoleSelectionDialog from "./components/RoleSelectionDialog.jsx";
 import { API_BASE } from "../Auth/Utilities/contants.js";
 
@@ -725,6 +726,8 @@ function DashboardContent(props) {
                 return "Pending Projects";
             case "/my-ideas":
                 return "My Ideas";
+            case "/registrations":
+                return "Registrations";
             case "/profile":
                 return "My Profile";
             case "/team":
@@ -823,7 +826,7 @@ function DashboardContent(props) {
                     <Stack
                         spacing={{ xs: 1.25, md: 2 }}
                         sx={{
-                            alignItems: "center",
+                            alignItems: location.pathname === "/registrations" ? "stretch" : "center",
                             mx: { xs: 1.5, sm: 2, md: 3 },
                             pb: { xs: 3, md: 5 },
                             mt: {
@@ -865,7 +868,11 @@ function DashboardContent(props) {
                         )}
 
                         <Box sx={{ width: "100%" }}>
-                            {location.pathname === "/profile" ? (
+                            {location.pathname === "/registrations" ? (
+                                <Box sx={{ ml: { xs: 0, md: 2 }, width: '100%' }}>
+                                    <RegistrationsView userRole={role} />
+                                </Box>
+                            ) : location.pathname === "/profile" ? (
                                 <Box sx={{ ml: { xs: 0, md: 8 } }}>
                                     <MyProfile />
                                 </Box>

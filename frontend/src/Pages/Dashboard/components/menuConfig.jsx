@@ -7,6 +7,7 @@ import DashboardIcon from '@mui/icons-material/Dashboard';
 import InsightsIcon from '@mui/icons-material/Insights';
 import PersonIcon from "@mui/icons-material/Person";
 import SchoolIcon from "@mui/icons-material/School";
+import AssignmentIcon from '@mui/icons-material/Assignment';
 
 export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
     const base = [
@@ -29,6 +30,11 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
 
     const initiator = [
         { text: "My Ideas", icon: EmojiObjectsIcon, path: "/my-ideas" },
+        { text: "Registrations", icon: AssignmentIcon, path: "/registrations" },
+    ];
+
+    const initiatorNoRegistrations = [
+        { text: "My Ideas", icon: EmojiObjectsIcon, path: "/my-ideas" },
     ];
 
     const adminOnly = [
@@ -47,9 +53,9 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
         return [...base, ...uvtMenu, ...student, ...initiator];
     }
 
-    // Delegate has same menu as initiator - can post ideas on behalf of others
+    // Delegate: My Ideas but no Registrations (only initiator and admin/sub_admin can use Registrations)
     if (role === "delegate") {
-        return [...base, ...uvtMenu, ...student, ...initiator];
+        return [...base, ...uvtMenu, ...student, ...initiatorNoRegistrations];
     }
 
     return base;

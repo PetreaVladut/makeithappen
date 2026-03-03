@@ -178,7 +178,7 @@ export default function SideMenu() {
         : "";
 
     const renderMenuItems = (items) => (
-        <List component="nav" sx={{ px: 1.5, py: 1 }}>
+        <List component="nav" sx={{ px: 1.5, py: 0 }}>
             {items.map((item, index) => {
                 const isActive =
                     location.pathname === item.path ||
@@ -206,8 +206,8 @@ export default function SideMenu() {
                             sx={{
                                 justifyContent: open ? "initial" : "center",
                                 px: 2,
-                                py: 1.5,
-                                my: 0.5,
+                                py: 0.9,
+                                my: 0.25,
                                 borderRadius: 2,
                                 position: 'relative',
                                 overflow: 'hidden',
@@ -280,7 +280,7 @@ export default function SideMenu() {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: open ? "space-between" : "center",
-                    minHeight: 70,
+                    minHeight: 58,
                 }}
             >
                 <AnimatePresence>
@@ -339,7 +339,7 @@ export default function SideMenu() {
                         initial={{ opacity: 0, y: -10 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -10 }}
-                        sx={{ px: 3, pt: 3, pb: 1 }}
+                        sx={{ px: 3, pt: 1.5, pb: 0.5 }}
                     >
                         <Typography
                             variant="overline"
@@ -357,11 +357,10 @@ export default function SideMenu() {
             </AnimatePresence>
 
             {/* Menu Items */}
-            <Box flexGrow={1} sx={{ py: 1 }}>
+            <Box flexGrow={1} sx={{ py: 0.5 }}>
                 {menuItems.length > 0 && renderMenuItems(menuItems)}
             </Box>
 
-            {/* Divider with gradient */}
             <Box sx={{ px: 2 }}>
                 <Divider sx={{
                     borderColor: 'rgba(51, 167, 73, 0.2)',
@@ -376,7 +375,7 @@ export default function SideMenu() {
                 direction="row"
                 alignItems="center"
                 sx={{
-                    p: 1.5,
+                    p: 1,
                     m: 1,
                     borderRadius: 2,
                     minWidth: 0,
@@ -413,8 +412,8 @@ export default function SideMenu() {
                                 alt={fullName || userData?.username}
                                 src="/static/images/avatar/7.jpg"
                                 sx={{
-                                    width: 42,
-                                    height: 42,
+                                    width: 38,
+                                    height: 38,
                                     border: "3px solid",
                                     borderColor: getRoleBadgeColor(role),
                                     boxShadow: `0 0 12px ${getRoleBadgeColor(role)}40`,

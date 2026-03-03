@@ -10,6 +10,7 @@ from .models import IdeaPost, IdeaApplication, TeamApplication, TeamApplicationL
 from .serializers import IdeaApplicationSerializer, TeamApplicationSerializer, NotificationSerializer
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
+from django.db.models import Q
 from io import BytesIO
 from backend import settings
 from posts.views import send_notification, user_eligible_for_uvt_post, _normalize_faculty_for_match, _uvt_restrictions_list, _post_allowed_faculties, _user_faculties_normalized
@@ -1467,6 +1468,193 @@ def _get_accepted_participants_for_idea(idea, include_academic):
 
 _VALID_EXPORT_STATUSES = {'pending', 'accepted', 'confirmed', 'rejected', 'withdrawn'}
 _VALID_APPLICATION_TYPES = {'individual', 'team', 'all'}
+
+
+def _initiator_published_posts(request, target_user=None):
+    """Queryset of projects the user can manage (approved/published). Initiator: own + posted_on_behalf_of; admin/sub_admin: same.
+    If target_user is provided (admin view_as), returns that user's projects instead."""
+    user = target_user or request.user
+    return IdeaPost.objects.filter(
+        Q(user=user) | Q(posted_on_behalf_of=user)
+    ).filter(enable_disable=True).select_related('uvt_category').order_by('id')
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def initiator_registrations(request):
+    """
+    For initiator (and admin/sub_admin): list published projects with registration stats and a flat list of all
+    registrations for filtering/sorting. Only projects the user owns or is posted_on_behalf_of.
+    Admin/sub_admin may pass ?view_as=<user_id> to see another initiator's view.
+    """
+    if not getattr(request.user, 'profile', None):
+        return Response({'error': 'Profile required.'}, status=403)
+    if request.user.profile.role not in ('initiator', 'admin', 'sub_admin'):
+        return Response({'error': 'Only initiators and administrators can access registrations.'}, status=403)
+
+    target_user = None
+    view_as_id = request.GET.get('view_as')
+    if view_as_id and request.user.profile.role in ('admin', 'sub_admin'):
+        from django.contrib.auth.models import User as AuthUser
+        target_user = AuthUser.objects.filter(id=view_as_id).first()
+
+    projects_qs = _initiator_published_posts(request, target_user=target_user)
+    projects = []
+    all_registrations = []
+
+    for idea in projects_qs:
+        ind_pending = IdeaApplication.objects.filter(idea_post=idea, status='pending').count()
+        ind_accepted = IdeaApplication.objects.filter(idea_post=idea, status='accepted').count()
+        ind_confirmed = IdeaApplication.objects.filter(idea_post=idea, status='confirmed').count()
+        ind_rejected = IdeaApplication.objects.filter(idea_post=idea, status='rejected').count()
+        ind_withdrawn = IdeaApplication.objects.filter(idea_post=idea, status='withdrawn').count()
+        team_pending = TeamApplication.objects.filter(idea_post=idea, status='pending').count()
+        team_accepted = TeamApplication.objects.filter(idea_post=idea, status='accepted').count()
+        team_confirmed = TeamApplication.objects.filter(idea_post=idea, status='confirmed').count()
+        team_rejected = TeamApplication.objects.filter(idea_post=idea, status='rejected').count()
+        team_withdrawn = TeamApplication.objects.filter(idea_post=idea, status='withdrawn').count()
+
+        projects.append({
+            'id': idea.id,
+            'name': idea.nume or '',
+            'confirmed_people': idea.nr_de_utilizatori or 0,
+            'max_people': idea.nr_max_de_utilizatori or 0,
+            'individual_pending': ind_pending,
+            'individual_accepted': ind_accepted,
+            'individual_confirmed': ind_confirmed,
+            'individual_rejected': ind_rejected,
+            'individual_withdrawn': ind_withdrawn,
+            'team_pending': team_pending,
+            'team_accepted': team_accepted,
+            'team_confirmed': team_confirmed,
+            'team_rejected': team_rejected,
+            'team_withdrawn': team_withdrawn,
+            'total_pending': ind_pending + team_pending,
+            'total_accepted': ind_accepted + team_accepted,
+            'total_confirmed': ind_confirmed + team_confirmed,
+            'total_rejected': ind_rejected + team_rejected,
+            'total_withdrawn': ind_withdrawn + team_withdrawn,
+        })
+
+        include_academic = getattr(idea, 'is_uvt_collective', False)
+        for app in IdeaApplication.objects.filter(idea_post=idea).select_related('user', 'user__profile'):
+            row = _participant_row(app.user, include_academic, 'individual', None, app.status, idea=idea)
+            row['project_id'] = idea.id
+            row['project_name'] = idea.nume or ''
+            row['user_id'] = app.user_id
+            row['team_id'] = None
+            all_registrations.append(row)
+        for team_app in TeamApplication.objects.filter(idea_post=idea).select_related('team'):
+            members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
+            for m in members:
+                row = _participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea)
+                row['project_id'] = idea.id
+                row['project_name'] = idea.nume or ''
+                row['user_id'] = m.user_id
+                row['team_id'] = team_app.team_id
+                all_registrations.append(row)
+            for left in TeamApplicationLeftMember.objects.filter(idea_post=idea, team=team_app.team).select_related('user', 'user__profile'):
+                row = _participant_row(left.user, include_academic, 'team', team_app.team.name, 'Left team', idea=idea)
+                row['project_id'] = idea.id
+                row['project_name'] = idea.nume or ''
+                row['user_id'] = left.user_id
+                row['team_id'] = left.team_id
+                all_registrations.append(row)
+
+    total_individual_applications = IdeaApplication.objects.filter(idea_post__in=projects_qs).count()
+    total_team_applications = TeamApplication.objects.filter(idea_post__in=projects_qs).count()
+
+    return Response({
+        'projects': projects,
+        'registrations': all_registrations,
+        'total_individual_applications': total_individual_applications,
+        'total_team_applications': total_team_applications,
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def list_initiators(request):
+    """Admin/sub_admin only: list all users with role=initiator (id, name, email) for the 'View as' dropdown."""
+    if not getattr(request.user, 'profile', None) or request.user.profile.role not in ('admin', 'sub_admin'):
+        return Response({'error': 'Only administrators can list initiators.'}, status=403)
+    from django.contrib.auth.models import User as AuthUser
+    profiles = UserProfile.objects.filter(role='initiator').select_related('user')
+    result = []
+    for p in profiles:
+        u = p.user
+        name = u.get_full_name().strip() or u.username or u.email or 'Unknown'
+        result.append({'id': u.id, 'name': name, 'email': u.email or ''})
+    result.sort(key=lambda x: x['name'].lower())
+    return Response({'initiators': result})
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def initiator_registrations_export(request):
+    """
+    Download Excel of all registrations across initiator's published projects.
+    Query params: application_type=individual|team|all, status=comma-separated (pending,accepted,confirmed,rejected,withdrawn).
+    Admin/sub_admin may pass ?view_as=<user_id> to export another initiator's data.
+    """
+    if not getattr(request.user, 'profile', None):
+        return Response({'error': 'Profile required.'}, status=403)
+    if request.user.profile.role not in ('initiator', 'admin', 'sub_admin'):
+        return Response({'error': 'Only initiators and administrators can export registrations.'}, status=403)
+
+    target_user = None
+    view_as_id = request.GET.get('view_as')
+    if view_as_id and request.user.profile.role in ('admin', 'sub_admin'):
+        from django.contrib.auth.models import User as AuthUser
+        target_user = AuthUser.objects.filter(id=view_as_id).first()
+
+    projects_qs = _initiator_published_posts(request, target_user=target_user)
+    application_type = (request.GET.get('application_type') or 'all').strip().lower()
+    if application_type not in _VALID_APPLICATION_TYPES:
+        application_type = 'all'
+    application_types = None if application_type == 'all' else [application_type]
+    status_param = (request.GET.get('status') or request.GET.get('statuses') or '').strip()
+    statuses = None
+    if status_param:
+        statuses = [s.strip().lower() for s in status_param.split(',') if s.strip()]
+        statuses = [s for s in statuses if s in _VALID_EXPORT_STATUSES]
+        if not statuses:
+            statuses = None
+
+    all_rows = []
+    for idea in projects_qs:
+        include_academic = getattr(idea, 'is_uvt_collective', False)
+        rows = _get_filtered_participants_for_idea(idea, include_academic, application_types=application_types, statuses=statuses)
+        project_name = idea.nume or ''
+        for row_data in rows:
+            all_rows.append({'Project': project_name, **row_data})
+
+    try:
+        from openpyxl import Workbook
+    except ImportError:
+        return Response({'error': 'Excel export not available (openpyxl missing).'}, status=500)
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Registrations'[:31]
+    if all_rows:
+        headers = list(all_rows[0].keys())
+        for col, h in enumerate(headers, 1):
+            ws.cell(row=1, column=col, value=h)
+        for row_idx, row_data in enumerate(all_rows, 2):
+            for col_idx, h in enumerate(headers, 1):
+                ws.cell(row=row_idx, column=col_idx, value=row_data.get(h, ''))
+    else:
+        ws.cell(row=1, column=1, value='Project')
+        ws.cell(row=1, column=2, value='Status')
+        ws.cell(row=2, column=1, value='(No registrations)')
+
+    buffer = BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+    response = HttpResponse(buffer.getvalue(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    response['Content-Disposition'] = 'attachment; filename="registrations_all_projects.xlsx"'
+    return response
 
 
 @api_view(['GET'])
