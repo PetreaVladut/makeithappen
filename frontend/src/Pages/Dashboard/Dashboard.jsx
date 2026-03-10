@@ -112,6 +112,12 @@ const UvtCategoryIcon = ({ logoPath }) => {
 const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startDate, endDate, applicationStatus, partnerInstitution, createdAt, hideActiveStatus = false, showUvtLabel = false, showNeededParticipants = true, compactCard = false }) => {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+    const milestonesList = Array.isArray(post?.milestones) ? post.milestones : [];
+    const deadlineMilestone = milestonesList.find(m => m && typeof m === "object" && m.is_deadline);
+    const registrationDeadline = deadlineMilestone?.date ?? endDate;
+    const deadlineD = registrationDeadline ? new Date(registrationDeadline) : null;
+    if (deadlineD) deadlineD.setHours(0, 0, 0, 0);
+    const isRegistrationClosed = deadlineD ? today > deadlineD : false;
     const end = endDate ? new Date(endDate) : null;
     if (end) end.setHours(0, 0, 0, 0);
     const isActive = end ? today <= end : true;
@@ -245,8 +251,10 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                                     bgcolor: 'rgba(15, 23, 42, 0.8)', borderRadius: '20px', px: 1, py: 0.35,
                                     border: '1px solid rgba(255,255,255,0.15)', backdropFilter: 'blur(4px)', boxShadow: '0 2px 8px rgba(0,0,0,0.2)', flexShrink: 0
                                 }}>
-                                    <Box sx={{ width: 5, height: 5, borderRadius: '50%', bgcolor: isActive ? '#4caf50' : '#f44336' }} />
-                                    <Typography sx={{ color: '#fff', fontSize: '0.5rem', fontWeight: 850, textTransform: 'uppercase', letterSpacing: 0.3 }}>{isActive ? 'Active' : 'Inactive'}</Typography>
+                                    <Box sx={{ width: 5, height: 5, borderRadius: '50%', bgcolor: isRegistrationClosed ? '#f44336' : isActive ? '#4caf50' : '#f44336' }} />
+                                    <Typography sx={{ color: '#fff', fontSize: '0.5rem', fontWeight: 850, textTransform: 'uppercase', letterSpacing: 0.3 }}>
+                                        {isRegistrationClosed ? 'Reg. Closed' : isActive ? 'Active' : 'Inactive'}
+                                    </Typography>
                                 </Box>
                             )}
                             {statusBadge && (
@@ -289,8 +297,10 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                                     bgcolor: 'rgba(15, 23, 42, 0.8)', borderRadius: '20px', px: 1.5, py: 0.5,
                                     border: '1px solid rgba(255,255,255,0.15)', backdropFilter: 'blur(4px)', boxShadow: '0 2px 8px rgba(0,0,0,0.2)'
                                 }}>
-                                    <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: isActive ? '#4caf50' : '#f44336' }} />
-                                    <Typography sx={{ color: '#fff', fontSize: '0.6rem', fontWeight: 850, textTransform: 'uppercase', letterSpacing: 0.5 }}>{isActive ? 'Active' : 'Inactive'}</Typography>
+                                    <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: isRegistrationClosed ? '#f44336' : isActive ? '#4caf50' : '#f44336' }} />
+                                    <Typography sx={{ color: '#fff', fontSize: '0.6rem', fontWeight: 850, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                                        {isRegistrationClosed ? 'Registration Closed' : isActive ? 'Active' : 'Inactive'}
+                                    </Typography>
                                 </Box>
                             )}
                             {statusBadge && (
