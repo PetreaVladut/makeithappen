@@ -429,17 +429,25 @@ def _count_user_confirmed_projects_in_category(user, category_id):
 @permission_classes([IsAuthenticated])
 def apply_to_idea(request, idea_id):
     idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
-    # For UVT collective: hard block if post has faculty restriction and none of user's faculties (main + other_contexts) match
+    # For UVT collective: hard block if post has faculty restriction and none of user's faculties match
+    # BUT skip if user's email is in category's allowed_apply_emails
     if getattr(idea, 'is_uvt_collective', False):
         post_faculties = _post_allowed_faculties(idea)
         if post_faculties:
-            profile = getattr(request.user, 'profile', None)
-            user_faculties = _user_faculties_normalized(profile) if profile else set()
-            if not (user_faculties & post_faculties):
-                return Response({
-                    "error": "This project is not open to your faculty.",
-                    "details": "This project is not open to your faculty.",
-                }, status=status.HTTP_403_FORBIDDEN)
+            user_email = (request.user.email or '').strip().lower()
+            category = getattr(idea, 'uvt_category', None)
+            raw_allowed = getattr(category, 'allowed_apply_emails', None) if category else None
+            email_whitelisted = False
+            if isinstance(raw_allowed, list) and user_email:
+                email_whitelisted = user_email in set((e or '').strip().lower() for e in raw_allowed if e)
+            if not email_whitelisted:
+                profile = getattr(request.user, 'profile', None)
+                user_faculties = _user_faculties_normalized(profile) if profile else set()
+                if not (user_faculties & post_faculties):
+                    return Response({
+                        "error": "This project is not open to your faculty.",
+                        "details": "This project is not open to your faculty.",
+                    }, status=status.HTTP_403_FORBIDDEN)
     # Initiators cannot apply to their own project; admins can apply to projects they created
     profile = getattr(request.user, 'profile', None)
     if profile and profile.role == 'initiator':
@@ -670,17 +678,25 @@ def mark_all_notifications_as_read(request):
 def apply_team_to_idea(request, idea_id):
     """Apply as a team to an idea post - only team leader can apply"""
     idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
-    # For UVT collective: hard block if post has faculty restriction and none of user's faculties (main + other_contexts) match
+    # For UVT collective: hard block if post has faculty restriction and none of user's faculties match
+    # BUT skip if user's email is in category's allowed_apply_emails
     if getattr(idea, 'is_uvt_collective', False):
         post_faculties = _post_allowed_faculties(idea)
         if post_faculties:
-            profile = getattr(request.user, 'profile', None)
-            user_faculties = _user_faculties_normalized(profile) if profile else set()
-            if not (user_faculties & post_faculties):
-                return Response({
-                    "error": "This project is not open to your faculty.",
-                    "details": "This project is not open to your faculty.",
-                }, status=status.HTTP_403_FORBIDDEN)
+            user_email = (request.user.email or '').strip().lower()
+            category = getattr(idea, 'uvt_category', None)
+            raw_allowed = getattr(category, 'allowed_apply_emails', None) if category else None
+            email_whitelisted = False
+            if isinstance(raw_allowed, list) and user_email:
+                email_whitelisted = user_email in set((e or '').strip().lower() for e in raw_allowed if e)
+            if not email_whitelisted:
+                profile = getattr(request.user, 'profile', None)
+                user_faculties = _user_faculties_normalized(profile) if profile else set()
+                if not (user_faculties & post_faculties):
+                    return Response({
+                        "error": "This project is not open to your faculty.",
+                        "details": "This project is not open to your faculty.",
+                    }, status=status.HTTP_403_FORBIDDEN)
     # Initiators cannot apply to their own project; admins can apply to projects they created
     profile = getattr(request.user, 'profile', None)
     if profile and profile.role == 'initiator':

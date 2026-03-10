@@ -99,7 +99,7 @@ def _user_has_any_academic_info(profile):
 
 
 def _user_can_access_uvt_projects(user, profile=None):
-    """True if user can access UVT Projects section as student: @e-uvt.ro email OR all academic fields completed (faculty, study_type, study_program, specialization, study_year)."""
+    """True if user can access UVT Projects section: @e-uvt.ro email, all academic fields completed, OR already has active applications in UVT projects."""
     profile = profile or getattr(user, 'profile', None)
     email = (getattr(user, 'email', None) or '').strip().lower()
     if email.endswith('@e-uvt.ro'):
@@ -108,19 +108,61 @@ def _user_can_access_uvt_projects(user, profile=None):
         return False
     for attr in ('faculty', 'study_type', 'study_program', 'specialization', 'study_year'):
         if not (getattr(profile, attr, None) or '').strip():
-            return False
-    return True
+            break
+    else:
+        return True
+    # Fallback: allow access if user has any active application in UVT projects
+    active = ('pending', 'accepted', 'confirmed')
+    if IdeaApplication.objects.filter(user=user, status__in=active, idea_post__is_uvt_collective=True).exists():
+        return True
+    user_team_ids = list(TeamMember.objects.filter(user=user).values_list('team_id', flat=True))
+    if user_team_ids and TeamApplication.objects.filter(team_id__in=user_team_ids, status__in=active, idea_post__is_uvt_collective=True).exists():
+        return True
+    return False
+
+
+def _user_has_active_application_on_post(user, post_id):
+    """True if the user has an active individual or team application (pending/accepted/confirmed) on this post."""
+    active = ('pending', 'accepted', 'confirmed')
+    if IdeaApplication.objects.filter(user=user, idea_post_id=post_id, status__in=active).exists():
+        return True
+    user_team_ids = TeamMember.objects.filter(user=user).values_list('team_id', flat=True)
+    if user_team_ids and TeamApplication.objects.filter(team_id__in=user_team_ids, idea_post_id=post_id, status__in=active).exists():
+        return True
+    return False
+
+
+def _user_category_ids_with_active_applications(user):
+    """Set of UVT category IDs where the user has at least one active application (individual or team)."""
+    active = ('pending', 'accepted', 'confirmed')
+    cat_ids = set(
+        IdeaApplication.objects.filter(user=user, status__in=active, idea_post__is_uvt_collective=True)
+        .exclude(idea_post__uvt_category__isnull=True)
+        .values_list('idea_post__uvt_category_id', flat=True)
+    )
+    user_team_ids = list(TeamMember.objects.filter(user=user).values_list('team_id', flat=True))
+    if user_team_ids:
+        cat_ids |= set(
+            TeamApplication.objects.filter(team_id__in=user_team_ids, status__in=active, idea_post__is_uvt_collective=True)
+            .exclude(idea_post__uvt_category__isnull=True)
+            .values_list('idea_post__uvt_category_id', flat=True)
+        )
+    return cat_ids
 
 
 def user_eligible_for_uvt_post(user, post, profile=None):
     """
     Returns True if the user is allowed to see and apply to this UVT post.
     Same rules as list visibility: allowed_apply_emails, or faculty match (main or other_contexts), or ALL_UVT / null.
+    Also returns True if the user already has an active application on this post.
     Post must have uvt_category loaded (select_related).
     """
     profile = profile or getattr(user, 'profile', None)
     user_faculties = _user_faculties_normalized(profile)
     user_email = (user.email or '').strip().lower()
+    # 0) User already has an active application on this post → always visible
+    if _user_has_active_application_on_post(user, post.id):
+        return True
     # 1) Category allowed_apply_emails
     if post.uvt_category:
         raw_allowed = getattr(post.uvt_category, 'allowed_apply_emails', None)
@@ -355,11 +397,21 @@ def get_uvt_collective_posts(request):
 
     # For students: show projects from their faculty (main or other_contexts), from open categories, or allowed_apply_emails.
     user_faculties = _user_faculties_normalized(profile) if profile else set()
+    user_email = (user.email or '').strip().lower()
     posts_list = list(posts)
     filtered_posts = []
     for p in posts_list:
         if not user_eligible_for_uvt_post(user, p, profile):
             continue
+        # If user has an active application or is in allowed_apply_emails, skip post-level faculty check
+        if _user_has_active_application_on_post(user, p.id):
+            filtered_posts.append(p)
+            continue
+        if p.uvt_category:
+            raw_allowed = getattr(p.uvt_category, 'allowed_apply_emails', None) or []
+            if user_email and user_email in set((e or '').strip().lower() for e in raw_allowed if e):
+                filtered_posts.append(p)
+                continue
         # Only exclude by post-level faculty when category has a specific faculty (not open)
         cat_faculty = (getattr(p.uvt_category, 'restriction_faculty', None) or '').strip() if p.uvt_category else ''
         category_is_open = not cat_faculty or str(cat_faculty).upper() == 'ALL_UVT'
@@ -967,12 +1019,17 @@ def list_uvt_categories(request):
             status=status.HTTP_403_FORBIDDEN
         )
     categories = UVTProjectCategory.objects.all().order_by('order', 'name')
-    # Admins and initiators see all categories; students and delegates get only categories they are allowed to see (faculty, open/ALL_UVT, or email in allowed_apply_emails)
+    # Admins and initiators see all categories; students and delegates get only categories they are allowed to see
+    # (faculty, open/ALL_UVT, email in allowed_apply_emails, OR already have an active application in that category)
     if not is_admin and not is_initiator:
         user_faculties = _user_faculties_normalized(profile)
         user_email = (request.user.email or '').strip().lower()
+        active_cat_ids = _user_category_ids_with_active_applications(user)
         filtered = []
         for cat in categories:
+            if cat.id in active_cat_ids:
+                filtered.append(cat)
+                continue
             cat_faculty = (cat.restriction_faculty or '').strip()
             cat_allowed = getattr(cat, 'allowed_apply_emails', None) or []
             email_ok = user_email and user_email in set((e or '').strip().lower() for e in cat_allowed if e)
