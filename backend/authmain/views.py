@@ -626,6 +626,7 @@ class MeView(APIView):
         university = request.data.get('university')
         phone = request.data.get('phone')
         position = request.data.get('position')
+        esco_skills = request.data.get('esco_skills', None)
 
         # Students with e-UVT imported data cannot change institution or position
         is_student_with_euvt = (
@@ -649,6 +650,52 @@ class MeView(APIView):
             profile.phone = phone
         if position is not None:
             profile.position = position
+        if esco_skills is not None:
+            if not isinstance(esco_skills, list):
+                return Response(
+                    {"detail": "esco_skills must be a list."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            normalized_skills = []
+            for item in esco_skills:
+                if isinstance(item, str):
+                    label = item.strip()
+                    if label:
+                        normalized_skills.append({"uri": None, "label": label})
+                    continue
+
+                if not isinstance(item, dict):
+                    return Response(
+                        {"detail": "Each esco_skills item must be an object or string."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                uri = item.get('uri')
+                label = item.get('label')
+
+                if uri is not None and not isinstance(uri, str):
+                    return Response(
+                        {"detail": "esco_skills.uri must be a string or null."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+                if label is not None and not isinstance(label, str):
+                    return Response(
+                        {"detail": "esco_skills.label must be a string or null."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                normalized_uri = uri.strip() if isinstance(uri, str) else None
+                normalized_label = label.strip() if isinstance(label, str) else None
+                if not normalized_uri and not normalized_label:
+                    continue
+
+                normalized_skills.append({
+                    "uri": normalized_uri or None,
+                    "label": normalized_label or (normalized_uri or ""),
+                })
+
+            profile.esco_skills = normalized_skills
         
         profile.save()
         

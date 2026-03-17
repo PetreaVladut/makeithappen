@@ -15,6 +15,7 @@ import {
   Snackbar,
   Alert,
   Autocomplete,
+  Tooltip,
   InputAdornment,
   IconButton,
   Dialog,
@@ -37,8 +38,10 @@ import AttachFileIcon from "@mui/icons-material/AttachFile";
 import SchoolIcon from "@mui/icons-material/School";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import ConfirmationNumberOutlinedIcon from "@mui/icons-material/ConfirmationNumberOutlined";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
+import CloseIcon from "@mui/icons-material/Close";
 import axios from "axios";
 import { API_BASE, BASE_URL } from "../../Auth/Utilities/contants.js";
 import { phonePrefixes } from "../../Auth/Utilities/phonePrefixes.js";
@@ -178,6 +181,7 @@ export default function ProfilePage() {
     university: "",
     phone: "",
     position: "",
+    esco_skills: [],
   });
   const [profileData, setProfileData] = React.useState({
     first_name: "",
@@ -209,6 +213,10 @@ export default function ProfilePage() {
   const [myTickets, setMyTickets] = React.useState([]);
   const [myTicketsLoading, setMyTicketsLoading] = React.useState(false);
   const [selectedTicket, setSelectedTicket] = React.useState(null);
+  const [escoSearchInput, setEscoSearchInput] = React.useState("");
+  const [escoSuggestions, setEscoSuggestions] = React.useState([]);
+  const [escoLoading, setEscoLoading] = React.useState(false);
+  const [escoSelectedOption, setEscoSelectedOption] = React.useState(null);
 
   const isEuvtUser = profileData.username?.endsWith("_euvt");
   // Students with e-UVT imported data (specialization, year, program) cannot edit Institution/Company or Position
@@ -226,6 +234,7 @@ export default function ProfilePage() {
       university: profileData.university || "",
       phone: profileData.phone || "",
       position: profileData.position || "",
+      esco_skills: Array.isArray(profileData.esco_skills) ? profileData.esco_skills : [],
     });
     setIsEditing(true);
   };
@@ -248,6 +257,7 @@ export default function ProfilePage() {
             faculty: editedData.faculty,
             phone: editedData.phone,
             ...(lockInstitutionAndPosition ? {} : { university: editedData.university, position: editedData.position }),
+            esco_skills: Array.isArray(editedData.esco_skills) ? editedData.esco_skills : [],
           };
       const response = await axios.patch(
         `${API_BASE}/auth/me/`,
@@ -265,6 +275,7 @@ export default function ProfilePage() {
           faculty: editedData.faculty,
           phone: editedData.phone,
           ...(lockInstitutionAndPosition ? {} : { university: editedData.university, position: editedData.position }),
+          esco_skills: Array.isArray(editedData.esco_skills) ? editedData.esco_skills : [],
         }),
       }));
       setIsEditing(false);
@@ -389,6 +400,64 @@ export default function ProfilePage() {
   };
 
   React.useEffect(() => {
+    if (!escoSearchInput.trim()) {
+      setEscoSuggestions([]);
+      return;
+    }
+
+    let isActive = true;
+    const controller = new AbortController();
+    const fetchAutocomplete = async () => {
+      setEscoLoading(true);
+      try {
+        const response = await axios.get(`http://localhost:8080/search`, {
+          params: {
+            text: escoSearchInput,
+            language: 'en',
+          },
+          signal: controller.signal,
+        });
+        if (!isActive) return;
+
+        const data = response.data;
+        const results = Array.isArray(data?.results)
+          ? data.results
+          : Array.isArray(data?._embedded?.results)
+          ? data._embedded.results
+          : [];
+        const normalized = results
+          .filter(item => item?.uri)
+          .map(item => {
+            const label =
+              item?.prefLabel ||
+              item?.title ||
+              item?.preferredLabel?.en ||
+              item?.preferredLabel ||
+              item?.label ||
+              item?.name ||
+              "";
+            return { uri: item.uri, label };
+          })
+          .filter(item => item.label);
+        setEscoSuggestions(normalized.slice(0, 10));
+      } catch (err) {
+        if (!isActive) return;
+        console.error('ESCO suggestions error', err);
+        setEscoSuggestions([]);
+      } finally {
+        if (isActive) setEscoLoading(false);
+      }
+    };
+
+    const timer = setTimeout(fetchAutocomplete, 250);
+    return () => {
+      isActive = false;
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [escoSearchInput]);
+
+  React.useEffect(() => {
     const fetchProfileData = async () => {
       try {
         const response = await axios.get(`${API_BASE}/auth/me/`, {
@@ -402,6 +471,7 @@ export default function ProfilePage() {
           university: response.data.university || "",
           phone: response.data.phone || "",
           position: response.data.position || "",
+          esco_skills: Array.isArray(response.data.esco_skills) ? response.data.esco_skills : [],
         });
         setCvUrl(response.data.cv_url || null);
         setLoading(false);
@@ -625,6 +695,113 @@ export default function ProfilePage() {
                   onChange={(value) => setEditedData(prev => ({ ...prev, phone: value }))}
                   disabled={!isEditing}
                 />
+              </Box>
+
+              <Box sx={{ mb: 2 }}>
+                <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1 }}>
+                  <Typography variant="subtitle2">ESCO Skills</Typography>
+                  <Tooltip title="Search and add ESCO skills so your profile can match relevant opportunities.">
+                    <InfoOutlinedIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+                  </Tooltip>
+                </Stack>
+                {!isEditing ? (
+                  <Stack direction="row" spacing={1} flexWrap="wrap">
+                    {(Array.isArray(profileData.esco_skills) ? profileData.esco_skills : []).map((skill, idx) => (
+                      <Chip key={`${skill.uri || skill.label}-${idx}`} label={skill.label || skill.uri || "Unnamed skill"} />
+                    ))}
+                    {!profileData.esco_skills?.length && (
+                      <Typography variant="body2" color="text.secondary">No skills added yet.</Typography>
+                    )}
+                  </Stack>
+                ) : (
+                  <>
+                    <Autocomplete
+                      sx={{ mb: 1 }}
+                      options={escoSuggestions}
+                      freeSolo
+                      loading={escoLoading}
+                      value={escoSelectedOption}
+                      inputValue={escoSearchInput}
+                      onInputChange={(event, newValue) => {
+                        setEscoSearchInput(newValue);
+                      }}
+                      onChange={(event, newValue) => {
+                        if (!newValue) return;
+                        const newSkill = typeof newValue === 'string'
+                          ? { uri: null, label: newValue }
+                          : newValue;
+
+                        setEditedData(prev => {
+                          const existing = Array.isArray(prev.esco_skills) ? prev.esco_skills : [];
+                          const duplicate = existing.some(s => s.uri === newSkill.uri && s.label === newSkill.label);
+                          if (duplicate) return prev;
+                          return { ...prev, esco_skills: [...existing, newSkill] };
+                        });
+                        setEscoSelectedOption(null);
+                        setEscoSearchInput('');
+                      }}
+                      getOptionLabel={(option) => {
+                        if (!option) return '';
+                        if (typeof option === 'string') return option;
+                        return option.label || option.uri || '';
+                      }}
+                      clearIcon={<CloseIcon sx={{ fontSize: '0.85rem', color: 'text.secondary', opacity: 0.45 }} />}
+                      slotProps={{
+                        clearIndicator: {
+                          sx: {
+                            p: 0.125,
+                            width: 20,
+                            height: 20,
+                            mr: 0.25,
+                            opacity: 0.90,
+                            '&:hover': { opacity: 0.9 },
+                          },
+                        },
+                      }}
+                      renderInput={(params) => (
+                        <TextField
+                          {...params}
+                          label="Add a skill"
+                          size="small"
+                          placeholder="Search ESCO skills..."
+                          InputProps={{
+                            ...params.InputProps,
+                            endAdornment: (
+                              <>
+                                {escoLoading ? <CircularProgress color="inherit" size={18} /> : null}
+                                {params.InputProps.endAdornment}
+                              </>
+                            ),
+                          }}
+                        />
+                      )}
+                      renderOption={(props, option) => (
+                        <Box component="li" {...props}>
+                          {option.label || option.uri}
+                        </Box>
+                      )}
+                    />
+
+                    {Array.isArray(editedData.esco_skills) && editedData.esco_skills.length > 0 ? (
+                      <Stack direction="row" spacing={1} flexWrap="wrap">
+                        {editedData.esco_skills.map((skill, idx) => (
+                          <Chip
+                            key={`${skill.uri || skill.label}-${idx}`}
+                            label={skill.label || skill.uri || "Unnamed skill"}
+                            onDelete={() => {
+                              setEditedData(prev => ({
+                                ...prev,
+                                esco_skills: (prev.esco_skills || []).filter((_, i) => i !== idx),
+                              }));
+                            }}
+                          />
+                        ))}
+                      </Stack>
+                    ) : (
+                      <Typography variant="body2" color="text.secondary">No skills added yet.</Typography>
+                    )}
+                  </>
+                )}
               </Box>
 
               {/* Academic Information (e-UVT): show only if @e-uvt.ro email or all main academic fields are completed */}

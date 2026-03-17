@@ -29,6 +29,11 @@ class UserProfile(models.Model):
     # Main context stays in faculty + study_type/study_program/specialization/study_year.
     other_contexts = models.JSONField(default=list, blank=True)  # list of str
 
+    # ESCO fields for standardized job occupation + skill URIs and labels
+    esco_occupation_uri = models.CharField(max_length=500, blank=True, null=True)
+    esco_occupation_label = models.CharField(max_length=255, blank=True, null=True)
+    esco_skills = models.JSONField(default=list, blank=True)  # list of {uri,label}
+
     def __str__(self):
         return f"{self.user.username} ({self.role})"
 

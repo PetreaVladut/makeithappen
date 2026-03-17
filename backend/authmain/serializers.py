@@ -19,10 +19,11 @@ class UserSerializer(serializers.ModelSerializer):
     specialization = serializers.SerializerMethodField()
     study_year = serializers.SerializerMethodField()
     other_contexts = serializers.SerializerMethodField()
+    esco_skills = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'faculty', 'university', 'cv_url', 'phone', 'position', 'needs_role_selection', 'sso', 'study_type', 'study_program', 'specialization', 'study_year', 'other_contexts']
+        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'faculty', 'university', 'cv_url', 'phone', 'position', 'needs_role_selection', 'sso', 'study_type', 'study_program', 'specialization', 'study_year', 'other_contexts', 'esco_skills']
 
     def get_role(self, obj):
         return obj.profile.role if hasattr(obj, 'profile') else None
@@ -78,6 +79,11 @@ class UserSerializer(serializers.ModelSerializer):
 
     def get_other_contexts(self, obj):
         return getattr(obj.profile, 'other_contexts', []) if hasattr(obj, 'profile') and hasattr(obj.profile, 'other_contexts') else []
+
+    def get_esco_skills(self, obj):
+        if hasattr(obj, 'profile'):
+            return obj.profile.esco_skills or []
+        return []
 
 
 # Pentru vizualizarea profilului public al unui utilizator
