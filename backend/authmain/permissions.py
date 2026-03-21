@@ -18,3 +18,8 @@ class IsAdminOrSubAdmin(BasePermission):
 class IsStudent(BasePermission):
     def has_permission(self, request, view):
         return request.user.is_authenticated and request.user.profile.role == 'student'
+
+
+class IsCallOwner(BasePermission):
+    def has_permission(self, request, view):
+        return request.user.is_authenticated and request.user.profile.role == 'call_owner'

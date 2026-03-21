@@ -210,7 +210,7 @@ class CreateUserSerializer(serializers.ModelSerializer):
         return value
 
     def validate_role(self, value):
-        if value in ['admin', 'delegate', 'sub_admin']:
+        if value in ['admin', 'delegate', 'sub_admin', 'call_owner']:
             raise serializers.ValidationError("You cannot register with this role. It can only be assigned by an administrator.")
         return value
 

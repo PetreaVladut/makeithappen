@@ -6,6 +6,7 @@ class UserProfile(models.Model):
         ('student', 'Student'),
         ('initiator', 'Initiator de Idei'),
         ('delegate', 'Delegate'),  # Can post on behalf of other initiators/institutions - admin-assigned only
+        ('call_owner', 'Call Owner'),  # Admin-assigned only
         ('admin', 'Administrator'),
         ('sub_admin', 'Sub-Administrator'),  # Read-only admin; only export actions allowed
     ]

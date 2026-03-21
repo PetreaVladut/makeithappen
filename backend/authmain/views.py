@@ -1021,7 +1021,7 @@ class AllUsersView(APIView):
         # Update profile fields
         if 'role' in request.data:
             new_role = request.data.get('role')
-            if new_role in ['student', 'admin', 'initiator', 'delegate', 'sub_admin']:
+            if new_role in ['student', 'admin', 'initiator', 'delegate', 'sub_admin', 'call_owner']:
                 profile.role = new_role
         
         if 'faculty' in request.data:
