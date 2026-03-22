@@ -98,6 +98,16 @@ const AppRoutes = () => (
       }
     />
     <Route
+      path="/my-calls"
+      element={
+        <PrivateRoute>
+          <NotificationProvider>
+            <Dashboard />
+          </NotificationProvider>
+        </PrivateRoute>
+      }
+    />
+    <Route
       path="/registrations"
       element={
         <PrivateRoute>

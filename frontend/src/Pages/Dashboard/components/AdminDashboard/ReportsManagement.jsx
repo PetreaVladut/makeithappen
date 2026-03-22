@@ -36,6 +36,7 @@ const ROLE_LABELS = {
     sub_admin: 'Sub-Administrator',
     initiator: 'Initiator de Idei',
     delegate: 'Delegate',
+    call_owner: 'Call Owner',
     student: 'Student',
 };
 

@@ -7,12 +7,13 @@ from rest_framework import serializers
 from django.conf import settings
 from rest_framework.exceptions import ValidationError
 
-from posts.models import IdeaPost, Industry, Team, TeamMember, UVTProjectCategory
+from authmain.access import user_has_permission
+from posts.models import IdeaPost, Industry, Team, TeamMember, Call
 
 
-class UVTProjectCategorySerializer(serializers.ModelSerializer):
+class CallSerializer(serializers.ModelSerializer):
     class Meta:
-        model = UVTProjectCategory
+        model = Call
         fields = [
             'id', 'name', 'slug', 'order',
             'restrict_end_date', 'fixed_end_date',
@@ -31,7 +32,7 @@ class UVTProjectCategorySerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        # Expose allowed_apply_emails only when explicitly requested (e.g. admin dashboard Manage Category Settings)
+        # Expose allowed_apply_emails only when explicitly requested (e.g. admin dashboard Manage Call Settings)
         if not self.context.get('include_allowed_apply_emails'):
             data.pop('allowed_apply_emails', None)
         return data
@@ -59,18 +60,18 @@ class PostSerializer(serializers.ModelSerializer):
     actual_poster_username = serializers.SerializerMethodField()
 
     uvt_category = serializers.PrimaryKeyRelatedField(
-        queryset=UVTProjectCategory.objects.all(),
+        queryset=Call.objects.all(),
         required=False,
         allow_null=True
     )
-    uvt_category_details = UVTProjectCategorySerializer(source='uvt_category', read_only=True)
+    uvt_category_details = CallSerializer(source='uvt_category', read_only=True)
 
     class Meta:
         model = IdeaPost
         fields = (
             'id', 'user', 'nume', 'industrie', 'descriere',
             'data_inceput', 'data_final', 'nr_de_utilizatori',
-            'nr_max_de_utilizatori', 'enable_disable',
+            'nr_max_de_utilizatori', 'post_type', 'enable_disable',
             'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'uvt_category', 'uvt_category_details', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name', 'actual_poster_username'
         )
         read_only_fields = ['user', 'created_at']
@@ -233,7 +234,7 @@ class PostSerializer(serializers.ModelSerializer):
         # This is set in the view, but ensure it's passed through correctly
         posted_on_behalf_of = validated_data.get('posted_on_behalf_of')
         if posted_on_behalf_of:
-            if request.user.profile.role not in ['delegate', 'admin']:
+            if not user_has_permission(request.user, 'post_on_behalf'):
                 raise ValidationError({"posted_on_behalf_of": "Only users with 'delegate' or 'admin' role can post on behalf of others."})
 
         uploaded_files = request.FILES.getlist('documents')
@@ -289,13 +290,13 @@ class PublicPostSerializer(serializers.ModelSerializer):
     posted_on_behalf_of_name = serializers.SerializerMethodField()
     actual_poster_name = serializers.SerializerMethodField()
     actual_poster_username = serializers.SerializerMethodField()
-    uvt_category = UVTProjectCategorySerializer(read_only=True)
+    uvt_category = CallSerializer(read_only=True)
 
     class Meta:
         model = IdeaPost
         fields = ('id', 'user', 'nume', 'industrie', 'descriere',
                   'data_inceput', 'data_final', 'nr_de_utilizatori',
-                  'nr_max_de_utilizatori', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'uvt_category', 'created_at', 'initiator_institution', 'posted_by_delegate', 'posted_on_behalf_of_name', 'actual_poster_name', 'actual_poster_username')
+                  'nr_max_de_utilizatori', 'post_type', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'partner_institution', 'is_uvt_collective', 'uvt_restrictions', 'uvt_category', 'created_at', 'initiator_institution', 'posted_by_delegate', 'posted_on_behalf_of_name', 'actual_poster_name', 'actual_poster_username')
         read_only_fields = ['user', 'created_at']
 
     def get_username(self, obj):

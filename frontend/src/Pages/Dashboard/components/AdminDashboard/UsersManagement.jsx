@@ -61,6 +61,8 @@ const getRoleIcon = (role) => {
             return <EmojiObjectsIcon fontSize="small" sx={{ color: '#ff9800' }} />;
         case 'delegate':
             return <PeopleIcon fontSize="small" sx={{ color: '#9c27b0' }} />;
+        case 'call_owner':
+            return <DescriptionIcon fontSize="small" sx={{ color: '#795548' }} />;
         case 'student':
             return <SchoolIcon fontSize="small" sx={{ color: '#2196f3' }} />;
         default:
@@ -78,6 +80,8 @@ const getRoleColor = (role) => {
             return 'warning';
         case 'delegate':
             return 'secondary';
+        case 'call_owner':
+            return 'default';
         case 'student':
             return 'primary';
         default:
@@ -333,6 +337,7 @@ export default function UsersManagement({ isReadOnlyAdmin = false, highlightUser
         students: users.filter((u) => u.role === 'student').length,
         initiators: users.filter((u) => u.role === 'initiator').length,
         delegates: users.filter((u) => u.role === 'delegate').length,
+        callOwners: users.filter((u) => u.role === 'call_owner').length,
         admins: users.filter((u) => u.role === 'admin' || u.role === 'sub_admin').length,
         active: users.filter((u) => u.is_active).length,
         withCV: users.filter((u) => u.has_cv).length,
@@ -464,6 +469,7 @@ export default function UsersManagement({ isReadOnlyAdmin = false, highlightUser
                             <MenuItem value="student">Student</MenuItem>
                             <MenuItem value="initiator">Initiator</MenuItem>
                             <MenuItem value="delegate">Delegate</MenuItem>
+                            <MenuItem value="call_owner">Call Owner</MenuItem>
                             <MenuItem value="admin">Admin</MenuItem>
                             <MenuItem value="sub_admin">Sub-Administrator</MenuItem>
                         </Select>
@@ -837,6 +843,7 @@ export default function UsersManagement({ isReadOnlyAdmin = false, highlightUser
                                     <MenuItem value="student">Student</MenuItem>
                                     <MenuItem value="initiator">Initiator</MenuItem>
                                     <MenuItem value="delegate">Delegate</MenuItem>
+                                    <MenuItem value="call_owner">Call Owner</MenuItem>
                                     <MenuItem value="admin">Admin</MenuItem>
                                     <MenuItem value="sub_admin">Sub-Administrator</MenuItem>
                                 </Select>

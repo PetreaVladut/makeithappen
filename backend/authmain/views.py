@@ -20,6 +20,7 @@ import requests
 
 from django.http import FileResponse
 from .models import UserProfile, Institution, ProblemReport, ProblemReportAttachment
+from .access import user_has_permission
 from .permissions import IsAdmin, IsAdminOrSubAdmin
 from .email_template import make_email_html, get_email_display_name, EMAIL_CLOSING
 from applications.models import Notification
@@ -996,7 +997,7 @@ class AllUsersView(APIView):
         return Response(data)
     
     def patch(self, request, user_id):
-        if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+        if not user_has_permission(request.user, 'manage_users'):
             return Response({"detail": "Only administrators can update users."}, status=status.HTTP_403_FORBIDDEN)
         try:
             user = User.objects.get(id=user_id)
@@ -1533,11 +1534,9 @@ class GetInitiatorsListView(APIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request):
-        user_profile = getattr(request.user, 'profile', None)
-        
-        if not user_profile or user_profile.role not in ['delegate', 'admin']:
+        if not user_has_permission(request.user, 'view_initiator_directory'):
             return Response(
-                {"detail": "Only users with 'delegate' or 'admin' role can access this endpoint."},
+                {"detail": "You do not have permission to access this endpoint."},
                 status=status.HTTP_403_FORBIDDEN
             )
         
@@ -1597,7 +1596,7 @@ class InstitutionListView(APIView):
         return Response(serializer.data)
     
     def post(self, request):
-        if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+        if not user_has_permission(request.user, 'manage_institutions'):
             return Response({"error": "Only administrators can create institutions."}, status=status.HTTP_403_FORBIDDEN)
         serializer = InstitutionSerializer(data=request.data)
         if serializer.is_valid():
@@ -1627,7 +1626,7 @@ class InstitutionDetailView(APIView):
         return Response(serializer.data)
     
     def put(self, request, pk):
-        if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+        if not user_has_permission(request.user, 'manage_institutions'):
             return Response({"error": "Only administrators can update institutions."}, status=status.HTTP_403_FORBIDDEN)
         institution = self.get_object(pk)
         if not institution:
@@ -1639,7 +1638,7 @@ class InstitutionDetailView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
     
     def patch(self, request, pk):
-        if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+        if not user_has_permission(request.user, 'manage_institutions'):
             return Response({"error": "Only administrators can update institutions."}, status=status.HTTP_403_FORBIDDEN)
         institution = self.get_object(pk)
         if not institution:
@@ -1651,7 +1650,7 @@ class InstitutionDetailView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
     
     def delete(self, request, pk):
-        if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+        if not user_has_permission(request.user, 'manage_institutions'):
             return Response({"error": "Only administrators can delete institutions."}, status=status.HTTP_403_FORBIDDEN)
         institution = self.get_object(pk)
         if not institution:
@@ -1832,7 +1831,7 @@ class ProblemReportListCreateView(APIView):
         }, status=status.HTTP_201_CREATED)
 
     def get(self, request):
-        is_admin_or_sub = getattr(request.user, 'profile', None) and request.user.profile.role in ('admin', 'sub_admin')
+        is_admin_or_sub = user_has_permission(request.user, 'view_reports')
         mine_only = request.query_params.get('mine', '').lower() in ('1', 'true', 'yes')
         status_filter = request.query_params.get('status', 'unresolved').lower()
         # "My tickets" (e.g. My Profile): always return only current user's reports
@@ -1880,7 +1879,7 @@ class ProblemReportDetailView(APIView):
             r = ProblemReport.objects.select_related('user', 'user__profile', 'resolved_by').prefetch_related('attachments').get(id=report_id)
         except ProblemReport.DoesNotExist:
             return Response({'error': 'Report not found.'}, status=status.HTTP_404_NOT_FOUND)
-        is_admin_or_sub = getattr(request.user, 'profile', None) and request.user.profile.role in ('admin', 'sub_admin')
+        is_admin_or_sub = user_has_permission(request.user, 'view_reports')
         if not is_admin_or_sub and r.user_id != request.user.id:
             return Response({'error': 'Only administrators can view this report.'}, status=status.HTTP_403_FORBIDDEN)
         profile = getattr(r.user, 'profile', None)
@@ -1918,7 +1917,7 @@ class ProblemReportAttachmentDownloadView(APIView):
             r = ProblemReport.objects.get(id=report_id)
         except ProblemReport.DoesNotExist:
             return Response({'error': 'Report not found.'}, status=status.HTTP_404_NOT_FOUND)
-        is_admin_or_sub = getattr(request.user, 'profile', None) and request.user.profile.role in ('admin', 'sub_admin')
+        is_admin_or_sub = user_has_permission(request.user, 'view_reports')
         if not is_admin_or_sub and r.user_id != request.user.id:
             return Response({'error': 'Not allowed to access this attachment.'}, status=status.HTTP_403_FORBIDDEN)
         try:
@@ -1940,7 +1939,7 @@ class ProblemReportUpdateStatusView(APIView):
     permission_classes = [IsAuthenticated]
 
     def patch(self, request, report_id):
-        if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+        if not user_has_permission(request.user, 'resolve_reports'):
             return Response({'error': 'Only administrators can resolve reports.'}, status=status.HTTP_403_FORBIDDEN)
         try:
             r = ProblemReport.objects.select_related('user').prefetch_related('attachments').get(id=report_id)
@@ -2011,7 +2010,7 @@ class ProblemReportSendMessageView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request, report_id):
-        if getattr(request.user, 'profile', None) and request.user.profile.role != 'admin':
+        if not user_has_permission(request.user, 'message_reporters'):
             return Response({'error': 'Only administrators can send messages to reporters.'}, status=status.HTTP_403_FORBIDDEN)
         try:
             r = ProblemReport.objects.select_related('user').get(id=report_id)

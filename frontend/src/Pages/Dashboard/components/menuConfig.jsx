@@ -8,6 +8,7 @@ import InsightsIcon from '@mui/icons-material/Insights';
 import PersonIcon from "@mui/icons-material/Person";
 import SchoolIcon from "@mui/icons-material/School";
 import AssignmentIcon from '@mui/icons-material/Assignment';
+import CampaignIcon from '@mui/icons-material/Campaign';
 
 export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
     const base = [
@@ -37,6 +38,12 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
         { text: "My Ideas", icon: EmojiObjectsIcon, path: "/my-ideas" },
     ];
 
+    const callOwner = [
+        { text: "My Calls", icon: CampaignIcon, path: "/my-calls" },
+        { text: "Registrations", icon: AssignmentIcon, path: "/registrations" },
+        { text: "Advanced Dashboard", icon: InsightsIcon, path: "/dashboard/admin" },
+    ];
+
     const adminOnly = [
         { text: "Advanced Dashboard", icon: InsightsIcon, path: "/dashboard/admin" },
     ];
@@ -56,6 +63,10 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
     // Delegate: My Ideas but no Registrations (only initiator and admin/sub_admin can use Registrations)
     if (role === "delegate") {
         return [...base, ...uvtMenu, ...student, ...initiatorNoRegistrations];
+    }
+
+    if (role === "call_owner") {
+        return [...base, ...uvtMenu, ...student, ...callOwner];
     }
 
     return base;

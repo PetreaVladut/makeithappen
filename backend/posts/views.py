@@ -16,10 +16,11 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from applications.models import Notification, IdeaApplication, TeamApplication
+from authmain.access import user_has_permission
 from authmain.models import ActivityLog
 from authmain.utils import get_client_ip
-from .models import IdeaPost, Industry, TeamMember, Team, UVTProjectCategory
-from .post_serializers import PostSerializer, IndustrySerializer, TeamSerializer, PublicPostSerializer, UVTProjectCategorySerializer
+from .models import IdeaPost, Industry, TeamMember, Team, Call
+from .post_serializers import PostSerializer, IndustrySerializer, TeamSerializer, PublicPostSerializer, CallSerializer
 
 
 def _normalize_faculty_for_match(s):
@@ -229,8 +230,8 @@ def create_post(request):
     role = profile.role
     now = timezone.now()
     
-    # Allow initiator, admin, and delegate roles to create posts
-    if role not in ['initiator', 'admin', 'delegate']:
+    # Allow roles with create_posts permission to create posts
+    if not user_has_permission(request.user, 'create_posts'):
         return Response({"error": "Permission denied."}, status=status.HTTP_403_FORBIDDEN)
     
     
@@ -267,6 +268,9 @@ def create_post(request):
     if isinstance(data.get('posted_on_behalf_of'), str) and data.get('posted_on_behalf_of').isdigit():
         data['posted_on_behalf_of'] = int(data['posted_on_behalf_of'])
 
+    # Call owners can only create call-type posts. Other roles create standard idea posts.
+    data['post_type'] = 'call' if role == 'call_owner' else 'idea'
+
     # For delegate role: validate that they specified who they're posting on behalf of
     if role == 'delegate':
         posted_on_behalf_of_id = data.get('posted_on_behalf_of')
@@ -300,9 +304,9 @@ def create_post(request):
             data['uvt_category'] = None
         elif isinstance(ucat, str):
             try:
-                cat = UVTProjectCategory.objects.get(slug=ucat.strip())
+                cat = Call.objects.get(slug=ucat.strip())
                 data['uvt_category'] = cat.id
-            except UVTProjectCategory.DoesNotExist:
+            except Call.DoesNotExist:
                 data['uvt_category'] = None
         # int already valid for serializer
     elif data.get('is_uvt_collective'):
@@ -310,8 +314,8 @@ def create_post(request):
 
     serializer = PostSerializer(data=data, context={'request': request})
     if serializer.is_valid():
-        # Determine pending status: delegate behaves like initiator (posts need approval)
-        is_pending = role in ['initiator', 'delegate']
+        # Determine pending status: initiator/delegate/call_owner posts need approval
+        is_pending = role in ['initiator', 'delegate', 'call_owner']
         post = serializer.save(enable_disable=(role == "admin"), isPending=is_pending)
         profile.last_post_time = now
         profile.save()
@@ -326,6 +330,8 @@ def create_post(request):
                 mesaj = f"Your UVT collective project '{post.nume}' has been created successfully! It will be visible in the UVT Projects tab for West University of Timisoara students."
             else:
                 mesaj = f"Your UVT collective project '{post.nume}' has been submitted for processing. An administrator will review it; once approved, it will be visible in the UVT Projects tab."
+        elif post.post_type == 'call':
+            mesaj = f"Your call '{post.nume}' has been created successfully and has been submitted for processing! You will be able to see it in your calls list shortly!"
         else:
             mesaj = f"Your idea '{post.nume}' has been created successfully and has been submitted for processing! You will be able to see it in your projects list shortly!"
         
@@ -343,7 +349,7 @@ def create_post(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_posts(request):
-    if request.user.profile.role not in ("admin", "sub_admin"):
+    if not user_has_permission(request.user, 'view_all_posts'):
         return Response({"error": "Only admins can access all posts."}, status=status.HTTP_403_FORBIDDEN)
     posts = IdeaPost.objects.all().order_by("id")
     serializer = PostSerializer(posts, many=True, context={'request': request})
@@ -352,6 +358,16 @@ def get_posts(request):
 @api_view(['GET'])
 def get_public_posts(request):
     posts = IdeaPost.objects.filter(enable_disable=True, is_uvt_collective=False).order_by("id")
+
+    # Calls are visible only to initiators.
+    is_initiator = (
+        getattr(request, 'user', None)
+        and getattr(request.user, 'is_authenticated', False)
+        and getattr(getattr(request.user, 'profile', None), 'role', None) == 'initiator'
+    )
+    if not is_initiator:
+        posts = posts.exclude(post_type='call')
+
     serializer = PublicPostSerializer(posts, many=True, context={'request': request})
     return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -366,10 +382,9 @@ def get_uvt_collective_posts(request):
     profile = getattr(user, 'profile', None)
     
     # Admins and sub-admins can always access; initiators can see UVT projects (but cannot apply)
-    is_admin = profile and profile.role in ('admin', 'sub_admin')
-    is_initiator = profile and profile.role == 'initiator'
+    is_privileged = user_has_permission(user, 'bypass_uvt_project_access')
     can_access_uvt = _user_can_access_uvt_projects(user, profile)
-    if not can_access_uvt and not is_admin and not is_initiator:
+    if not can_access_uvt and not is_privileged:
         return Response(
             {"error": "This section is available to users with an @e-uvt.ro email or with all academic fields completed (faculty, study type, program, specialization, year), or to admins and initiators."},
             status=status.HTTP_403_FORBIDDEN
@@ -391,7 +406,7 @@ def get_uvt_collective_posts(request):
         posts = posts.filter(nume__icontains=search_term)
 
     # Admin, sub_admin and initiators see the full list. Students get only: their faculty, ALL_UVT, null restriction, or allowed_apply_emails.
-    if is_admin or is_initiator:
+    if is_privileged:
         serializer = PublicPostSerializer(posts, many=True, context={'request': request})
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -426,8 +441,7 @@ def get_uvt_collective_posts(request):
 
 def _can_delete_post(user, post):
     """User can delete if they are the actual creator (post.user), the initiator (posted_on_behalf_of), or admin (not sub_admin)."""
-    profile = getattr(user, 'profile', None)
-    if profile and profile.role == "admin":
+    if user_has_permission(user, 'moderate_posts'):
         return True
     if post.user == user:
         return True
@@ -619,7 +633,7 @@ def _save_uploaded_document(f) -> str:
 def update_post(request, post_id):
     post = get_object_or_404(IdeaPost, id=post_id)
     profile = request.user.profile
-    is_admin = profile.role == "admin"  # sub_admin cannot edit posts
+    is_admin = user_has_permission(request.user, 'edit_any_post')
     is_actual_poster = post.user == request.user
     is_initiator_on_behalf = post.posted_on_behalf_of_id and post.posted_on_behalf_of == request.user
     if not is_admin and not is_actual_poster and not is_initiator_on_behalf:
@@ -710,9 +724,9 @@ def update_post(request, post_id):
             data['uvt_category'] = None
         elif isinstance(ucat, str):
             try:
-                cat = UVTProjectCategory.objects.get(slug=ucat.strip())
+                cat = Call.objects.get(slug=ucat.strip())
                 data['uvt_category'] = cat.id
-            except UVTProjectCategory.DoesNotExist:
+            except Call.DoesNotExist:
                 data['uvt_category'] = None
 
     # Convert to plain dict preserving values (dict(QueryDict) would iterate keys only and break data)
@@ -977,7 +991,7 @@ def get_team_members(request):
 def accept_post(request, post_id):
     user = request.user
     post = get_object_or_404(IdeaPost, id=post_id)
-    if user.profile.role != "admin":
+    if not user_has_permission(user, 'moderate_posts'):
         return Response({"error": "Only admins can accept posts."}, status=status.HTTP_403_FORBIDDEN)
     updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=True, isPending=False)
     if updated == 0:
@@ -991,7 +1005,7 @@ def accept_post(request, post_id):
 def reject_post(request, post_id):
     user = request.user
     post = get_object_or_404(IdeaPost, id=post_id)
-    if user.profile.role != "admin":
+    if not user_has_permission(user, 'moderate_posts'):
         return Response({"error": "Only admins can reject posts."}, status=status.HTTP_403_FORBIDDEN)
     updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=False, isPending=False)
     if updated == 0:
@@ -1005,23 +1019,22 @@ def reject_post(request, post_id):
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
-def list_uvt_categories(request):
+def list_calls(request):
     """List UVT project categories (ordered). Accessible if user has at least one Academic Information detail or is admin/sub_admin/initiator/delegate."""
     user = request.user
     profile = getattr(user, 'profile', None)
-    is_admin = profile and profile.role in ('admin', 'sub_admin')
-    is_initiator = profile and profile.role == 'initiator'
-    is_delegate = profile and profile.role == 'delegate'
+    has_privileged_access = user_has_permission(user, 'bypass_call_access')
+    can_view_all_categories = user_has_permission(user, 'bypass_uvt_project_access')
     can_access_uvt = _user_can_access_uvt_projects(user, profile)
-    if not can_access_uvt and not is_admin and not is_initiator and not is_delegate:
+    if not can_access_uvt and not has_privileged_access:
         return Response(
             {"error": "This section is available to users with an @e-uvt.ro email or with all academic fields completed (faculty, study type, program, specialization, year), or to admins, initiators and delegates."},
             status=status.HTTP_403_FORBIDDEN
         )
-    categories = UVTProjectCategory.objects.all().order_by('order', 'name')
+    categories = Call.objects.all().order_by('order', 'name')
     # Admins and initiators see all categories; students and delegates get only categories they are allowed to see
     # (faculty, open/ALL_UVT, email in allowed_apply_emails, OR already have an active application in that category)
-    if not is_admin and not is_initiator:
+    if not can_view_all_categories:
         user_faculties = _user_faculties_normalized(profile)
         user_email = (request.user.email or '').strip().lower()
         active_cat_ids = _user_category_ids_with_active_applications(user)
@@ -1040,42 +1053,41 @@ def list_uvt_categories(request):
             elif email_ok:
                 filtered.append(cat)
         categories = filtered
-    serializer = UVTProjectCategorySerializer(categories, many=True, context={'request': request})
+    serializer = CallSerializer(categories, many=True, context={'request': request})
     return Response(serializer.data)
 
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
-def admin_uvt_categories(request):
+def admin_calls(request):
     """List (GET) or create (POST) UVT project categories. GET: admin and sub-admin; POST: admin only."""
-    profile = getattr(request.user, 'profile', None)
-    if not profile or profile.role not in ('admin', 'sub_admin'):
+    if not user_has_permission(request.user, 'view_admin_calls'):
         return Response({"error": "Only administrators can manage categories."}, status=status.HTTP_403_FORBIDDEN)
-    if request.method == 'POST' and profile.role != 'admin':
+    if request.method == 'POST' and not user_has_permission(request.user, 'create_calls'):
         return Response({"error": "Only administrators can create categories."}, status=status.HTTP_403_FORBIDDEN)
     if request.method == 'GET':
-        categories = UVTProjectCategory.objects.all().order_by('order', 'name')
-        return Response(UVTProjectCategorySerializer(categories, many=True, context={'include_allowed_apply_emails': True}).data)
+        categories = Call.objects.all().order_by('order', 'name')
+        return Response(CallSerializer(categories, many=True, context={'include_allowed_apply_emails': True}).data)
     # POST
     name = request.data.get('name')
     slug = request.data.get('slug') or (name and name.lower().replace(' ', '-').replace('/', '-')[:100])
     if not name or not slug:
         return Response({"error": "Name is required."}, status=status.HTTP_400_BAD_REQUEST)
     slug = slug.strip().lower()
-    if UVTProjectCategory.objects.filter(slug=slug).exists():
+    if Call.objects.filter(slug=slug).exists():
         return Response({"error": "A category with this slug already exists."}, status=status.HTTP_400_BAD_REQUEST)
-    max_order = UVTProjectCategory.objects.aggregate(Max('order'))['order__max'] or 0
-    cat = UVTProjectCategory.objects.create(name=name.strip(), slug=slug, order=max_order + 1)
-    return Response(UVTProjectCategorySerializer(cat, context={'request': request}).data, status=status.HTTP_201_CREATED)
+    max_order = Call.objects.aggregate(Max('order'))['order__max'] or 0
+    cat = Call.objects.create(name=name.strip(), slug=slug, order=max_order + 1)
+    return Response(CallSerializer(cat, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
 
 @api_view(['PUT', 'DELETE'])
 @permission_classes([IsAuthenticated])
-def admin_uvt_category_detail(request, category_id):
+def admin_call_detail(request, category_id):
     """Update (PUT) or delete (DELETE) a UVT project category — admin only."""
-    if not getattr(request.user, 'profile', None) or request.user.profile.role != 'admin':
+    if not user_has_permission(request.user, 'manage_calls'):
         return Response({"error": "Only administrators can manage categories."}, status=status.HTTP_403_FORBIDDEN)
-    cat = get_object_or_404(UVTProjectCategory, id=category_id)
+    cat = get_object_or_404(Call, id=category_id)
     if cat.slug == 'uncategorized':
         return Response({"error": "The Uncategorized category cannot be modified or deleted."}, status=status.HTTP_400_BAD_REQUEST)
     if request.method == 'DELETE':
@@ -1091,7 +1103,7 @@ def admin_uvt_category_detail(request, category_id):
         cat.name = name.strip()
     if slug is not None:
         cat.slug = slug.strip().lower()
-        if UVTProjectCategory.objects.filter(slug=cat.slug).exclude(id=cat.id).exists():
+        if Call.objects.filter(slug=cat.slug).exclude(id=cat.id).exists():
             return Response({"error": "A category with this slug already exists."}, status=status.HTTP_400_BAD_REQUEST)
     if order is not None:
         cat.order = int(order)
@@ -1170,19 +1182,19 @@ def admin_uvt_category_detail(request, category_id):
             data_inceput__lte=cat.fixed_end_date
         ).update(data_final=cat.fixed_end_date)
 
-    return Response(UVTProjectCategorySerializer(cat, context={'include_allowed_apply_emails': True}).data)
+    return Response(CallSerializer(cat, context={'include_allowed_apply_emails': True}).data)
 
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
-def admin_uvt_categories_reorder(request):
+def admin_calls_reorder(request):
     """Admin only: reorder categories. Body: { "order": [id1, id2, ...] }."""
-    if not getattr(request.user, 'profile', None) or request.user.profile.role != 'admin':
+    if not user_has_permission(request.user, 'reorder_calls'):
         return Response({"error": "Only administrators can reorder categories."}, status=status.HTTP_403_FORBIDDEN)
     order_ids = request.data.get('order')
     if not isinstance(order_ids, list):
         return Response({"error": "Body must contain 'order' as a list of category ids."}, status=status.HTTP_400_BAD_REQUEST)
     for idx, cat_id in enumerate(order_ids):
-        UVTProjectCategory.objects.filter(id=cat_id).update(order=idx)
-    categories = UVTProjectCategory.objects.all().order_by('order', 'name')
-    return Response(UVTProjectCategorySerializer(categories, many=True, context={'request': request}).data)
+        Call.objects.filter(id=cat_id).update(order=idx)
+    categories = Call.objects.all().order_by('order', 'name')
+    return Response(CallSerializer(categories, many=True, context={'request': request}).data)

@@ -82,6 +82,8 @@ const getRoleIcon = (role) => {
             return <EmojiObjectsIcon fontSize="small" sx={{ color: "#C7DA2C" }} />;
         case "delegate":
             return <PeopleIcon fontSize="small" sx={{ color: "#9c27b0" }} />;
+        case "call_owner":
+            return <EmojiObjectsIcon fontSize="small" sx={{ color: "#ff9800" }} />;
         case "admin":
             return <PersonIcon fontSize="small" sx={{ color: "#33A749" }} />;
         case "sub_admin":
@@ -96,6 +98,7 @@ const getRoleBadgeColor = (role) => {
         case "student": return "#33A749";
         case "initiator": return "#C7DA2C";
         case "delegate": return "#9c27b0";
+        case "call_owner": return "#ff9800";
         case "admin": return "#33A749";
         case "sub_admin": return "#ec407a"; // roz (pink)
         default: return "#666";
@@ -106,6 +109,7 @@ const getRoleLabel = (role) => {
     if (role === "sub_admin") return "Sub Admin";
     if (role === "admin") return "Admin";
     if (role === "delegate") return "Delegate";
+    if (role === "call_owner") return "Call Owner";
     if (role === "student") return "Student";
     if (role === "initiator") return "Initiator";
     return role || "Guest";

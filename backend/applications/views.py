@@ -15,6 +15,7 @@ from io import BytesIO
 from backend import settings
 from posts.views import send_notification, user_eligible_for_uvt_post, _normalize_faculty_for_match, _uvt_restrictions_list, _post_allowed_faculties, _user_faculties_normalized
 from posts.models import TeamMember, Team
+from authmain.access import user_has_any_permission, user_has_permission
 from authmain.models import UserProfile
 
 
@@ -611,7 +612,7 @@ def get_user_applied_ideas(request):
 @permission_classes([IsAuthenticated])
 def accept_applicant(request, idea_id, applicant_id):
     idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
-    if request.user.profile.role != 'admin' and idea.user != request.user:
+    if not user_has_permission(request.user, 'manage_any_registrations') and idea.user != request.user:
         return Response({"error": "You do not have permission to modify this idea."}, status=403)
     application = get_object_or_404(IdeaApplication, idea_post=idea, user__id=applicant_id)
     if application.status == 'confirmed':
@@ -631,7 +632,7 @@ def accept_applicant(request, idea_id, applicant_id):
 def reject_applicant(request, idea_id, applicant_id):
     idea = get_object_or_404(IdeaPost, id=idea_id)
     # Only admin or project owner can reject applicants
-    if request.user.profile.role != 'admin' and idea.user != request.user:
+    if not user_has_permission(request.user, 'manage_any_registrations') and idea.user != request.user:
         return Response({"error": "You do not have permission to modify this idea."}, status=403)
     application = get_object_or_404(IdeaApplication, idea_post=idea, user__id=applicant_id)
     if application.status == 'confirmed':
@@ -911,7 +912,7 @@ def get_team_applicants_for_idea(request, idea_id):
 def accept_team_applicant(request, idea_id, team_id):
     """Accept a team application"""
     idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
-    if request.user.profile.role != 'admin' and idea.user != request.user:
+    if not user_has_permission(request.user, 'manage_any_registrations') and idea.user != request.user:
         return Response({"error": "You do not have permission to modify this idea."}, status=403)
     application = get_object_or_404(TeamApplication, idea_post=idea, team__id=team_id)
     if application.status == 'confirmed':
@@ -937,7 +938,7 @@ def reject_team_applicant(request, idea_id, team_id):
     """Reject a team application"""
     idea = get_object_or_404(IdeaPost, id=idea_id)
     # Only admin or project owner can reject teams
-    if request.user.profile.role != 'admin' and idea.user != request.user:
+    if not user_has_permission(request.user, 'manage_any_registrations') and idea.user != request.user:
         return Response({"error": "You do not have permission to modify this idea."}, status=403)
     
     application = get_object_or_404(TeamApplication, idea_post=idea, team__id=team_id)
@@ -1057,7 +1058,7 @@ def delete_individual_application(request, idea_id, applicant_id):
     idea = get_object_or_404(IdeaPost, id=idea_id)
     
     # Check if user is admin or the idea owner
-    if request.user.profile.role != 'admin' and idea.user != request.user:
+    if not user_has_permission(request.user, 'manage_any_registrations') and idea.user != request.user:
         return Response({"error": "You do not have permission to delete this application."}, status=403)
     
     try:
@@ -1080,7 +1081,7 @@ def delete_individual_application(request, idea_id, applicant_id):
 def delete_team_application(request, idea_id, team_id):
     """Withdraw a team application (admin/owner). Record kept with status=withdrawn."""
     idea = get_object_or_404(IdeaPost, id=idea_id)
-    if request.user.profile.role != 'admin' and idea.user != request.user:
+    if not user_has_permission(request.user, 'manage_any_registrations') and idea.user != request.user:
         return Response({"error": "You do not have permission to delete this application."}, status=403)
     try:
         application = TeamApplication.objects.get(idea_post=idea, team__id=team_id)
@@ -1328,7 +1329,7 @@ def refuse_acceptance_team(request, idea_id):
 
 def _can_view_applicants(idea, user):
     """Admin, sub-admin, actual poster (idea.user), or initiator (posted_on_behalf_of) can view applicants."""
-    if getattr(user, 'profile', None) and user.profile.role in ('admin', 'sub_admin'):
+    if user_has_permission(user, 'view_any_registrations'):
         return True
     if idea.user == user:
         return True
@@ -1505,12 +1506,12 @@ def initiator_registrations(request):
     """
     if not getattr(request.user, 'profile', None):
         return Response({'error': 'Profile required.'}, status=403)
-    if request.user.profile.role not in ('initiator', 'admin', 'sub_admin'):
+    if not user_has_any_permission(request.user, {'view_registrations', 'view_any_registrations'}):
         return Response({'error': 'Only initiators and administrators can access registrations.'}, status=403)
 
     target_user = None
     view_as_id = request.GET.get('view_as')
-    if view_as_id and request.user.profile.role in ('admin', 'sub_admin'):
+    if view_as_id and user_has_permission(request.user, 'view_any_registrations'):
         from django.contrib.auth.models import User as AuthUser
         target_user = AuthUser.objects.filter(id=view_as_id).first()
 
@@ -1592,7 +1593,7 @@ def initiator_registrations(request):
 @permission_classes([IsAuthenticated])
 def list_initiators(request):
     """Admin/sub_admin only: list all users with role=initiator (id, name, email) for the 'View as' dropdown."""
-    if not getattr(request.user, 'profile', None) or request.user.profile.role not in ('admin', 'sub_admin'):
+    if not user_has_permission(request.user, 'view_any_registrations'):
         return Response({'error': 'Only administrators can list initiators.'}, status=403)
     from django.contrib.auth.models import User as AuthUser
     profiles = UserProfile.objects.filter(role='initiator').select_related('user')
@@ -1615,12 +1616,12 @@ def initiator_registrations_export(request):
     """
     if not getattr(request.user, 'profile', None):
         return Response({'error': 'Profile required.'}, status=403)
-    if request.user.profile.role not in ('initiator', 'admin', 'sub_admin'):
+    if not user_has_any_permission(request.user, {'export_registrations', 'export_any_registrations'}):
         return Response({'error': 'Only initiators and administrators can export registrations.'}, status=403)
 
     target_user = None
     view_as_id = request.GET.get('view_as')
-    if view_as_id and request.user.profile.role in ('admin', 'sub_admin'):
+    if view_as_id and user_has_permission(request.user, 'export_any_registrations'):
         from django.contrib.auth.models import User as AuthUser
         target_user = AuthUser.objects.filter(id=view_as_id).first()
 
@@ -1726,7 +1727,7 @@ def accepted_participants_export(request, idea_id):
 @permission_classes([IsAuthenticated])
 def collective_projects_export(request):
     """Admin and sub-admin: download Excel of all UVT collective projects' accepted participants. First sheet 'ALL' with all data, then one sheet per project."""
-    if getattr(request.user, 'profile', None) and request.user.profile.role not in ('admin', 'sub_admin'):
+    if not user_has_permission(request.user, 'export_collective_projects'):
         return Response({'error': 'Only administrators can export all collective projects.'}, status=403)
 
     collective = IdeaPost.objects.filter(is_uvt_collective=True).select_related('uvt_category').order_by('id')

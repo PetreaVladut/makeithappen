@@ -487,7 +487,11 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
 
             // Refresh post data to update the members count bar
             try {
-                const postRes = await axios.get(`${API_BASE}/posts/public/`);
+                const postRes = await axios.get(`${API_BASE}/posts/public/`, {
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                });
                 const updatedPost = postRes.data.find(p => p.id === post.id);
                 if (updatedPost) {
                     setIndividuals(updatedPost.nr_de_utilizatori);
@@ -522,7 +526,11 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
 
             // Refresh post data to update the members count bar
             try {
-                const postRes = await axios.get(`${API_BASE}/posts/public/`);
+                const postRes = await axios.get(`${API_BASE}/posts/public/`, {
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                });
                 const updatedPost = postRes.data.find(p => p.id === post.id);
                 if (updatedPost) {
                     setIndividuals(updatedPost.nr_de_utilizatori);

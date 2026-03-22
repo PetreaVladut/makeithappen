@@ -458,6 +458,7 @@ function DashboardContent(props) {
         accepted: [],
         rejected: [],
         myIdeas: [],
+        myCalls: [],
         uvtCollective: [],
     });
     const [uvtCategories, setUvtCategories] = React.useState([]);
@@ -481,7 +482,7 @@ function DashboardContent(props) {
 
     // Close post dialog when navigating away from dashboard
     useEffect(() => {
-        if (location.pathname !== "/dashboard" && location.pathname !== "/my-ideas") {
+        if (location.pathname !== "/dashboard" && location.pathname !== "/my-ideas" && location.pathname !== "/my-calls") {
             setSelectedPost(null);
         }
     }, [location.pathname]);
@@ -514,7 +515,9 @@ function DashboardContent(props) {
     const fetchAll = async () => {
         try {
             const [postsRes, indsRes, myPostsRes, appsRes] = await Promise.all([
-                fetch(`${API_BASE}/posts/public/`),
+                fetch(`${API_BASE}/posts/public/`, {
+                    headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
+                }),
                 fetch(`${API_BASE}/posts/industries/`),
                 fetch(`${API_BASE}/posts/my-posts/`, {
                     headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
@@ -542,6 +545,7 @@ function DashboardContent(props) {
                     individuals: p.nr_de_utilizatori,
                     teams: 0,
                     size: p.nr_max_de_utilizatori,
+                    post_type: p.post_type || 'idea',
                     start: p.data_inceput,
                     end: p.data_final,
                     username: p.username,
@@ -561,7 +565,7 @@ function DashboardContent(props) {
                 };
             });
 
-            const myIdeasParsed = myPostsData.map((p) => ({
+            const myPostsParsed = myPostsData.map((p) => ({
                 id: p.id,
                 title: p.nume,
                 description: p.descriere,
@@ -569,6 +573,7 @@ function DashboardContent(props) {
                 individuals: p.nr_de_utilizatori,
                 teams: 0,
                 size: p.nr_max_de_utilizatori,
+                post_type: p.post_type || 'idea',
                 start: p.data_inceput,
                 end: p.data_final,
                 username: p.username,
@@ -593,6 +598,9 @@ function DashboardContent(props) {
                 actual_poster_name: p.actual_poster_name,
             }));
 
+            const myIdeasParsed = myPostsParsed.filter((p) => p.post_type !== 'call');
+            const myCallsParsed = myPostsParsed.filter((p) => p.post_type === 'call');
+
             // Fetch all UVT collective posts the user has access to (one request; backend filters by academic eligibility). Search is client-side for instant filtering.
             let uvtCollectivePosts = [];
             const uvtMapById = {};
@@ -612,6 +620,7 @@ function DashboardContent(props) {
                             individuals: p.nr_de_utilizatori,
                             teams: 0,
                             size: p.nr_max_de_utilizatori,
+                            post_type: p.post_type || 'idea',
                             start: p.data_inceput,
                             end: p.data_final,
                             username: p.username,
@@ -673,6 +682,7 @@ function DashboardContent(props) {
                 accepted: grouped.accepted,
                 rejected: grouped.rejected,
                 myIdeas: myIdeasParsed,
+                myCalls: myCallsParsed,
                 uvtCollective: uvtCollectivePosts,
             };
             setPosts(newPosts);
@@ -736,6 +746,8 @@ function DashboardContent(props) {
                 return "Pending Projects";
             case "/my-ideas":
                 return "My Ideas";
+            case "/my-calls":
+                return "My Calls";
             case "/registrations":
                 return "Registrations";
             case "/profile":
@@ -755,6 +767,7 @@ function DashboardContent(props) {
         else if (location.pathname === "/accepted-projects") list = posts.accepted;
         else if (location.pathname === "/rejected-projects") list = posts.rejected;
         else if (location.pathname === "/my-ideas") list = posts.myIdeas;
+        else if (location.pathname === "/my-calls") list = posts.myCalls;
         else if (location.pathname === "/uvt-projects") {
             list = searchTerm ? posts.uvtCollective : []; // With search: show results from all categories; without: show category cards (no list)
         } else if (location.pathname.startsWith("/uvt-projects/category/")) {
@@ -774,7 +787,7 @@ function DashboardContent(props) {
                 list = list.filter((p) => (p.domain || '').toLowerCase().includes(term));
             }
         }
-        if (location.pathname === "/my-ideas" && statusFilter !== "all") {
+        if ((location.pathname === "/my-ideas" || location.pathname === "/my-calls") && statusFilter !== "all") {
             list = list.filter((p) => {
                 switch (statusFilter) {
                     case "accepted":
@@ -840,7 +853,7 @@ function DashboardContent(props) {
                             mx: { xs: 1.5, sm: 2, md: 3 },
                             pb: { xs: 3, md: 5 },
                             mt: {
-                                xs: location.pathname === "/my-ideas" ? 2 : 1,
+                                xs: (location.pathname === "/my-ideas" || location.pathname === "/my-calls") ? 2 : 1,
                                 md: 0
                             }
                         }}
@@ -852,7 +865,7 @@ function DashboardContent(props) {
                             onOpenReportDialog={() => setReportDialogOpen(true)}
                         />
 
-                        {location.pathname === "/my-ideas" && (
+                        {(location.pathname === "/my-ideas" || location.pathname === "/my-calls") && (
                             <Box sx={{ width: "100%", maxWidth: 1200, alignSelf: { xs: "center", md: "flex-start" }, display: "flex", justifyContent: { xs: "center", md: "flex-start" }, py: { xs: 0.5, md: 0 } }}>
                                 <ToggleButtonGroup
                                     value={statusFilter}
@@ -1092,7 +1105,7 @@ function DashboardContent(props) {
                                         </Typography>
                                     ) : (
                                         filteredPosts.map((p) => {
-                                            const isMyIdeas = location.pathname === "/my-ideas";
+                                            const isMyIdeas = location.pathname === "/my-ideas" || location.pathname === "/my-calls";
                                             const isAppliedSection = location.pathname === "/applied-projects" ||
                                                 location.pathname === "/accepted-projects" ||
                                                 location.pathname === "/rejected-projects";
@@ -1137,7 +1150,7 @@ function DashboardContent(props) {
                 </Box>
             </Box>
 
-            {!isMobile && location.pathname !== "/profile" && (role === "admin" || role === "initiator" || role === "delegate") && (
+            {!isMobile && location.pathname !== "/profile" && (role === "admin" || role === "initiator" || role === "delegate" || role === "call_owner") && (
                 <Box sx={{ position: "fixed", bottom: 24, right: 24, zIndex: 1300 }}>
                     <Button
                         onClick={openDialog}
@@ -1241,6 +1254,7 @@ function DashboardContent(props) {
                                             const id = updatedPostFromEdit.id;
                                             const found =
                                                 newPosts.myIdeas?.find((p) => p.id === id) ||
+                                                newPosts.myCalls?.find((p) => p.id === id) ||
                                                 newPosts.home?.find((p) => p.id === id) ||
                                                 newPosts.uvtCollective?.find((p) => p.id === id) ||
                                                 newPosts.applied?.find((p) => p.id === id) ||

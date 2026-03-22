@@ -109,7 +109,7 @@ export default function AdminDashboard() {
                 const res = await authFetch('/auth/me/', { method: 'GET' });
                 if (res.ok) {
                     const userData = await res.json();
-                    if (userData.role !== 'admin' && userData.role !== 'sub_admin') {
+                    if (userData.role !== 'admin' && userData.role !== 'sub_admin' && userData.role !== 'call_owner') {
                         navigate('/dashboard');
                     } else {
                         setIsAdmin(true);

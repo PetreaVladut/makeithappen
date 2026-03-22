@@ -1,5 +1,6 @@
 from django.db import models
 from django.contrib.auth.models import User
+from .access import PERMISSION_DEFINITIONS
 
 class UserProfile(models.Model):
     ROLE_CHOICES = [
@@ -34,6 +35,9 @@ class UserProfile(models.Model):
     esco_occupation_uri = models.CharField(max_length=500, blank=True, null=True)
     esco_occupation_label = models.CharField(max_length=255, blank=True, null=True)
     esco_skills = models.JSONField(default=list, blank=True)  # list of {uri,label}
+
+    class Meta:
+        permissions = PERMISSION_DEFINITIONS
 
     def __str__(self):
         return f"{self.user.username} ({self.role})"

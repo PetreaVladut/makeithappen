@@ -1,9 +1,9 @@
 from django.contrib import admin
-from .models import IdeaPost, UVTProjectCategory
+from .models import IdeaPost, Call
 
 
-@admin.register(UVTProjectCategory)
-class UVTProjectCategoryAdmin(admin.ModelAdmin):
+@admin.register(Call)
+class CallAdmin(admin.ModelAdmin):
     list_display = ('id', 'name', 'slug', 'order')
     list_editable = ('order',)
     ordering = ('order', 'name')

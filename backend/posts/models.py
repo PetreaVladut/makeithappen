@@ -9,6 +9,11 @@ from django.conf import settings
 
 # Modelul pentru ideea care va fi stocata in baza de date
 class IdeaPost(models.Model):
+    POST_TYPE_CHOICES = [
+        ('idea', 'Idea'),
+        ('call', 'Call'),
+    ]
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     posted_on_behalf_of = models.ForeignKey(
         settings.AUTH_USER_MODEL, 
@@ -25,6 +30,7 @@ class IdeaPost(models.Model):
     data_final = models.DateField()
     nr_de_utilizatori = models.PositiveIntegerField(default=0)
     nr_max_de_utilizatori = models.PositiveIntegerField(default=0)
+    post_type = models.CharField(max_length=10, choices=POST_TYPE_CHOICES, default='idea')
     enable_disable = models.BooleanField(default=True)
     isPending = models.BooleanField(default=True)
     documents = JSONField(blank=True, null=True, default=list)
@@ -36,12 +42,12 @@ class IdeaPost(models.Model):
     is_uvt_collective = models.BooleanField(default=False)  # UVT-exclusive collective projects
     uvt_restrictions = JSONField(blank=True, null=True, default=list)  # List of {faculty: str, specializations: [str]}
     uvt_category = models.ForeignKey(
-        'UVTProjectCategory',
+        'Call',
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name='uvt_posts',
-        help_text='Category for UVT collective projects; null = Uncategorized'
+        related_name='projects',
+        help_text='Call this project belongs to; null = Uncategorized'
     )
     created_at = models.DateTimeField(auto_now_add=True)
     last_edited_at = models.DateTimeField(blank=True, null=True)  # Track last edit (display); rate limit 3/24h via cache
@@ -97,8 +103,8 @@ class IdeaPost(models.Model):
     def __str__(self):
         return self.nume
 
-class UVTProjectCategory(models.Model):
-    """Categories for UVT collective projects. Admin-only create/edit; order for display."""
+class Call(models.Model):
+    """Calls for projects. Admin and call_owner create/edit; order for display."""
     APPLICATION_MODES = [
         ('both', 'Both (individual and team)'),
         ('individual_only', 'Individual only'),
@@ -107,6 +113,15 @@ class UVTProjectCategory(models.Model):
     name = models.CharField(max_length=100)
     slug = models.SlugField(max_length=100, unique=True)
     order = models.PositiveIntegerField(default=0, help_text="Display order; lower = first")
+    description = models.TextField(blank=True, default='', help_text="Description of this call")
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='owned_calls',
+        help_text='The call_owner user who created/manages this call'
+    )
 
     # End date: when adding a post in this category, end date can be fixed and locked
     restrict_end_date = models.BooleanField(default=False)
@@ -174,8 +189,8 @@ class UVTProjectCategory(models.Model):
 
     class Meta:
         ordering = ['order', 'name']
-        verbose_name = 'UVT Project Category'
-        verbose_name_plural = 'UVT Project Categories'
+        verbose_name = 'Call'
+        verbose_name_plural = 'Calls'
 
     def __str__(self):
         return self.name

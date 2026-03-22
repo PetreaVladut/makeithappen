@@ -2,6 +2,7 @@ from django.contrib.auth import authenticate
 from rest_framework import serializers
 from django.contrib.auth.models import User
 from authmain.models import UserProfile, Institution
+from authmain.access import get_user_permission_codes
 from authmain.utils import user_has_password
 
 # Pentru GET /me sau orice read-only user data
@@ -20,13 +21,17 @@ class UserSerializer(serializers.ModelSerializer):
     study_year = serializers.SerializerMethodField()
     other_contexts = serializers.SerializerMethodField()
     esco_skills = serializers.SerializerMethodField()
+    permissions = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'faculty', 'university', 'cv_url', 'phone', 'position', 'needs_role_selection', 'sso', 'study_type', 'study_program', 'specialization', 'study_year', 'other_contexts', 'esco_skills']
+        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'permissions', 'faculty', 'university', 'cv_url', 'phone', 'position', 'needs_role_selection', 'sso', 'study_type', 'study_program', 'specialization', 'study_year', 'other_contexts', 'esco_skills']
 
     def get_role(self, obj):
         return obj.profile.role if hasattr(obj, 'profile') else None
+
+    def get_permissions(self, obj):
+        return sorted(get_user_permission_codes(obj))
 
     def get_needs_role_selection(self, obj):
         """Check if user needs to select a role (social login users who haven't selected yet)"""
