@@ -71,6 +71,7 @@ ROLE_PERMISSION_CODES = {
         "access_admin_panel",
         "access_initiator_portal",
         "create_posts",
+        "create_calls",
         "view_all_posts",
         "view_users",
         "view_activity_logs",
@@ -196,6 +197,11 @@ def get_user_permission_codes(user):
             for permission in user.get_all_permissions()
             if permission.startswith("authmain.")
         }
+        # Keep effective permissions aligned with profile role even if group sync is stale.
+        profile = getattr(user, "profile", None)
+        role = getattr(profile, "role", None)
+        if role:
+            codes.update(ROLE_PERMISSION_CODES.get(role, set()))
 
     user._cached_permission_codes = codes
     return codes
