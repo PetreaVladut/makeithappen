@@ -396,6 +396,7 @@ export default function AdminDashboard() {
                 restriction_specializations: Array.isArray(cat.restriction_specializations) ? [...cat.restriction_specializations] : [],
                 restriction_study_years: Array.isArray(cat.restriction_study_years) ? [...cat.restriction_study_years] : [],
                 application_mode: cat.application_mode || 'both',
+                submission_policy: cat.submission_policy || 'multiple_single_acceptance',
                 allow_initiator_modify_restrictions: cat.allow_initiator_modify_restrictions !== false,
                 allowed_apply_emails_text: Array.isArray(cat.allowed_apply_emails) ? cat.allowed_apply_emails.join('\n') : '',
                 enable_acceptance_deadline: cat.acceptance_deadline_hours != null && cat.acceptance_deadline_hours !== '',
@@ -446,6 +447,7 @@ export default function AdminDashboard() {
                 restriction_specializations: cat.restriction_specializations || [],
                 restriction_study_years: cat.restriction_study_years || [],
                 application_mode: cat.application_mode || 'both',
+                submission_policy: cat.submission_policy || 'multiple_single_acceptance',
                 allow_initiator_modify_restrictions: cat.allow_initiator_modify_restrictions !== false,
                 allowed_apply_emails: (cat.allowed_apply_emails_text ?? '')
                     .split(/\r?\n/)
@@ -1028,19 +1030,37 @@ export default function AdminDashboard() {
                                                 </RadioGroup>
                                             </FormControl>
 
-                                            <Typography variant="subtitle2" color="primary" sx={{ mt: 2 }}>Team size for applications</Typography>
-                                            <FormControlLabel
-                                                control={
-                                                    <Switch
-                                                        checked={!!manageSettingsDialog.category.enable_team_size_restrictions}
-                                                        onChange={(e) => handleManageSettingsChange('enable_team_size_restrictions', e.target.checked)}
-                                                        color="primary"
+                                            <FormControl component="fieldset" sx={{ mt: 1 }}>
+                                                <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+                                                    Submission policy inside this call
+                                                </Typography>
+                                                <RadioGroup
+                                                    value={manageSettingsDialog.category.submission_policy || 'multiple_single_acceptance'}
+                                                    onChange={(e) => handleManageSettingsChange('submission_policy', e.target.value)}
+                                                >
+                                                    <FormControlLabel value="unique_submissions" control={<Radio />} label="Unique submissions under the call" />
+                                                    <FormControlLabel value="multiple_single_acceptance" control={<Radio />} label="Multiple submissions with single acceptance" />
+                                                    <FormControlLabel value="multiple_multiple_acceptance" control={<Radio />} label="Multiple submissions with multiple acceptance" />
+                                                </RadioGroup>
+                                            </FormControl>
+
+                                            {(manageSettingsDialog.category.application_mode === 'both' || manageSettingsDialog.category.application_mode === 'team_only') && (
+                                                <>
+                                                    <Typography variant="subtitle2" color="primary" sx={{ mt: 2 }}>Team size for applications</Typography>
+                                                    <FormControlLabel
+                                                        control={
+                                                            <Switch
+                                                                checked={!!manageSettingsDialog.category.enable_team_size_restrictions}
+                                                                onChange={(e) => handleManageSettingsChange('enable_team_size_restrictions', e.target.checked)}
+                                                                color="primary"
+                                                            />
+                                                        }
+                                                        label="Restrict team size (min/max members to apply as team)"
+                                                        sx={{ display: 'block', mt: 0.5 }}
                                                     />
-                                                }
-                                                label="Restrict team size (min/max members to apply as team)"
-                                                sx={{ display: 'block', mt: 0.5 }}
-                                            />
-                                            {manageSettingsDialog.category.enable_team_size_restrictions && (
+                                                </>
+                                            )}
+                                            {(manageSettingsDialog.category.application_mode === 'both' || manageSettingsDialog.category.application_mode === 'team_only') && manageSettingsDialog.category.enable_team_size_restrictions && (
                                                 <Box sx={{ pl: 4, mt: 0.5, display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'flex-start' }}>
                                                     <TextField
                                                         size="small"
@@ -1108,18 +1128,20 @@ export default function AdminDashboard() {
                                                 />
                                             )}
 
-                                            <FormControlLabel
-                                                control={
-                                                    <Switch
-                                                        checked={!!manageSettingsDialog.category.enable_max_confirm_projects}
-                                                        onChange={(e) => handleManageSettingsChange('enable_max_confirm_projects', e.target.checked)}
-                                                        color="primary"
-                                                    />
-                                                }
-                                                label="Limit how many projects can be confirmed"
-                                                sx={{ display: 'block', mt: 1.5 }}
-                                            />
-                                            {manageSettingsDialog.category.enable_max_confirm_projects && (
+                                            {manageSettingsDialog.category.submission_policy !== 'unique_submissions' && (
+                                                <FormControlLabel
+                                                    control={
+                                                        <Switch
+                                                            checked={!!manageSettingsDialog.category.enable_max_confirm_projects}
+                                                            onChange={(e) => handleManageSettingsChange('enable_max_confirm_projects', e.target.checked)}
+                                                            color="primary"
+                                                        />
+                                                    }
+                                                    label="Limit how many projects can be confirmed"
+                                                    sx={{ display: 'block', mt: 1.5 }}
+                                                />
+                                            )}
+                                            {manageSettingsDialog.category.submission_policy !== 'unique_submissions' && manageSettingsDialog.category.enable_max_confirm_projects && (
                                                 <TextField
                                                     fullWidth
                                                     size="small"

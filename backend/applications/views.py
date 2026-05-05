@@ -14,7 +14,7 @@ from django.db.models import Q
 from io import BytesIO
 from backend import settings
 from posts.views import send_notification, user_eligible_for_uvt_post, _normalize_faculty_for_match, _uvt_restrictions_list, _post_allowed_faculties, _user_faculties_normalized
-from posts.models import TeamMember, Team
+from posts.models import Call, TeamMember, Team
 from authmain.access import user_has_any_permission, user_has_permission
 from authmain.models import UserProfile
 
@@ -426,6 +426,76 @@ def _count_user_confirmed_projects_in_category(user, category_id):
     return len(idea_ids)
 
 
+def _get_user_category_applications(user, category_id, statuses, exclude_idea_id=None):
+    if not category_id:
+        return []
+
+    conflicts = []
+    individual_qs = IdeaApplication.objects.filter(
+        user=user,
+        idea_post__uvt_category_id=category_id,
+        status__in=statuses,
+    ).select_related('idea_post')
+    if exclude_idea_id is not None:
+        individual_qs = individual_qs.exclude(idea_post_id=exclude_idea_id)
+    for application in individual_qs:
+        conflicts.append({
+            'application_type': 'individual',
+            'status': application.status,
+            'idea_name': application.idea_post.nume,
+        })
+
+    user_team_ids = TeamMember.objects.filter(user=user).values_list('team_id', flat=True)
+    team_qs = TeamApplication.objects.filter(
+        team_id__in=user_team_ids,
+        idea_post__uvt_category_id=category_id,
+        status__in=statuses,
+    ).select_related('idea_post', 'team')
+    if exclude_idea_id is not None:
+        team_qs = team_qs.exclude(idea_post_id=exclude_idea_id)
+    for application in team_qs:
+        conflicts.append({
+            'application_type': 'team',
+            'status': application.status,
+            'idea_name': application.idea_post.nume,
+            'team_name': application.team.name,
+        })
+
+    return conflicts
+
+
+def _format_category_conflicts(conflicts):
+    formatted = []
+    for conflict in conflicts:
+        if conflict['application_type'] == 'team':
+            formatted.append(f"{conflict['idea_name']} (team {conflict['team_name']}, {conflict['status']})")
+        else:
+            formatted.append(f"{conflict['idea_name']} ({conflict['status']})")
+    return ', '.join(formatted)
+
+
+def _send_single_acceptance_conflict_notifications(coordinator, recipients, idea, call_name, details):
+    coordinator_message = (
+        f"Acceptance blocked for '{idea.nume}'. This participant already has an accepted or confirmed place in call '{call_name}': {details}."
+    )
+    send_notification(coordinator, coordinator_message, subject=f"Acceptance blocked - {idea.nume}")
+
+    recipient_message = (
+        f"A coordinator attempted to accept you for '{idea.nume}', but you already have an accepted or confirmed place in call '{call_name}': {details}."
+    )
+    for recipient in recipients:
+        send_notification(recipient, recipient_message, subject=f"Acceptance blocked - {idea.nume}")
+
+
+def _get_submission_policy(category):
+    if not category:
+        return None
+    policy = getattr(category, 'submission_policy', None)
+    if policy in dict(Call.SUBMISSION_POLICY_CHOICES):
+        return policy
+    return 'multiple_single_acceptance'
+
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def apply_to_idea(request, idea_id):
@@ -475,6 +545,17 @@ def apply_to_idea(request, idea_id):
         }, status=400)
 
     category = getattr(idea, 'uvt_category', None)
+    if category and _get_submission_policy(category) == 'unique_submissions':
+        conflicts = _get_user_category_applications(
+            request.user,
+            category.id,
+            statuses=['pending', 'accepted', 'confirmed'],
+            exclude_idea_id=idea.id,
+        )
+        if conflicts:
+            return Response({
+                "error": f"This call allows only one active submission at a time. You already have: {_format_category_conflicts(conflicts)}."
+            }, status=400)
     if category and getattr(category, 'max_applications_per_applicant', None) is not None:
         max_apps = category.max_applications_per_applicant
         current_count = _count_user_applications_in_category(request.user, category.id)
@@ -617,6 +698,26 @@ def accept_applicant(request, idea_id, applicant_id):
     application = get_object_or_404(IdeaApplication, idea_post=idea, user__id=applicant_id)
     if application.status == 'confirmed':
         return Response({"error": "Cannot change decision: applicant has already confirmed acceptance."}, status=400)
+    category = getattr(idea, 'uvt_category', None)
+    if category and _get_submission_policy(category) == 'multiple_single_acceptance':
+        conflicts = _get_user_category_applications(
+            application.user,
+            category.id,
+            statuses=['accepted', 'confirmed'],
+            exclude_idea_id=idea.id,
+        )
+        if conflicts:
+            details = _format_category_conflicts(conflicts)
+            _send_single_acceptance_conflict_notifications(
+                request.user,
+                [application.user],
+                idea,
+                category.name,
+                details,
+            )
+            return Response({
+                "error": f"Acceptance blocked because the applicant already has an accepted or confirmed place in this call: {details}."
+            }, status=400)
     # Allow accept when pending or when reversing a previous reject
     application.status = 'accepted'
     application.accepted_at = now()
@@ -740,6 +841,20 @@ def apply_team_to_idea(request, idea_id):
                     "error": f"This category allows teams of at most {max_size} members to apply. Your team has {team_member_count}.",
                     "details": f"Maximum team size for this category is {max_size} members.",
                 }, status=status.HTTP_400_BAD_REQUEST)
+    if category and _get_submission_policy(category) == 'unique_submissions':
+        team_members = TeamMember.objects.filter(team=team).select_related('user')
+        for member in team_members:
+            conflicts = _get_user_category_applications(
+                member.user,
+                category.id,
+                statuses=['pending', 'accepted', 'confirmed'],
+                exclude_idea_id=idea.id,
+            )
+            if conflicts:
+                member_name = (member.user.get_full_name() or member.user.username or 'Unknown').strip() or 'Unknown'
+                return Response({
+                    "error": f"This call allows only one active submission at a time. Team member {member_name} already has: {_format_category_conflicts(conflicts)}."
+                }, status=400)
     
     # Check if profile is complete (leader)
     is_complete, missing_fields = check_profile_complete(request.user)
@@ -917,6 +1032,32 @@ def accept_team_applicant(request, idea_id, team_id):
     application = get_object_or_404(TeamApplication, idea_post=idea, team__id=team_id)
     if application.status == 'confirmed':
         return Response({"error": "Cannot change decision: applicant has already confirmed acceptance."}, status=400)
+    category = getattr(idea, 'uvt_category', None)
+    if category and _get_submission_policy(category) == 'multiple_single_acceptance':
+        team_members = TeamMember.objects.filter(team=application.team).select_related('user')
+        member_conflicts = []
+        for member in team_members:
+            conflicts = _get_user_category_applications(
+                member.user,
+                category.id,
+                statuses=['accepted', 'confirmed'],
+                exclude_idea_id=idea.id,
+            )
+            if conflicts:
+                member_name = (member.user.get_full_name() or member.user.username or 'Unknown').strip() or 'Unknown'
+                member_conflicts.append(f"{member_name}: {_format_category_conflicts(conflicts)}")
+        if member_conflicts:
+            details = '; '.join(member_conflicts)
+            _send_single_acceptance_conflict_notifications(
+                request.user,
+                [member.user for member in team_members],
+                idea,
+                category.name,
+                details,
+            )
+            return Response({
+                "error": f"Acceptance blocked because one or more team members already have an accepted or confirmed place in this call: {details}."
+            }, status=400)
     # Allow accept when pending or when reversing a previous reject
     application.status = 'accepted'
     application.accepted_at = now()
@@ -1195,7 +1336,7 @@ def confirm_acceptance_individual(request, idea_id):
     _add_application_history(idea, 'individual', 'confirmed', user=request.user)
     actualizeaza_nr_de_utilizatori(idea)
     applicant_label = f"{request.user.get_full_name() or request.user.username}".strip() or request.user.username
-    if category_id:
+    if category_id and _get_submission_policy(idea.uvt_category) == 'unique_submissions':
         others = IdeaApplication.objects.filter(
             user=request.user, status__in=['accepted', 'pending'], idea_post__uvt_category_id=category_id
         ).exclude(idea_post_id=idea_id).select_related('idea_post', 'idea_post__user')
@@ -1252,7 +1393,7 @@ def confirm_acceptance_team(request, idea_id):
     _add_application_history(idea, 'team', 'confirmed', team=team_member.team)
     actualizeaza_nr_de_utilizatori(idea)
     team_name = team_member.team.name
-    if category_id:
+    if category_id and _get_submission_policy(idea.uvt_category) == 'unique_submissions':
         others = TeamApplication.objects.filter(
             team=team_member.team, status__in=['accepted', 'pending'], idea_post__uvt_category_id=category_id
         ).exclude(idea_post_id=idea_id).select_related('idea_post', 'idea_post__user')

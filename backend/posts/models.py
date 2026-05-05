@@ -110,6 +110,11 @@ class Call(models.Model):
         ('individual_only', 'Individual only'),
         ('team_only', 'Team only'),
     ]
+    SUBMISSION_POLICY_CHOICES = [
+        ('unique_submissions', 'Unique submissions under the call'),
+        ('multiple_single_acceptance', 'Multiple submissions with single acceptance'),
+        ('multiple_multiple_acceptance', 'Multiple submissions with multiple acceptance'),
+    ]
     name = models.CharField(max_length=100)
     slug = models.SlugField(max_length=100, unique=True)
     order = models.PositiveIntegerField(default=0, help_text="Display order; lower = first")
@@ -136,6 +141,12 @@ class Call(models.Model):
     application_mode = models.CharField(
         max_length=20, choices=APPLICATION_MODES, default='both',
         help_text="Restrict application to individual only, team only, or both"
+    )
+    submission_policy = models.CharField(
+        max_length=40,
+        choices=SUBMISSION_POLICY_CHOICES,
+        default='multiple_single_acceptance',
+        help_text="Control whether a participant can keep only one active submission or only one accepted offer inside this call"
     )
 
     # If True, initiator can edit restriction fields not set by category (e.g. study type, specializations, years).

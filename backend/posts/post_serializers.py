@@ -20,6 +20,7 @@ class CallSerializer(serializers.ModelSerializer):
             'restriction_faculty', 'restriction_study_type',
             'restriction_specializations', 'restriction_study_years',
             'application_mode',
+            'submission_policy',
             'allow_initiator_modify_restrictions',
             'allowed_apply_emails',
             'acceptance_deadline_hours',

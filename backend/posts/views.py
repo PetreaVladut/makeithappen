@@ -1092,16 +1092,65 @@ def admin_calls(request):
     if has_specific_faculty and isinstance(raw_study_years, list):
         restriction_study_years = [str(value).strip() for value in raw_study_years if str(value).strip()]
 
+    submission_policy = request.data.get('submission_policy') or 'multiple_single_acceptance'
+    if submission_policy not in dict(Call.SUBMISSION_POLICY_CHOICES):
+        return Response({"error": "Invalid submission policy."}, status=status.HTTP_400_BAD_REQUEST)
+
+    restrict_end_date = bool(request.data.get('restrict_end_date'))
+    fixed_end_date = request.data.get('fixed_end_date')
+    if not restrict_end_date:
+        fixed_end_date = None
+    elif isinstance(fixed_end_date, str) and fixed_end_date:
+        from datetime import datetime
+        fixed_end_date = datetime.strptime(fixed_end_date, '%Y-%m-%d').date()
+
+    application_mode = request.data.get('application_mode') or 'both'
+    if application_mode not in ('both', 'individual_only', 'team_only'):
+        return Response({"error": "Invalid application mode."}, status=status.HTTP_400_BAD_REQUEST)
+
+    acceptance_deadline_hours = request.data.get('acceptance_deadline_hours')
+    acceptance_deadline_hours = int(acceptance_deadline_hours) if acceptance_deadline_hours not in (None, '') else None
+
+    max_confirm_acceptance_projects = request.data.get('max_confirm_acceptance_projects')
+    if submission_policy == 'unique_submissions':
+        max_confirm_acceptance_projects = None
+    else:
+        max_confirm_acceptance_projects = int(max_confirm_acceptance_projects) if max_confirm_acceptance_projects not in (None, '') else None
+
+    max_applications_per_applicant = request.data.get('max_applications_per_applicant')
+    max_applications_per_applicant = int(max_applications_per_applicant) if max_applications_per_applicant not in (None, '') else None
+
+    team_size_restrictions = bool(request.data.get('team_size_restrictions')) and application_mode in ('both', 'team_only')
+    min_team_size = request.data.get('min_team_size')
+    max_team_size = request.data.get('max_team_size')
+    min_team_size = int(min_team_size) if team_size_restrictions and min_team_size not in (None, '') else None
+    max_team_size = int(max_team_size) if team_size_restrictions and max_team_size not in (None, '') else None
+    if team_size_restrictions:
+        if min_team_size is None or max_team_size is None:
+            return Response({"error": "When team size restrictions are enabled, both minimum and maximum team size must be set."}, status=status.HTTP_400_BAD_REQUEST)
+        if min_team_size >= max_team_size:
+            return Response({"error": "Minimum team size must be strictly less than maximum team size."}, status=status.HTTP_400_BAD_REQUEST)
+
     max_order = Call.objects.aggregate(Max('order'))['order__max'] or 0
     cat = Call.objects.create(
         name=name,
         slug=slug,
         order=max_order + 1,
         owner=request.user,
+        restrict_end_date=restrict_end_date,
+        fixed_end_date=fixed_end_date,
         restriction_faculty=restriction_faculty,
         restriction_study_type=restriction_study_type,
         restriction_specializations=restriction_specializations,
         restriction_study_years=restriction_study_years,
+        application_mode=application_mode,
+        submission_policy=submission_policy,
+        acceptance_deadline_hours=acceptance_deadline_hours,
+        max_confirm_acceptance_projects=max_confirm_acceptance_projects,
+        max_applications_per_applicant=max_applications_per_applicant,
+        team_size_restrictions=team_size_restrictions,
+        min_team_size=min_team_size,
+        max_team_size=max_team_size,
     )
     return Response(CallSerializer(cat, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
@@ -1158,6 +1207,10 @@ def admin_call_detail(request, category_id):
         mode = request.data.get('application_mode')
         if mode in ('both', 'individual_only', 'team_only'):
             cat.application_mode = mode
+    if 'submission_policy' in request.data:
+        policy = request.data.get('submission_policy')
+        if policy in dict(Call.SUBMISSION_POLICY_CHOICES):
+            cat.submission_policy = policy
     if 'allow_initiator_modify_restrictions' in request.data:
         cat.allow_initiator_modify_restrictions = bool(request.data['allow_initiator_modify_restrictions'])
     if 'allowed_apply_emails' in request.data:
@@ -1181,6 +1234,12 @@ def admin_call_detail(request, category_id):
     if 'max_team_size' in request.data:
         v = request.data['max_team_size']
         cat.max_team_size = int(v) if v not in (None, '') else None
+    if cat.submission_policy == 'unique_submissions':
+        cat.max_confirm_acceptance_projects = None
+    if cat.application_mode not in ('both', 'team_only'):
+        cat.team_size_restrictions = False
+        cat.min_team_size = None
+        cat.max_team_size = None
     # Validate: if team_size_restrictions enabled, min and max must be set and min < max
     if cat.team_size_restrictions:
         min_val = cat.min_team_size

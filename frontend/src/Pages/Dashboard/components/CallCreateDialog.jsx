@@ -6,14 +6,22 @@ import {
     Dialog,
     DialogActions,
     DialogContent,
-    DialogTitle,
     FormControl,
+    FormControlLabel,
+    IconButton,
     InputLabel,
     MenuItem,
     Select,
+    Step,
+    StepLabel,
+    Stepper,
+    Switch,
     TextField,
     Typography,
+    useMediaQuery,
+    useTheme,
 } from '@mui/material';
+import CloseIcon from '@mui/icons-material/Close';
 
 import { authFetch } from '../../Auth/Utilities/authFetch.jsx';
 import {
@@ -26,10 +34,23 @@ import {
 const ALL_UVT_VALUE = 'ALL_UVT';
 const INITIAL_FORM = {
     name: '',
+    restrict_end_date: false,
+    fixed_end_date: '',
+    application_mode: 'both',
     restriction_faculty: '',
     restriction_study_type: '',
     restriction_specializations: [],
     restriction_study_years: [],
+    submission_policy: 'multiple_single_acceptance',
+    enable_acceptance_deadline: false,
+    acceptance_deadline_hours: 48,
+    enable_max_confirm_projects: false,
+    max_confirm_acceptance_projects: 1,
+    enable_max_applications_per_applicant: false,
+    max_applications_per_applicant: '',
+    enable_team_size_restrictions: false,
+    min_team_size: '',
+    max_team_size: '',
 };
 
 const buildSlug = (name) => (
@@ -45,6 +66,8 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
     const [form, setForm] = useState(INITIAL_FORM);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
+    const theme = useTheme();
+    const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
     useEffect(() => {
         if (!open) {
@@ -57,6 +80,44 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
 
     const facultyKeys = useMemo(() => Object.keys(UVT_FACULTY_STUDY_YEARS || {}), []);
     const hasSpecificFaculty = !!form.restriction_faculty && form.restriction_faculty !== ALL_UVT_VALUE;
+    const multipleSubmissionsActive = form.submission_policy !== 'unique_submissions';
+    const teamApplicationsAllowed = form.application_mode === 'both' || form.application_mode === 'team_only';
+    const steps = useMemo(() => [
+        { label: 'Basics', hint: 'Call identity and timeline' },
+        { label: 'Workflow', hint: 'Applications and acceptance rules' },
+        { label: 'Restrictions', hint: 'UVT access filters' },
+    ], []);
+
+    const shellFieldSx = {
+        '& .MuiInputLabel-root': { color: 'rgba(255,255,255,0.7)' },
+        '& .MuiInputLabel-root.Mui-focused': { color: '#C7DA2C' },
+        '& .MuiOutlinedInput-root': {
+            color: 'white',
+            backgroundColor: 'rgba(255,255,255,0.04)',
+            borderRadius: 2,
+            '& fieldset': { borderColor: 'rgba(255,255,255,0.14)' },
+            '&:hover fieldset': { borderColor: 'rgba(199, 218, 44, 0.35)' },
+            '&.Mui-focused fieldset': { borderColor: '#C7DA2C' },
+        },
+        '& .MuiInputBase-input::placeholder': { color: 'rgba(255,255,255,0.38)', opacity: 1 },
+        '& .MuiFormHelperText-root': { color: 'rgba(255,255,255,0.55)' },
+    };
+
+    const shellSelectMenuProps = {
+        PaperProps: {
+            sx: {
+                bgcolor: 'rgb(15, 23, 42)',
+                color: 'white',
+                border: '1px solid rgba(255,255,255,0.08)',
+                '& .MuiMenuItem-root.Mui-selected': {
+                    bgcolor: 'rgba(199, 218, 44, 0.16)',
+                },
+                '& .MuiMenuItem-root.Mui-selected:hover': {
+                    bgcolor: 'rgba(199, 218, 44, 0.24)',
+                },
+            },
+        },
+    };
 
     const studyTypes = useMemo(
         () => (hasSpecificFaculty ? Object.keys(UVT_FACULTY_STUDY_YEARS[form.restriction_faculty] || {}) : []),
@@ -113,9 +174,54 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
         setSaving(true);
         setError('');
 
+        if (form.restrict_end_date && !form.fixed_end_date) {
+            setError('Fixed end date is required when end date restriction is enabled.');
+            setSaving(false);
+            return;
+        }
+        if (form.enable_acceptance_deadline && !form.acceptance_deadline_hours) {
+            setError('Acceptance deadline hours are required when the acceptance deadline is enabled.');
+            setSaving(false);
+            return;
+        }
+        if (multipleSubmissionsActive && form.enable_max_confirm_projects && !form.max_confirm_acceptance_projects) {
+            setError('Max confirm acceptance projects is required when the limit is enabled.');
+            setSaving(false);
+            return;
+        }
+        if (form.enable_max_applications_per_applicant && !form.max_applications_per_applicant) {
+            setError('Max applications per applicant is required when the limit is enabled.');
+            setSaving(false);
+            return;
+        }
+        if (teamApplicationsAllowed && form.enable_team_size_restrictions) {
+            const minSize = Number(form.min_team_size);
+            const maxSize = Number(form.max_team_size);
+            if (!form.min_team_size || !form.max_team_size) {
+                setError('Both minimum and maximum team size are required when team size restrictions are enabled.');
+                setSaving(false);
+                return;
+            }
+            if (minSize >= maxSize) {
+                setError('Minimum team size must be strictly less than maximum team size.');
+                setSaving(false);
+                return;
+            }
+        }
+
         const payload = {
             name,
             slug,
+            restrict_end_date: !!form.restrict_end_date,
+            fixed_end_date: form.restrict_end_date ? (form.fixed_end_date || null) : null,
+            application_mode: form.application_mode,
+            submission_policy: form.submission_policy,
+            acceptance_deadline_hours: form.enable_acceptance_deadline ? Number(form.acceptance_deadline_hours) : null,
+            max_confirm_acceptance_projects: multipleSubmissionsActive && form.enable_max_confirm_projects ? Number(form.max_confirm_acceptance_projects) : null,
+            max_applications_per_applicant: form.enable_max_applications_per_applicant ? Number(form.max_applications_per_applicant) : null,
+            team_size_restrictions: teamApplicationsAllowed && !!form.enable_team_size_restrictions,
+            min_team_size: teamApplicationsAllowed && form.enable_team_size_restrictions ? Number(form.min_team_size) : null,
+            max_team_size: teamApplicationsAllowed && form.enable_team_size_restrictions ? Number(form.max_team_size) : null,
             restriction_faculty: form.restriction_faculty || null,
             restriction_study_type: hasSpecificFaculty ? (form.restriction_study_type || null) : null,
             restriction_specializations: hasSpecificFaculty ? (form.restriction_specializations || []) : [],
@@ -146,102 +252,308 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
     };
 
     return (
-        <Dialog open={open} onClose={saving ? undefined : onClose} maxWidth="sm" fullWidth>
-            <DialogTitle>Create Call</DialogTitle>
-            <DialogContent dividers>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 0.5 }}>
-                    <Typography variant="body2" color="text.secondary">
-                        Create a call with the same faculty restriction fields used by the UVT restrictions panel.
-                    </Typography>
+        <Dialog
+            open={open}
+            onClose={saving ? undefined : onClose}
+            fullScreen={isMobile}
+            fullWidth
+            maxWidth={false}
+            PaperProps={{
+                sx: {
+                    width: isMobile ? '100vw' : '1000px',
+                    height: isMobile ? '100vh' : '650px',
+                    borderRadius: isMobile ? 0 : 3,
+                    background: 'linear-gradient(135deg, rgba(10, 15, 30, 0.97) 0%, rgba(15, 23, 42, 0.97) 100%)',
+                    backdropFilter: 'blur(10px)',
+                    border: '1px solid rgba(255, 255, 255, 0.08)',
+                    boxShadow: '0 8px 32px 0 rgba(10, 15, 30, 0.37)',
+                },
+            }}
+        >
+            <DialogContent
+                sx={{
+                    p: 0,
+                    overflow: 'hidden',
+                    height: '100%',
+                    width: '100%',
+                    position: 'relative',
+                    display: 'flex',
+                    flexDirection: 'column',
+                }}
+            >
+                <IconButton
+                    onClick={onClose}
+                    disabled={saving}
+                    sx={{
+                        position: 'absolute',
+                        top: { xs: 20, sm: 8 },
+                        right: 24,
+                        bgcolor: '#b91c1c',
+                        color: 'white',
+                        padding: '4px',
+                        minWidth: '28px',
+                        width: '32px',
+                        height: '32px',
+                        zIndex: 1000,
+                        '&:hover': { bgcolor: '#991b1b' },
+                        '&.Mui-disabled': { color: 'rgba(255,255,255,0.55)', bgcolor: 'rgba(127,29,29,0.75)' },
+                    }}
+                >
+                    <CloseIcon sx={{ fontSize: 18 }} />
+                </IconButton>
 
-                    {error && <Alert severity="error">{error}</Alert>}
+                <Box
+                    sx={{
+                        width: '100%',
+                        px: 2,
+                        py: 1,
+                        bgcolor: 'rgba(0,0,0,0.3)',
+                        backdropFilter: 'blur(8px)',
+                        borderBottom: '1px solid rgba(255,255,255,0.1)',
+                        zIndex: 2,
+                    }}
+                >
+                    <Stepper
+                        activeStep={0}
+                        alternativeLabel
+                        connector={null}
+                        sx={{ '& .MuiStepLabel-label': { display: 'none' } }}
+                    >
+                        {steps.map((step) => (
+                            <Step key={step.label}>
+                                <StepLabel
+                                    sx={{
+                                        '& .MuiStepIcon-root': {
+                                            color: '#6b7280',
+                                            '&.Mui-active': { color: '#C7DA2C' },
+                                        },
+                                    }}
+                                />
+                            </Step>
+                        ))}
+                    </Stepper>
+                </Box>
 
-                    <TextField
-                        autoFocus
-                        fullWidth
-                        label="Call name"
-                        value={form.name}
-                        onChange={(event) => handleFieldChange('name', event.target.value)}
-                    />
-
-                    <FormControl fullWidth size="small">
-                        <InputLabel>Faculty</InputLabel>
-                        <Select
-                            label="Faculty"
-                            value={form.restriction_faculty}
-                            onChange={(event) => handleFacultyChange(event.target.value || '')}
+                <Box sx={{ display: 'flex', minHeight: 0, flex: 1 }}>
+                    {!isMobile && (
+                        <Box
+                            sx={{
+                                width: 270,
+                                background: 'linear-gradient(180deg, #064b76 0%, #3daa4a 100%)',
+                                borderRight: '1px solid rgba(255,255,255,0.08)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                pt: 12,
+                                px: 3,
+                                gap: 2,
+                            }}
                         >
-                            <MenuItem value="">No restriction</MenuItem>
-                            <MenuItem value={ALL_UVT_VALUE}>ALL UVT</MenuItem>
-                            {facultyKeys.map((faculty) => (
-                                <MenuItem key={faculty} value={faculty}>
-                                    {getFacultyLabel(faculty) || faculty}
-                                </MenuItem>
-                            ))}
-                        </Select>
-                    </FormControl>
-
-                    {hasSpecificFaculty && (
-                        <>
-                            <FormControl fullWidth size="small">
-                                <InputLabel>Study type</InputLabel>
-                                <Select
-                                    label="Study type"
-                                    value={form.restriction_study_type}
-                                    onChange={(event) => handleStudyTypeChange(event.target.value || '')}
-                                >
-                                    <MenuItem value="">No restriction</MenuItem>
-                                    {studyTypes.map((studyType) => (
-                                        <MenuItem key={studyType} value={studyType}>
-                                            {studyType}
-                                        </MenuItem>
-                                    ))}
-                                </Select>
-                            </FormControl>
-
-                            <FormControl fullWidth size="small">
-                                <InputLabel>Specializations</InputLabel>
-                                <Select
-                                    multiple
-                                    label="Specializations"
-                                    value={form.restriction_specializations}
-                                    onChange={(event) => handleFieldChange('restriction_specializations', event.target.value)}
-                                    renderValue={(selected) => selected.join(', ')}
-                                >
-                                    {specializations.map((specialization) => (
-                                        <MenuItem key={specialization} value={specialization}>
-                                            {specialization}
-                                        </MenuItem>
-                                    ))}
-                                </Select>
-                            </FormControl>
-
-                            <FormControl fullWidth size="small">
-                                <InputLabel>Study years</InputLabel>
-                                <Select
-                                    multiple
-                                    label="Study years"
-                                    value={form.restriction_study_years}
-                                    onChange={(event) => handleFieldChange('restriction_study_years', event.target.value)}
-                                    renderValue={(selected) => selected.map((year) => `Year ${year}`).join(', ')}
-                                >
-                                    {studyYears.map((year) => (
-                                        <MenuItem key={year} value={year}>
-                                            Year {year}
-                                        </MenuItem>
-                                    ))}
-                                </Select>
-                            </FormControl>
-                        </>
+                            <Typography variant="h5" sx={{ color: 'white', fontWeight: 700, lineHeight: 1.2 }}>
+                                Create Call
+                            </Typography>
+                            <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.86)', lineHeight: 1.6 }}>
+                                Set up a call with the same polished creation flow used for challenges, then define who can apply and how acceptances behave.
+                            </Typography>
+                            <Box sx={{ mt: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+                                {steps.map((step, index) => (
+                                    <Box
+                                        key={step.label}
+                                        sx={{
+                                            p: 1.5,
+                                            borderRadius: 2,
+                                            bgcolor: index === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.08)',
+                                            border: '1px solid rgba(255,255,255,0.1)',
+                                        }}
+                                    >
+                                        <Typography variant="subtitle2" sx={{ color: 'white', fontWeight: 700 }}>
+                                            {step.label}
+                                        </Typography>
+                                        <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.8)' }}>
+                                            {step.hint}
+                                        </Typography>
+                                    </Box>
+                                ))}
+                            </Box>
+                        </Box>
                     )}
+
+                    <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                        <Box sx={{ px: { xs: 2, sm: 4 }, pt: { xs: 4.5, sm: 4 }, pb: 2, borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
+                            <Typography variant="h4" sx={{ color: 'white', fontWeight: 700, fontSize: { xs: '1.5rem', sm: '1.9rem' } }}>
+                                Create Call
+                            </Typography>
+                            <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.68)', mt: 0.75, maxWidth: 760 }}>
+                                Configure the call name, workflow constraints, and UVT restrictions in the same visual shell as challenge creation.
+                            </Typography>
+                        </Box>
+
+                        <Box sx={{ flex: 1, overflowY: 'auto', px: { xs: 2, sm: 4 }, py: 3 }}>
+                            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+                                {error && <Alert severity="error" sx={{ borderRadius: 2 }}>{error}</Alert>}
+
+                                <Box sx={{ p: 2.5, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                    <Typography variant="subtitle1" sx={{ color: 'white', fontWeight: 700, mb: 0.5 }}>
+                                        Basics
+                                    </Typography>
+                                    <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.62)', mb: 2 }}>
+                                        Define the call identity and timeline constraints first.
+                                    </Typography>
+                                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                        <TextField autoFocus fullWidth label="Call name" value={form.name} onChange={(event) => handleFieldChange('name', event.target.value)} sx={shellFieldSx} />
+                                        <FormControlLabel control={<Switch checked={!!form.restrict_end_date} onChange={(event) => handleFieldChange('restrict_end_date', event.target.checked)} />} label="Restrict end date" sx={{ color: 'rgba(255,255,255,0.88)' }} />
+                                        {form.restrict_end_date && (
+                                            <TextField fullWidth type="date" label="Fixed end date" value={form.fixed_end_date} onChange={(event) => handleFieldChange('fixed_end_date', event.target.value)} InputLabelProps={{ shrink: true }} sx={shellFieldSx} />
+                                        )}
+                                    </Box>
+                                </Box>
+
+                                <Box sx={{ p: 2.5, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                    <Typography variant="subtitle1" sx={{ color: 'white', fontWeight: 700, mb: 0.5 }}>
+                                        Workflow
+                                    </Typography>
+                                    <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.62)', mb: 2 }}>
+                                        Choose how people apply, how many offers they can hold, and whether team-size rules apply.
+                                    </Typography>
+                                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                        <FormControl fullWidth size="small" sx={shellFieldSx}>
+                                            <InputLabel>Application mode</InputLabel>
+                                            <Select label="Application mode" value={form.application_mode} onChange={(event) => handleFieldChange('application_mode', event.target.value)} MenuProps={shellSelectMenuProps}>
+                                                <MenuItem value="both">Both (individual and team)</MenuItem>
+                                                <MenuItem value="individual_only">Individual only</MenuItem>
+                                                <MenuItem value="team_only">Team only</MenuItem>
+                                            </Select>
+                                        </FormControl>
+
+                                        <FormControl fullWidth size="small" sx={shellFieldSx}>
+                                            <InputLabel>Submission policy</InputLabel>
+                                            <Select label="Submission policy" value={form.submission_policy} onChange={(event) => handleFieldChange('submission_policy', event.target.value)} MenuProps={shellSelectMenuProps}>
+                                                <MenuItem value="unique_submissions">Unique submissions under the call</MenuItem>
+                                                <MenuItem value="multiple_single_acceptance">Multiple submissions with single acceptance</MenuItem>
+                                                <MenuItem value="multiple_multiple_acceptance">Multiple submissions with multiple acceptance</MenuItem>
+                                            </Select>
+                                        </FormControl>
+                                        <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.56)' }}>
+                                            Unique submissions block any second active application inside the same call. Single acceptance allows multiple submissions but only one accepted place at a time. Multiple acceptance leaves both submissions and accepted offers open.
+                                        </Typography>
+
+                                        <FormControlLabel control={<Switch checked={!!form.enable_acceptance_deadline} onChange={(event) => handleFieldChange('enable_acceptance_deadline', event.target.checked)} />} label="Acceptance deadline" sx={{ color: 'rgba(255,255,255,0.88)' }} />
+                                        {form.enable_acceptance_deadline && (
+                                            <TextField fullWidth size="small" type="number" inputProps={{ min: 1, step: 1 }} label="Hours to confirm acceptance" value={form.acceptance_deadline_hours} onChange={(event) => handleFieldChange('acceptance_deadline_hours', event.target.value === '' ? '' : event.target.value)} sx={shellFieldSx} />
+                                        )}
+
+                                        {multipleSubmissionsActive && (
+                                            <>
+                                                <FormControlLabel control={<Switch checked={!!form.enable_max_confirm_projects} onChange={(event) => handleFieldChange('enable_max_confirm_projects', event.target.checked)} />} label="Max confirm acceptance projects" sx={{ color: 'rgba(255,255,255,0.88)' }} />
+                                                {form.enable_max_confirm_projects && (
+                                                    <TextField fullWidth size="small" type="number" inputProps={{ min: 1, step: 1 }} label="Max projects to confirm" value={form.max_confirm_acceptance_projects} onChange={(event) => handleFieldChange('max_confirm_acceptance_projects', event.target.value === '' ? '' : event.target.value)} sx={shellFieldSx} />
+                                                )}
+                                            </>
+                                        )}
+
+                                        <FormControlLabel control={<Switch checked={!!form.enable_max_applications_per_applicant} onChange={(event) => handleFieldChange('enable_max_applications_per_applicant', event.target.checked)} />} label="Max applications per applicant" sx={{ color: 'rgba(255,255,255,0.88)' }} />
+                                        {form.enable_max_applications_per_applicant && (
+                                            <TextField fullWidth size="small" type="number" inputProps={{ min: 1, step: 1 }} label="Max applications in this call" value={form.max_applications_per_applicant} onChange={(event) => handleFieldChange('max_applications_per_applicant', event.target.value === '' ? '' : event.target.value)} sx={shellFieldSx} />
+                                        )}
+
+                                        {teamApplicationsAllowed && (
+                                            <>
+                                                <FormControlLabel control={<Switch checked={!!form.enable_team_size_restrictions} onChange={(event) => handleFieldChange('enable_team_size_restrictions', event.target.checked)} />} label="Team size restrictions" sx={{ color: 'rgba(255,255,255,0.88)' }} />
+                                                {form.enable_team_size_restrictions && (
+                                                    <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+                                                        <TextField size="small" type="number" inputProps={{ min: 2, step: 1 }} label="Min team size" value={form.min_team_size} onChange={(event) => handleFieldChange('min_team_size', event.target.value === '' ? '' : event.target.value)} sx={{ ...shellFieldSx, flex: '1 1 160px' }} />
+                                                        <TextField size="small" type="number" inputProps={{ min: 2, step: 1 }} label="Max team size" value={form.max_team_size} onChange={(event) => handleFieldChange('max_team_size', event.target.value === '' ? '' : event.target.value)} sx={{ ...shellFieldSx, flex: '1 1 160px' }} />
+                                                    </Box>
+                                                )}
+                                            </>
+                                        )}
+                                    </Box>
+                                </Box>
+
+                                <Box sx={{ p: 2.5, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                    <Typography variant="subtitle1" sx={{ color: 'white', fontWeight: 700, mb: 0.5 }}>
+                                        Restrictions
+                                    </Typography>
+                                    <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.62)', mb: 2 }}>
+                                        Reuse the same UVT faculty restriction model as the challenge creation flow.
+                                    </Typography>
+                                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                        <FormControl fullWidth size="small" sx={shellFieldSx}>
+                                            <InputLabel>Faculty</InputLabel>
+                                            <Select label="Faculty" value={form.restriction_faculty} onChange={(event) => handleFacultyChange(event.target.value || '')} MenuProps={shellSelectMenuProps}>
+                                                <MenuItem value="">No restriction</MenuItem>
+                                                <MenuItem value={ALL_UVT_VALUE}>ALL UVT</MenuItem>
+                                                {facultyKeys.map((faculty) => (
+                                                    <MenuItem key={faculty} value={faculty}>
+                                                        {getFacultyLabel(faculty) || faculty}
+                                                    </MenuItem>
+                                                ))}
+                                            </Select>
+                                        </FormControl>
+
+                                        {hasSpecificFaculty && (
+                                            <>
+                                                <FormControl fullWidth size="small" sx={shellFieldSx}>
+                                                    <InputLabel>Study type</InputLabel>
+                                                    <Select label="Study type" value={form.restriction_study_type} onChange={(event) => handleStudyTypeChange(event.target.value || '')} MenuProps={shellSelectMenuProps}>
+                                                        <MenuItem value="">No restriction</MenuItem>
+                                                        {studyTypes.map((studyType) => (
+                                                            <MenuItem key={studyType} value={studyType}>
+                                                                {studyType}
+                                                            </MenuItem>
+                                                        ))}
+                                                    </Select>
+                                                </FormControl>
+
+                                                <FormControl fullWidth size="small" sx={shellFieldSx}>
+                                                    <InputLabel>Specializations</InputLabel>
+                                                    <Select multiple label="Specializations" value={form.restriction_specializations} onChange={(event) => handleFieldChange('restriction_specializations', event.target.value)} renderValue={(selected) => selected.join(', ')} MenuProps={shellSelectMenuProps}>
+                                                        {specializations.map((specialization) => (
+                                                            <MenuItem key={specialization} value={specialization}>
+                                                                {specialization}
+                                                            </MenuItem>
+                                                        ))}
+                                                    </Select>
+                                                </FormControl>
+
+                                                <FormControl fullWidth size="small" sx={shellFieldSx}>
+                                                    <InputLabel>Study years</InputLabel>
+                                                    <Select multiple label="Study years" value={form.restriction_study_years} onChange={(event) => handleFieldChange('restriction_study_years', event.target.value)} renderValue={(selected) => selected.map((year) => `Year ${year}`).join(', ')} MenuProps={shellSelectMenuProps}>
+                                                        {studyYears.map((year) => (
+                                                            <MenuItem key={year} value={year}>
+                                                                Year {year}
+                                                            </MenuItem>
+                                                        ))}
+                                                    </Select>
+                                                </FormControl>
+                                            </>
+                                        )}
+                                    </Box>
+                                </Box>
+                            </Box>
+                        </Box>
+
+                        <DialogActions sx={{ px: { xs: 2, sm: 4 }, py: 2.5, borderTop: '1px solid rgba(255,255,255,0.08)', justifyContent: 'space-between' }}>
+                            <Button onClick={onClose} disabled={saving} sx={{ color: 'rgba(255,255,255,0.76)' }}>
+                                Cancel
+                            </Button>
+                            <Button
+                                variant="contained"
+                                onClick={handleCreate}
+                                disabled={saving}
+                                sx={{
+                                    bgcolor: '#C7DA2C',
+                                    color: '#0f172a',
+                                    fontWeight: 700,
+                                    px: 2.5,
+                                    '&:hover': { bgcolor: '#d4e648' },
+                                }}
+                            >
+                                {saving ? 'Creating...' : 'Create Call'}
+                            </Button>
+                        </DialogActions>
+                    </Box>
                 </Box>
             </DialogContent>
-            <DialogActions>
-                <Button onClick={onClose} disabled={saving}>Cancel</Button>
-                <Button variant="contained" onClick={handleCreate} disabled={saving}>
-                    {saving ? 'Creating...' : 'Create Call'}
-                </Button>
-            </DialogActions>
         </Dialog>
     );
 }
