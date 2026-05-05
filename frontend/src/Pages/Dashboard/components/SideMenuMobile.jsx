@@ -124,6 +124,9 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
   };
 
   const role = userData?.role || "";
+  const permissions = userData?.permissions || [];
+  const canCreateProject = permissions.includes("create_posts");
+  const canCreateCall = permissions.includes("create_calls");
   // UVT Projects (student): show if @e-uvt.ro email OR all academic fields completed
   const email = (userData?.email || '').trim().toLowerCase();
   const isEuvtEmail = !!email && email.endsWith('@e-uvt.ro');
@@ -299,7 +302,7 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
 
         {/* Footer – Profile + Logout directly (no 3-dots menu) */}
         <Stack spacing={1} sx={{ p: 2 }}>
-          {(role === "admin" || role === "initiator" || role === "delegate" || role === "call_owner") && (
+          {canCreateCall && (
             <Button
               fullWidth
               variant="contained"
@@ -307,7 +310,26 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
               startIcon={<AddIcon />}
               onClick={() => {
                 toggleDrawer(false)();
-                setTimeout(openDialog, 300);
+                setTimeout(() => openDialog('call'), 300);
+              }}
+              sx={{
+                bgcolor: 'rgba(245, 124, 0, 0.92)',
+                '&:hover': { bgcolor: 'rgba(245, 124, 0, 1)' },
+              }}
+            >
+              Add Call
+            </Button>
+          )}
+
+          {canCreateProject && (
+            <Button
+              fullWidth
+              variant="contained"
+              size="small"
+              startIcon={<AddIcon />}
+              onClick={() => {
+                toggleDrawer(false)();
+                setTimeout(() => openDialog('project'), 300);
               }}
               sx={{
                 bgcolor: 'rgba(51, 167, 73, 0.9)',

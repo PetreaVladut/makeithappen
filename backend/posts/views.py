@@ -1060,24 +1060,49 @@ def list_calls(request):
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 def admin_calls(request):
-    """List (GET) or create (POST) UVT project categories. GET: admin and sub-admin; POST: admin only."""
+    """List (GET) or create (POST) UVT project categories."""
     if not user_has_permission(request.user, 'view_admin_calls'):
-        return Response({"error": "Only administrators can manage categories."}, status=status.HTTP_403_FORBIDDEN)
+        return Response({"error": "You do not have permission to view calls."}, status=status.HTTP_403_FORBIDDEN)
     if request.method == 'POST' and not user_has_permission(request.user, 'create_calls'):
-        return Response({"error": "Only administrators can create categories."}, status=status.HTTP_403_FORBIDDEN)
+        return Response({"error": "You do not have permission to create calls."}, status=status.HTTP_403_FORBIDDEN)
     if request.method == 'GET':
         categories = Call.objects.all().order_by('order', 'name')
         return Response(CallSerializer(categories, many=True, context={'include_allowed_apply_emails': True}).data)
     # POST
-    name = request.data.get('name')
-    slug = request.data.get('slug') or (name and name.lower().replace(' ', '-').replace('/', '-')[:100])
+    name = (request.data.get('name') or '').strip()
+    slug = (request.data.get('slug') or (name and name.lower().replace(' ', '-').replace('/', '-')[:100]) or '').strip().lower()
     if not name or not slug:
         return Response({"error": "Name is required."}, status=status.HTTP_400_BAD_REQUEST)
-    slug = slug.strip().lower()
     if Call.objects.filter(slug=slug).exists():
         return Response({"error": "A category with this slug already exists."}, status=status.HTTP_400_BAD_REQUEST)
+
+    restriction_faculty = (request.data.get('restriction_faculty') or '').strip() or None
+    has_specific_faculty = bool(restriction_faculty and restriction_faculty.upper() != 'ALL_UVT')
+    restriction_study_type = (request.data.get('restriction_study_type') or '').strip() or None
+    if not has_specific_faculty:
+        restriction_study_type = None
+
+    raw_specializations = request.data.get('restriction_specializations')
+    restriction_specializations = []
+    if has_specific_faculty and isinstance(raw_specializations, list):
+        restriction_specializations = [str(value).strip() for value in raw_specializations if str(value).strip()]
+
+    raw_study_years = request.data.get('restriction_study_years')
+    restriction_study_years = []
+    if has_specific_faculty and isinstance(raw_study_years, list):
+        restriction_study_years = [str(value).strip() for value in raw_study_years if str(value).strip()]
+
     max_order = Call.objects.aggregate(Max('order'))['order__max'] or 0
-    cat = Call.objects.create(name=name.strip(), slug=slug, order=max_order + 1)
+    cat = Call.objects.create(
+        name=name,
+        slug=slug,
+        order=max_order + 1,
+        owner=request.user,
+        restriction_faculty=restriction_faculty,
+        restriction_study_type=restriction_study_type,
+        restriction_specializations=restriction_specializations,
+        restriction_study_years=restriction_study_years,
+    )
     return Response(CallSerializer(cat, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
 

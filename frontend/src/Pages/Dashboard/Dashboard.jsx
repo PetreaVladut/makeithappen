@@ -63,6 +63,7 @@ const xThemeComponents = {
 
 import SideMenuMobile from "./components/SideMenuMobile.jsx";
 import { CreateDialogProvider, useCreateDialog } from "./CreateDialogContext.jsx";
+import CallCreateDialog from "./components/CallCreateDialog.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { authFetch } from "../Auth/Utilities/authFetch.jsx";
 import { getFacultyLogoUrl, getCategoryLogoFilename } from "../../utils/getFacultyLogoUrl.js";
@@ -439,6 +440,7 @@ function DashboardContent(props) {
     const {
         createMode,
         createKey,
+        createTarget,
         openDialog,
         closeDialog,
     } = useCreateDialog();
@@ -511,6 +513,9 @@ function DashboardContent(props) {
     };
 
     const role = userData?.role || "";
+    const permissions = userData?.permissions || [];
+    const canCreateProject = permissions.includes("create_posts");
+    const canCreateCall = permissions.includes("create_calls");
 
     const fetchAll = async () => {
         try {
@@ -1150,32 +1155,58 @@ function DashboardContent(props) {
                 </Box>
             </Box>
 
-            {!isMobile && location.pathname !== "/profile" && (role === "admin" || role === "initiator" || role === "delegate" || role === "call_owner") && (
+            {!isMobile && location.pathname !== "/profile" && (canCreateProject || canCreateCall) && (
                 <Box sx={{ position: "fixed", bottom: 24, right: 24, zIndex: 1300 }}>
-                    <Button
-                        onClick={openDialog}
-                        startIcon={<AddIcon />}
-                        sx={{
-                            px: 3,
-                            py: 1.5,
-                            borderRadius: 999,
-                            background: 'linear-gradient(135deg, #2196f3 0%, #1976d2 50%, #0d47a1 100%)',
-                            boxShadow: '0 4px 16px rgba(0, 172, 255, 0.2)',
-                            fontWeight: 700,
-                            textTransform: "none",
-                            color: 'white',
-                            '&:hover': {
-                                background: 'linear-gradient(135deg, #42a5f5 0%, #1e88e5 50%, #1565c0 100%)',
-                                boxShadow: '0 6px 20px rgba(0, 172, 255, 0.3)',
-                            },
-                        }}
-                    >
-                        Add project
-                    </Button>
+                    <Stack spacing={1.25} alignItems="flex-end">
+                        {canCreateCall && (
+                            <Button
+                                onClick={() => openDialog("call")}
+                                startIcon={<AddIcon />}
+                                sx={{
+                                    px: 3,
+                                    py: 1.5,
+                                    borderRadius: 999,
+                                    background: 'linear-gradient(135deg, #fb8c00 0%, #f57c00 50%, #ef6c00 100%)',
+                                    boxShadow: '0 4px 16px rgba(245, 124, 0, 0.25)',
+                                    fontWeight: 700,
+                                    textTransform: "none",
+                                    color: 'white',
+                                    '&:hover': {
+                                        background: 'linear-gradient(135deg, #ffa726 0%, #fb8c00 50%, #f57c00 100%)',
+                                        boxShadow: '0 6px 20px rgba(245, 124, 0, 0.32)',
+                                    },
+                                }}
+                            >
+                                Add call
+                            </Button>
+                        )}
+                        {canCreateProject && (
+                            <Button
+                                onClick={() => openDialog("project")}
+                                startIcon={<AddIcon />}
+                                sx={{
+                                    px: 3,
+                                    py: 1.5,
+                                    borderRadius: 999,
+                                    background: 'linear-gradient(135deg, #2196f3 0%, #1976d2 50%, #0d47a1 100%)',
+                                    boxShadow: '0 4px 16px rgba(0, 172, 255, 0.2)',
+                                    fontWeight: 700,
+                                    textTransform: "none",
+                                    color: 'white',
+                                    '&:hover': {
+                                        background: 'linear-gradient(135deg, #42a5f5 0%, #1e88e5 50%, #1565c0 100%)',
+                                        boxShadow: '0 6px 20px rgba(0, 172, 255, 0.3)',
+                                    },
+                                }}
+                            >
+                                Add project
+                            </Button>
+                        )}
+                    </Stack>
                 </Box>
             )}
 
-            {createMode && (
+            {createMode && createTarget === "project" && (
                 <PostCardMUI
                     key={`create-dialog-${createKey}`}
                     mode="create"
@@ -1183,6 +1214,23 @@ function DashboardContent(props) {
                     open={createMode}
                     onClose={closeDialog}
                     onSubmit={closeDialog}
+                />
+            )}
+
+            {createMode && createTarget === "call" && (
+                <CallCreateDialog
+                    key={`create-dialog-${createTarget}-${createKey}`}
+                    open={createMode}
+                    onClose={closeDialog}
+                    onCreated={(createdCall) => {
+                        setUvtCategories((prev) => ([
+                            ...prev.filter((category) => category.id !== createdCall.id),
+                            createdCall,
+                        ].sort((left, right) => {
+                            const orderDelta = (left.order ?? 0) - (right.order ?? 0);
+                            return orderDelta !== 0 ? orderDelta : (left.name || '').localeCompare(right.name || '');
+                        })));
+                    }}
                 />
             )}
 
