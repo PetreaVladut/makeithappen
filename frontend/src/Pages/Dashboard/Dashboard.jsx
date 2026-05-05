@@ -271,7 +271,7 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                                     display: 'flex', alignItems: 'center', borderRadius: '20px', px: 1, py: 0.35,
                                     bgcolor: 'rgba(51, 167, 73, 0.35)', border: '1px solid rgba(51, 167, 73, 0.5)', backdropFilter: 'blur(4px)', flexShrink: 0
                                 }}>
-                                    <Typography sx={{ color: '#fff', fontSize: '0.5rem', fontWeight: 800, textTransform: 'uppercase' }}>UVT PROJECT</Typography>
+                                    <Typography sx={{ color: '#fff', fontSize: '0.5rem', fontWeight: 800, textTransform: 'uppercase' }}>CALL</Typography>
                                 </Box>
                             )}
                         </Box>
@@ -319,7 +319,7 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                                     bgcolor: 'rgba(51, 167, 73, 0.35)', borderRadius: '20px', px: 1.2, py: 0.4,
                                     border: '1px solid rgba(51, 167, 73, 0.5)', backdropFilter: 'blur(4px)'
                                 }}>
-                                    <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>UVT PROJECT</Typography>
+                                    <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>CALL</Typography>
                                 </Box>
                             )}
                         </Box>
@@ -516,10 +516,33 @@ function DashboardContent(props) {
     const permissions = userData?.permissions || [];
     const canCreateProject = permissions.includes("create_posts");
     const canCreateCall = permissions.includes("create_calls");
+    const canViewCallInterface = permissions.includes("view_admin_calls");
+
+    const mapCallToPreview = useCallback((call) => ({
+        id: `call-${call.id}`,
+        call_id: call.id,
+        item_type: 'call',
+        title: call.name,
+        description: call.description || '',
+        partner_institution: 'Call',
+        created_at: call.fixed_end_date || null,
+        start: call.fixed_end_date || null,
+        end: call.fixed_end_date || null,
+        size: call.max_applications_per_applicant ?? null,
+        enable_disable: true,
+        isPending: false,
+        is_uvt_collective: true,
+        uvt_category_details: call,
+    }), []);
 
     const fetchAll = async () => {
         try {
-            const [postsRes, indsRes, myPostsRes, appsRes] = await Promise.all([
+            const ownedCallsPromise = canCreateCall
+                ? authFetch('/posts/uvt-categories/admin/', { method: 'GET' })
+                    .then((res) => (res.ok ? res.json() : []))
+                    .catch(() => [])
+                : Promise.resolve([]);
+            const [postsRes, indsRes, myPostsRes, appsRes, ownedCallsData] = await Promise.all([
                 fetch(`${API_BASE}/posts/public/`, {
                     headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
                 }),
@@ -530,6 +553,7 @@ function DashboardContent(props) {
                 fetch(`${API_BASE}/applications/posts/my-applications/`, {
                     headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
                 }),
+                ownedCallsPromise,
             ]);
             const [postsData, indsData, myPostsData, appsData] = await Promise.all([
                 postsRes.json(),
@@ -604,7 +628,7 @@ function DashboardContent(props) {
             }));
 
             const myIdeasParsed = myPostsParsed.filter((p) => p.post_type !== 'call');
-            const myCallsParsed = myPostsParsed.filter((p) => p.post_type === 'call');
+            const myCallsParsed = (Array.isArray(ownedCallsData) ? ownedCallsData : []).map(mapCallToPreview);
 
             // Fetch all UVT collective posts the user has access to (one request; backend filters by academic eligibility). Search is client-side for instant filtering.
             let uvtCollectivePosts = [];
@@ -700,14 +724,14 @@ function DashboardContent(props) {
 
     React.useEffect(() => {
         fetchAll();
-    }, [location.pathname]);
+    }, [location.pathname, canCreateCall, mapCallToPreview]);
 
     // Fetch UVT categories when on UVT projects pages
     React.useEffect(() => {
         if (location.pathname === "/uvt-projects" || location.pathname.startsWith("/uvt-projects/category/")) {
             uvtCategoriesFetchedRef.current = false;
             setUvtCategoriesLoading(true);
-            authFetch("/posts/uvt-categories/", { method: "GET" })
+            authFetch(canViewCallInterface ? "/posts/uvt-categories/admin/" : "/posts/uvt-categories/", { method: "GET" })
                 .then((res) => res.json())
                 .then((data) => setUvtCategories(Array.isArray(data) ? data : []))
                 .catch(() => setUvtCategories([]))
@@ -716,7 +740,7 @@ function DashboardContent(props) {
                     uvtCategoriesFetchedRef.current = true;
                 });
         }
-    }, [location.pathname]);
+    }, [location.pathname, canViewCallInterface]);
 
     // Redirect to /uvt-projects only if category slug does not exist (after categories have loaded)
     React.useEffect(() => {
@@ -736,9 +760,9 @@ function DashboardContent(props) {
     const getPageTitle = () => {
         if (location.pathname.startsWith("/uvt-projects/category/")) {
             const slug = location.pathname.replace("/uvt-projects/category/", "").split("/")[0];
-            if (slug === "uncategorized") return "UVT Projects: Uncategorized";
+            if (slug === "uncategorized") return "Calls: Uncategorized";
             const cat = uvtCategories.find((c) => c.slug === slug);
-            return cat ? `UVT Projects: ${cat.name}` : "UVT Collective Projects";
+            return cat ? `Calls: ${cat.name}` : "Calls";
         }
         switch (location.pathname) {
             case "/applied-projects":
@@ -760,7 +784,7 @@ function DashboardContent(props) {
             case "/team":
                 return "Team";
             case "/uvt-projects":
-                return "UVT Projects";
+                return "Calls";
             default:
                 return "Home";
         }
@@ -815,13 +839,17 @@ function DashboardContent(props) {
 
     const handleCardSelect = useCallback(
         (post) => {
+            if (post?.item_type === 'call') {
+                navigate('/dashboard/admin');
+                return;
+            }
             if (location.pathname === "/new-projects") {
                 setAdminSelectedPost(post);
             } else {
                 setSelectedPost(post);
             }
         },
-        [location.pathname]
+        [location.pathname, navigate]
     );
 
     return (

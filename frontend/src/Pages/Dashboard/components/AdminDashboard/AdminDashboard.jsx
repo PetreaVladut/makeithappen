@@ -109,7 +109,9 @@ export default function AdminDashboard() {
                 const res = await authFetch('/auth/me/', { method: 'GET' });
                 if (res.ok) {
                     const userData = await res.json();
-                    if (userData.role !== 'admin' && userData.role !== 'sub_admin' && userData.role !== 'call_owner') {
+                    const permissions = userData.permissions || [];
+                    const canOpenAdminDashboard = permissions.includes('access_admin_panel') || permissions.includes('view_admin_calls') || permissions.includes('create_calls');
+                    if (!canOpenAdminDashboard) {
                         navigate('/dashboard');
                     } else {
                         setIsAdmin(true);
@@ -775,8 +777,8 @@ export default function AdminDashboard() {
                     </>
                 ) : activeTab === 2 ? (
                     <Box>
-                        <Typography variant="h5" fontWeight={600} sx={{ mb: 2 }}>UVT Project Categories</Typography>
-                        <Typography color="text.secondary" sx={{ mb: 2 }}>Manage categories shown on the UVT Projects page. Order determines display order.</Typography>
+                        <Typography variant="h5" fontWeight={600} sx={{ mb: 2 }}>Call Categories</Typography>
+                        <Typography color="text.secondary" sx={{ mb: 2 }}>Manage categories shown on the Calls page. Order determines display order.</Typography>
                         {!isReadOnlyAdmin && (
                             <Button variant="contained" startIcon={<AddIcon />} onClick={() => setUvtCategoryDialog({ open: true, name: '', slug: '' })} sx={{ mb: 2 }}>
                                 Add category

@@ -10,15 +10,20 @@ import SchoolIcon from "@mui/icons-material/School";
 import AssignmentIcon from '@mui/icons-material/Assignment';
 import CampaignIcon from '@mui/icons-material/Campaign';
 
-export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
+export const getMenuItemsForRole = (role = "", isUvtStudent = false, permissions = []) => {
     const base = [
         { text: "Home", icon: HomeIcon, path: "/dashboard" },
     ];
 
-    // UVT Projects: admins, sub-admins, and UVT students; initiators and delegates can see (but not apply)
-    const showUvtMenu = isUvtStudent || role === "admin" || role === "sub_admin" || role === "initiator" || role === "delegate";
+    const canCreateCall = permissions.includes('create_calls');
+    const canViewCalls = permissions.includes('view_admin_calls');
+    const canViewRegistrations = permissions.includes('view_registrations') || permissions.includes('view_any_registrations');
+    const canAccessAdminPanel = permissions.includes('access_admin_panel');
+
+    // Calls: admins, sub-admins, and UVT students; initiators and delegates can see (but not apply)
+    const showUvtMenu = isUvtStudent || role === "admin" || role === "sub_admin" || role === "initiator" || role === "delegate" || canViewCalls;
     const uvtMenu = showUvtMenu ? [
-        { text: "UVT Projects", icon: SchoolIcon, path: "/uvt-projects" },
+        { text: "Calls", icon: SchoolIcon, path: "/uvt-projects" },
     ] : [];
 
     const student = [
@@ -39,9 +44,9 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
     ];
 
     const callOwner = [
-        { text: "My Calls", icon: CampaignIcon, path: "/my-calls" },
-        { text: "Registrations", icon: AssignmentIcon, path: "/registrations" },
-        { text: "Advanced Dashboard", icon: InsightsIcon, path: "/dashboard/admin" },
+        ...(canCreateCall ? [{ text: "My Calls", icon: CampaignIcon, path: "/my-calls" }] : []),
+        ...(canViewRegistrations ? [{ text: "Registrations", icon: AssignmentIcon, path: "/registrations" }] : []),
+        ...(canAccessAdminPanel ? [{ text: "Advanced Dashboard", icon: InsightsIcon, path: "/dashboard/admin" }] : []),
     ];
 
     const adminOnly = [
@@ -65,7 +70,7 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false) => {
         return [...base, ...uvtMenu, ...student, ...initiatorNoRegistrations];
     }
 
-    if (role === "call_owner") {
+    if (role === "call_owner" || canCreateCall) {
         return [...base, ...uvtMenu, ...student, ...callOwner];
     }
 

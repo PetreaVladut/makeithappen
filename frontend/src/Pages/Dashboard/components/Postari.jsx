@@ -1409,7 +1409,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                     {isInitiatorOnUvtCollective && !initiatorCanApplyToThisUvt && (
                         <Paper sx={{ p: 2, bgcolor: 'rgba(255, 152, 0, 0.12)', border: '1px solid rgba(255, 152, 0, 0.5)', mb: 3 }}>
                             <Typography color="text.secondary" fontWeight="bold" textAlign="center">
-                                Initiators cannot apply to UVT Collective projects. You can apply to normal projects from the Home page.
+                                Initiators cannot apply to calls. You can apply to normal projects from the Home page.
                             </Typography>
                         </Paper>
                     )}

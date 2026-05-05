@@ -1024,9 +1024,10 @@ def list_calls(request):
     user = request.user
     profile = getattr(user, 'profile', None)
     has_privileged_access = user_has_permission(user, 'bypass_call_access')
+    has_call_interface_access = user_has_permission(user, 'view_admin_calls')
     can_view_all_categories = user_has_permission(user, 'bypass_uvt_project_access')
     can_access_uvt = _user_can_access_uvt_projects(user, profile)
-    if not can_access_uvt and not has_privileged_access:
+    if not can_access_uvt and not has_privileged_access and not has_call_interface_access:
         return Response(
             {"error": "This section is available to users with an @e-uvt.ro email or with all academic fields completed (faculty, study type, program, specialization, year), or to admins, initiators and delegates."},
             status=status.HTTP_403_FORBIDDEN
@@ -1034,7 +1035,7 @@ def list_calls(request):
     categories = Call.objects.all().order_by('order', 'name')
     # Admins and initiators see all categories; students and delegates get only categories they are allowed to see
     # (faculty, open/ALL_UVT, email in allowed_apply_emails, OR already have an active application in that category)
-    if not can_view_all_categories:
+    if not can_view_all_categories and not has_call_interface_access:
         user_faculties = _user_faculties_normalized(profile)
         user_email = (request.user.email or '').strip().lower()
         active_cat_ids = _user_category_ids_with_active_applications(user)
@@ -1061,12 +1062,14 @@ def list_calls(request):
 @permission_classes([IsAuthenticated])
 def admin_calls(request):
     """List (GET) or create (POST) UVT project categories."""
-    if not user_has_permission(request.user, 'view_admin_calls'):
+    can_view_all = user_has_permission(request.user, 'view_admin_calls')
+    can_create = user_has_permission(request.user, 'create_calls')
+    if not can_view_all and not can_create:
         return Response({"error": "You do not have permission to view calls."}, status=status.HTTP_403_FORBIDDEN)
-    if request.method == 'POST' and not user_has_permission(request.user, 'create_calls'):
+    if request.method == 'POST' and not can_create:
         return Response({"error": "You do not have permission to create calls."}, status=status.HTTP_403_FORBIDDEN)
     if request.method == 'GET':
-        categories = Call.objects.all().order_by('order', 'name')
+        categories = Call.objects.all().order_by('order', 'name') if can_view_all else Call.objects.filter(owner=request.user).order_by('order', 'name')
         return Response(CallSerializer(categories, many=True, context={'include_allowed_apply_emails': True}).data)
     # POST
     name = (request.data.get('name') or '').strip()
@@ -1159,9 +1162,11 @@ def admin_calls(request):
 @permission_classes([IsAuthenticated])
 def admin_call_detail(request, category_id):
     """Update (PUT) or delete (DELETE) a UVT project category — admin only."""
-    if not user_has_permission(request.user, 'manage_calls'):
-        return Response({"error": "Only administrators can manage categories."}, status=status.HTTP_403_FORBIDDEN)
     cat = get_object_or_404(Call, id=category_id)
+    can_manage_any = user_has_permission(request.user, 'manage_calls')
+    can_manage_own = user_has_permission(request.user, 'create_calls') and cat.owner_id == request.user.id
+    if not can_manage_any and not can_manage_own:
+        return Response({"error": "You do not have permission to manage this call."}, status=status.HTTP_403_FORBIDDEN)
     if cat.slug == 'uncategorized':
         return Response({"error": "The Uncategorized category cannot be modified or deleted."}, status=status.HTTP_400_BAD_REQUEST)
     if request.method == 'DELETE':

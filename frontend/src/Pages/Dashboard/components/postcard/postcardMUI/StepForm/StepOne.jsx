@@ -344,7 +344,7 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode, uvtCategories: u
                                         transition: 'color 0.2s ease',
                                     }}
                                 >
-                                    UVT Project
+                                    Call
                                 </Typography>
                                 <Checkbox
                                     size="small"
@@ -364,7 +364,7 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode, uvtCategories: u
                                     fontSize: '0.75rem',
                                 }}
                             >
-                                Check this to include your project in the UVT collective projects list
+                                Check this to include your project in the Calls list
                             </Typography>
                         </Box>
                     )}
@@ -386,7 +386,7 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode, uvtCategories: u
                                 <TextField
                                     fullWidth
                                     size="small"
-                                    label="Category (UVT Projects)"
+                                    label="Category (Calls)"
                                     value={selectedName}
                                     onClick={(e) => {
                                         if (categoryJustClosedRef.current) {

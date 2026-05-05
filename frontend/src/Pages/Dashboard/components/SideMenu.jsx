@@ -176,7 +176,8 @@ export default function SideMenu() {
     const allAcademicComplete = userData && mainAcademic.every(v => v != null && String(v).trim() !== '');
     const isUvtStudent = isEuvtEmail || allAcademicComplete;
 
-    const menuItems = getMenuItemsForRole(role, isUvtStudent);
+    const permissions = userData?.permissions || [];
+    const menuItems = getMenuItemsForRole(role, isUvtStudent, permissions);
     const fullName = userData
         ? getShortDisplayName(userData.first_name, userData.last_name)
         : "";

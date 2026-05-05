@@ -133,7 +133,7 @@ export default function SideMenuMobile({ open, toggleDrawer }) {
   const mainAcademic = [userData?.faculty, userData?.study_type, userData?.study_program, userData?.specialization, userData?.study_year];
   const allAcademicComplete = userData && mainAcademic.every(v => v != null && String(v).trim() !== '');
   const isUvtStudent = isEuvtEmail || allAcademicComplete;
-  const menuItems = getMenuItemsForRole(role, isUvtStudent);
+  const menuItems = getMenuItemsForRole(role, isUvtStudent, permissions);
   const fullName = userData
     ? getShortDisplayName(userData.first_name, userData.last_name)
     : "Guest";
