@@ -54,7 +54,6 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
         team_application_questions: [],
         milestones: [],
         contact_persons: [],
-        is_uvt_collective: false,
         uvt_restrictions: [],
         uvt_category: null,
     });
@@ -69,6 +68,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
 
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+    const hasSelectedParentCall = Boolean(formData.uvt_category);
 
     useEffect(() => {
         if (stepContentRef.current) stepContentRef.current.scrollTop = 0;
@@ -86,21 +86,18 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                 setFormData(fd => ({
                     ...fd,
                     author: `${user.first_name} ${user.last_name}`,
-                    currentUser: user ? { first_name: user.first_name, last_name: user.last_name, email: user.email } : null,
+                    permissions: Array.isArray(user.permissions) ? user.permissions : [],
+                    currentUser: user ? { first_name: user.first_name, last_name: user.last_name, email: user.email, permissions: user.permissions || [] } : null,
                 }))
             )
             .catch(console.error);
     }, []);
 
     useEffect(() => {
-        if (formData.is_uvt_collective) {
-            fetchUvtCategories()
-                .then(list => setUvtCategories(Array.isArray(list) ? list : []))
-                .catch(() => setUvtCategories([]));
-        } else {
-            setUvtCategories([]);
-        }
-    }, [formData.is_uvt_collective]);
+        fetchUvtCategories()
+            .then(list => setUvtCategories(Array.isArray(list) ? list : []))
+            .catch(() => setUvtCategories([]));
+    }, []);
 
     const editCategorySettings = uvtCategories.find(c => c.slug === formData.uvt_category || String(c.id) === String(formData.uvt_category));
 
@@ -156,14 +153,13 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                 milestones,
                 contact_persons,
                 documents: existingDocs,
-                is_uvt_collective: project.is_uvt_collective || false,
                 uvt_restrictions,
                 uvt_category: (project.uvt_category_details && project.uvt_category_details.slug) || (project.uvt_category && typeof project.uvt_category === 'object' && project.uvt_category.slug) || (typeof project.uvt_category === 'number' ? null : project.uvt_category) || null,
             }));
         }
     }, [project, formData.industries]);
 
-    const steps = formData.is_uvt_collective
+    const steps = hasSelectedParentCall
         ? [STEP_GENERAL, STEP_UVT, STEP_DESCRIPTION, STEP_QUESTIONS, STEP_FINAL]
         : [STEP_GENERAL, STEP_DESCRIPTION, STEP_QUESTIONS, STEP_TEAM];
 
@@ -264,16 +260,12 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                 payload.append("milestones", JSON.stringify(formData.milestones || []));
                 payload.append("contact_persons", JSON.stringify(formData.contact_persons || []));
 
-                if (formData.is_uvt_collective) {
-                    payload.append("is_uvt_collective", "true");
-                    if (formData.uvt_restrictions && formData.uvt_restrictions.length > 0) {
-                        payload.append("uvt_restrictions", JSON.stringify(formData.uvt_restrictions));
-                    }
-                    payload.append("uvt_category", formData.uvt_category || "uncategorized");
+                if (formData.uvt_restrictions && formData.uvt_restrictions.length > 0) {
+                    payload.append("uvt_restrictions", JSON.stringify(formData.uvt_restrictions));
                 } else {
-                    payload.append("is_uvt_collective", "false");
                     payload.append("uvt_restrictions", JSON.stringify([]));
                 }
+                payload.append("uvt_category", formData.uvt_category || "");
 
                 if (hasDocumentsToRemove) {
                     payload.append("documents_to_remove", JSON.stringify(documents_to_remove));
@@ -294,9 +286,8 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                     team_application_questions: formData.team_application_questions || [],
                     milestones: formData.milestones || [],
                     contact_persons: formData.contact_persons || [],
-                    is_uvt_collective: formData.is_uvt_collective || false,
-                    uvt_restrictions: formData.is_uvt_collective ? (formData.uvt_restrictions || []) : [],
-                    uvt_category: formData.is_uvt_collective ? (formData.uvt_category || null) : null,
+                    uvt_restrictions: formData.uvt_category ? (formData.uvt_restrictions || []) : [],
+                    uvt_category: formData.uvt_category || null,
                 };
                 if (hasDocumentsToRemove) {
                     payload.documents_to_remove = documents_to_remove;
@@ -465,18 +456,18 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                 {/* Content Area - stretches to fill available space */}
                 <Box sx={{ color: 'white', flexGrow: 1, mt: 4 }}>
                     {currentStep === 0 && (
-                        <StepOne data={formData} setData={setFormData} errors={errors} isEditMode={true} uvtCategories={uvtCategories} />
+                        <StepOne data={formData} setData={setFormData} errors={errors} userPermissions={formData.permissions || []} isEditMode={true} uvtCategories={uvtCategories} />
                     )}
-                    {formData.is_uvt_collective && currentStep === 1 && (
+                    {hasSelectedParentCall && currentStep === 1 && (
                         <StepFacultyRestrictions data={formData} setData={setFormData} categorySettings={editCategorySettings} />
                     )}
-                    {currentStep === (formData.is_uvt_collective ? 2 : 1) && (
+                    {currentStep === (hasSelectedParentCall ? 2 : 1) && (
                         <StepTwo data={formData} setData={setFormData} errors={errors} currentUser={formData.currentUser} isEditMode={true} />
                     )}
-                    {currentStep === (formData.is_uvt_collective ? 3 : 2) && (
+                    {currentStep === (hasSelectedParentCall ? 3 : 2) && (
                         <StepQuestions data={formData} setData={setFormData} isEditMode={true} categorySettings={editCategorySettings} />
                     )}
-                    {currentStep === (formData.is_uvt_collective ? 4 : 3) && (
+                    {currentStep === (hasSelectedParentCall ? 4 : 3) && (
                         <StepThree
                             data={formData}
                             setData={setFormData}

@@ -65,28 +65,29 @@ const StepOne = ({ data, setData, errors, userRole, userPermissions = [], isEdit
     const [categorySearch, setCategorySearch] = useState("");
     const categoryJustClosedRef = React.useRef(false);
     const uvtCategories = Array.isArray(uvtCategoriesProp) && uvtCategoriesProp.length > 0 ? uvtCategoriesProp : uvtCategoriesLocal;
-    const canManageCollectiveProjects = isEditMode || userPermissions.includes('bypass_uvt_project_access') || userPermissions.includes('post_on_behalf');
+    const canManageCollectiveProjects = isEditMode || userPermissions.includes('create_posts') || userPermissions.includes('post_on_behalf') || userPermissions.includes('bypass_uvt_project_access');
     const canPostOnBehalf = userPermissions.includes('post_on_behalf');
+    const hasSelectedParentCall = Boolean(data.uvt_category);
     useEffect(() => {
-        if (data.is_uvt_collective && !(Array.isArray(uvtCategoriesProp) && uvtCategoriesProp.length > 0)) {
+        if (canManageCollectiveProjects && !(Array.isArray(uvtCategoriesProp) && uvtCategoriesProp.length > 0)) {
             fetchUvtCategories()
                 .then((list) => setUvtCategoriesLocal(Array.isArray(list) ? list : []))
                 .catch(() => setUvtCategoriesLocal([]));
         }
-    }, [data.is_uvt_collective, uvtCategoriesProp]);
+    }, [canManageCollectiveProjects, uvtCategoriesProp]);
 
-    const selectedCategory = data.is_uvt_collective && data.uvt_category
+    const selectedCategory = data.uvt_category
         ? uvtCategories.find((c) => c.slug === data.uvt_category || String(c.id) === String(data.uvt_category))
         : null;
     const categoryLockEndDate = !!selectedCategory?.restrict_end_date && !!selectedCategory?.fixed_end_date;
 
     // When category with fixed end date is selected, set and lock end date
     useEffect(() => {
-        if (!data.is_uvt_collective || !selectedCategory?.restrict_end_date || !selectedCategory?.fixed_end_date) return;
+        if (!hasSelectedParentCall || !selectedCategory?.restrict_end_date || !selectedCategory?.fixed_end_date) return;
         const fixed = selectedCategory.fixed_end_date;
         const want = typeof fixed === "string" ? fixed : (fixed && dayjs(fixed).format("YYYY-MM-DD"));
         if (want && data.endDate !== want) setData((prev) => ({ ...prev, endDate: want }));
-    }, [selectedCategory?.id, selectedCategory?.restrict_end_date, selectedCategory?.fixed_end_date, data.is_uvt_collective]);
+    }, [selectedCategory?.id, selectedCategory?.restrict_end_date, selectedCategory?.fixed_end_date, hasSelectedParentCall]);
 
     // When end date is restricted: ensure start date does not exceed end date
     useEffect(() => {
@@ -311,53 +312,37 @@ const StepOne = ({ data, setData, errors, userRole, userPermissions = [], isEdit
                         <RocketLaunchIcon sx={{ color: '#ff5722' }} />
                     </Typography>
 
-                    {/* UVT Collective Toggle - Admin, initiator, delegate, or when editing a UVT collective project */}
+                    {/* Parent call selector */}
                     {canManageCollectiveProjects && (
                         <Box
-                            onClick={() => setData({ ...data, is_uvt_collective: !data.is_uvt_collective })}
                             sx={{
                                 display: 'inline-flex',
                                 flexDirection: 'column',
                                 alignItems: 'center',
                                 gap: 0.5,
                                 mt: 1.5,
-                                cursor: 'pointer',
                                 px: 2.5,
                                 py: 1.25,
                                 borderRadius: 2,
-                                bgcolor: data.is_uvt_collective ? 'rgba(61,170,74,0.15)' : 'rgba(33,150,243,0.08)',
-                                border: data.is_uvt_collective ? '1px solid rgba(61,170,74,0.4)' : '1px solid rgba(33,150,243,0.25)',
+                                bgcolor: hasSelectedParentCall ? 'rgba(61,170,74,0.15)' : 'rgba(33,150,243,0.08)',
+                                border: hasSelectedParentCall ? '1px solid rgba(61,170,74,0.4)' : '1px solid rgba(33,150,243,0.25)',
                                 transition: 'all 0.25s ease',
-                                '&:hover': {
-                                    bgcolor: data.is_uvt_collective ? 'rgba(61,170,74,0.22)' : 'rgba(33,150,243,0.15)',
-                                    border: data.is_uvt_collective ? '1px solid rgba(61,170,74,0.6)' : '1px solid rgba(33,150,243,0.4)',
-                                },
                             }}
                         >
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                                <SchoolIcon sx={{ fontSize: 20, color: data.is_uvt_collective ? '#81c784' : '#64b5f6', transition: 'color 0.2s ease' }} />
+                                <SchoolIcon sx={{ fontSize: 20, color: hasSelectedParentCall ? '#81c784' : '#64b5f6', transition: 'color 0.2s ease' }} />
                                 <Typography
                                     variant="subtitle2"
                                     sx={{
-                                        color: data.is_uvt_collective ? '#81c784' : '#90caf9',
+                                        color: hasSelectedParentCall ? '#81c784' : '#90caf9',
                                         fontWeight: 700,
                                         fontSize: '0.95rem',
                                         letterSpacing: 0.3,
                                         transition: 'color 0.2s ease',
                                     }}
                                 >
-                                    Call
+                                    Parent Call
                                 </Typography>
-                                <Checkbox
-                                    size="small"
-                                    checked={data.is_uvt_collective || false}
-                                    onChange={(e) => setData({ ...data, is_uvt_collective: e.target.checked })}
-                                    sx={{
-                                        p: 0,
-                                        color: 'rgba(255,255,255,0.7)',
-                                        '&.Mui-checked': { color: '#3daa4a' },
-                                    }}
-                                />
                             </Box>
                             <Typography
                                 variant="caption"
@@ -366,19 +351,19 @@ const StepOne = ({ data, setData, errors, userRole, userPermissions = [], isEdit
                                     fontSize: '0.75rem',
                                 }}
                             >
-                                Check this to include your project in the Calls list
+                                Optional. Link this project to a call so call rules and call views apply.
                             </Typography>
                         </Box>
                     )}
 
-                    {/* UVT category selector - scrollable list + search inside dropdown */}
-                    {(data.is_uvt_collective && canManageCollectiveProjects) && (() => {
+                    {/* Parent call selector - scrollable list + search inside dropdown */}
+                    {canManageCollectiveProjects && (() => {
                         const categoryOptions = [
-                            { slug: "uncategorized", name: "Uncategorized" },
+                            { slug: "none", name: "No parent call" },
                             ...uvtCategories.filter((c) => c.slug !== "uncategorized").map((c) => ({ slug: c.slug, name: getCategoryDisplayName(c) }))
                         ];
-                        const currentKey = data.uvt_category ?? "uncategorized";
-                        const selectedName = categoryOptions.find((o) => o.slug === currentKey)?.name ?? "Uncategorized";
+                        const currentKey = data.uvt_category ?? "none";
+                        const selectedName = categoryOptions.find((o) => o.slug === currentKey)?.name ?? "No parent call";
                         const searchLower = (categorySearch || "").trim().toLowerCase();
                         const filtered = searchLower
                             ? categoryOptions.filter((o) => o.name.toLowerCase().includes(searchLower))
@@ -388,7 +373,7 @@ const StepOne = ({ data, setData, errors, userRole, userPermissions = [], isEdit
                                 <TextField
                                     fullWidth
                                     size="small"
-                                    label="Category (Calls)"
+                                    label="Parent call"
                                     value={selectedName}
                                     onClick={(e) => {
                                         if (categoryJustClosedRef.current) {
@@ -476,12 +461,12 @@ const StepOne = ({ data, setData, errors, userRole, userPermissions = [], isEdit
                                             filtered.map((opt) => (
                                                 <ListItemButton
                                                     key={opt.slug}
-                                                    selected={(data.uvt_category ?? "uncategorized") === opt.slug}
+                                                    selected={(data.uvt_category ?? "none") === opt.slug}
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         e.preventDefault();
                                                         categoryJustClosedRef.current = true;
-                                                        setData({ ...data, uvt_category: opt.slug === "uncategorized" ? null : opt.slug });
+                                                        setData({ ...data, uvt_category: opt.slug === "none" ? null : opt.slug });
                                                         setCategorySearch("");
                                                         setCategoryDropdownOpen(false);
                                                     }}

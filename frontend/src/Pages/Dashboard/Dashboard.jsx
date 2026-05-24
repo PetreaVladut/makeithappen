@@ -64,6 +64,12 @@ const xThemeComponents = {
 import SideMenuMobile from "./components/SideMenuMobile.jsx";
 import { CreateDialogProvider, useCreateDialog } from "./CreateDialogContext.jsx";
 import CallCreateDialog from "./components/CallCreateDialog.jsx";
+import {
+    APPLY_TO_PROJECTS_PERMISSION,
+    CREATE_TEAMS_PERMISSION,
+    VIEW_DASHBOARD_HOME_STUDENT_PERMISSION,
+    VIEW_TEAM_WORKSPACE_PERMISSION,
+} from "./components/menuConfig.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { authFetch } from "../Auth/Utilities/authFetch.jsx";
 import { getFacultyLogoUrl, getCategoryLogoFilename } from "../../utils/getFacultyLogoUrl.js";
@@ -74,6 +80,20 @@ const stripHtml = (html) => {
     tmp.innerHTML = html;
     const text = tmp.textContent || tmp.innerText || "";
     return text.length > 80 ? text.substring(0, 80) + "..." : text;
+};
+
+const getParentCallDetails = (post) => {
+    if (!post) return null;
+    if (post.uvt_category_details && typeof post.uvt_category_details === 'object') return post.uvt_category_details;
+    if (post.uvt_category && typeof post.uvt_category === 'object') return post.uvt_category;
+    return null;
+};
+
+const hasParentCall = (post) => {
+    if (!post) return false;
+    if (post.item_type === 'call') return true;
+    if (getParentCallDetails(post)) return true;
+    return typeof post.uvt_category === 'number' && post.uvt_category > 0;
 };
 
 const getCategoryIcon = (category) => {
@@ -112,6 +132,7 @@ const UvtCategoryIcon = ({ logoPath }) => {
 
 const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startDate, endDate, applicationStatus, partnerInstitution, createdAt, hideActiveStatus = false, showUvtLabel = false, showNeededParticipants = true, compactCard = false }) => {
     const today = new Date();
+    const parentCall = getParentCallDetails(post);
     today.setHours(0, 0, 0, 0);
     const milestonesList = Array.isArray(post?.milestones) ? post.milestones : [];
     const deadlineMilestone = milestonesList.find(m => m && typeof m === "object" && m.is_deadline);
@@ -187,11 +208,11 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
             component={motion.div}
             whileHover={{ y: -5, transition: { duration: 0.2 } }}
             sx={(theme) => ({
-                width: compactCard ? 300 : (showUvtLabel ? 360 : 320),
+                width: compactCard ? 260 : (showUvtLabel ? 310 : 280),
                 maxWidth: '100%',
-                height: compactCard ? 280 : (showUvtLabel ? 360 : 340),
-                minHeight: compactCard ? 260 : (showUvtLabel ? 360 : 320),
-                [theme.breakpoints.down('sm')]: { width: '100%', minWidth: 0, height: 'auto', minHeight: compactCard ? 240 : 280 },
+                height: compactCard ? 240 : (showUvtLabel ? 310 : 295),
+                minHeight: compactCard ? 220 : (showUvtLabel ? 310 : 275),
+                [theme.breakpoints.down('sm')]: { width: '100%', minWidth: 0, height: 'auto', minHeight: compactCard ? 210 : 250 },
                 display: "flex",
                 flexDirection: "column",
                 borderRadius: '20px',
@@ -201,14 +222,15 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                     ? 'linear-gradient(135deg, rgba(15, 23, 42, 0.9) 0%, rgba(30, 41, 59, 0.8) 100%)'
                     : 'linear-gradient(135deg, rgba(255, 255, 255, 1) 0%, rgba(248, 250, 252, 1) 100%)',
                 backdropFilter: 'blur(12px)',
-                border: `1px solid ${alpha(theme.palette.divider, 0.15)}`,
+                border: `1px solid ${alpha(theme.palette.divider, 0.65)}`,
+                borderWidth: theme.palette.mode === 'dark' ? '1px' : '1.5px',
                 boxShadow: theme.palette.mode === 'dark'
                     ? '0 4px 20px rgba(0,0,0,0.4)'
                     : '0 10px 30px rgba(0,0,0,0.08)',
                 transition: "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
                 "&:hover": {
                     boxShadow: '0 20px 40px rgba(0,0,0,0.12)',
-                    borderColor: alpha('#4caf50', 0.4),
+                    borderColor: alpha('#4caf50', 0.85),
                     backgroundColor: alpha('#4caf50', 0.04), // Pale green hover
                 },
             })}
@@ -266,7 +288,7 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                                     <Typography sx={{ color: '#fff', fontSize: '0.5rem', fontWeight: 800, textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{statusBadge}</Typography>
                                 </Box>
                             )}
-                            {showUvtLabel && post?.is_uvt_collective && (
+                            {showUvtLabel && hasParentCall(post) && (
                                 <Box sx={{
                                     display: 'flex', alignItems: 'center', borderRadius: '20px', px: 1, py: 0.35,
                                     bgcolor: 'rgba(51, 167, 73, 0.35)', border: '1px solid rgba(51, 167, 73, 0.5)', backdropFilter: 'blur(4px)', flexShrink: 0
@@ -313,7 +335,7 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                                     <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>{statusBadge}</Typography>
                                 </Box>
                             )}
-                            {showUvtLabel && post?.is_uvt_collective && (
+                            {showUvtLabel && hasParentCall(post) && (
                                 <Box sx={{
                                     display: 'flex', alignItems: 'center', gap: 0.8,
                                     bgcolor: 'rgba(51, 167, 73, 0.35)', borderRadius: '20px', px: 1.2, py: 0.4,
@@ -369,11 +391,11 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                                     {partnerInstitution}
                                 </Typography>
                             </Box>
-                            {showUvtLabel && post?.is_uvt_collective && (post.uvt_category_details?.name || (post.uvt_category && typeof post.uvt_category === 'object' && post.uvt_category.name)) && (
+                            {showUvtLabel && hasParentCall(post) && parentCall?.name && (
                                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                                     <CategoryIcon sx={{ fontSize: 12, color: 'text.secondary' }} />
                                     <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem', fontWeight: 600 }}>
-                                        {post.uvt_category_details?.name || post.uvt_category?.name}
+                                        {parentCall.name}
                                     </Typography>
                                 </Box>
                             )}
@@ -519,6 +541,37 @@ function DashboardContent(props) {
     const canViewCallInterface = permissions.includes("view_admin_calls");
     const canManageAnyRegistrations = permissions.includes("manage_any_registrations");
     const canViewAnyRegistrations = permissions.includes("view_any_registrations");
+    const canViewDashboardHomeStudent = permissions.includes(VIEW_DASHBOARD_HOME_STUDENT_PERMISSION);
+    const canApplyToProjects = permissions.includes(APPLY_TO_PROJECTS_PERMISSION);
+    const canCreateTeams = permissions.includes(CREATE_TEAMS_PERMISSION);
+    const canViewTeamWorkspace = permissions.includes(VIEW_TEAM_WORKSPACE_PERMISSION);
+
+    useEffect(() => {
+        if (!userData) {
+            return;
+        }
+
+        if (location.pathname === "/dashboard" && !canViewDashboardHomeStudent) {
+            navigate("/profile", { replace: true });
+            return;
+        }
+
+        if (["/applied-projects", "/accepted-projects", "/rejected-projects"].includes(location.pathname) && !canApplyToProjects) {
+            navigate(canViewDashboardHomeStudent ? "/dashboard" : "/profile", { replace: true });
+            return;
+        }
+
+        if (location.pathname === "/team" && !canViewTeamWorkspace) {
+            navigate(canViewDashboardHomeStudent ? "/dashboard" : "/profile", { replace: true });
+        }
+    }, [
+        canApplyToProjects,
+        canViewDashboardHomeStudent,
+        canViewTeamWorkspace,
+        location.pathname,
+        navigate,
+        userData,
+    ]);
 
     const mapCallToPreview = useCallback((call) => ({
         id: `call-${call.id}`,
@@ -533,7 +586,6 @@ function DashboardContent(props) {
         size: call.max_applications_per_applicant ?? null,
         enable_disable: true,
         isPending: false,
-        is_uvt_collective: true,
         uvt_category_details: call,
     }), []);
 
@@ -611,7 +663,6 @@ function DashboardContent(props) {
                 numePrenume: p.numePrenume,
                 enable_disable: p.enable_disable,
                 isPending: p.isPending,
-                is_uvt_collective: p.is_uvt_collective || false,
                 uvt_restrictions: p.uvt_restrictions || [],
                 uvt_category: p.uvt_category ?? null,
                 uvt_category_details: p.uvt_category_details ?? null,
@@ -664,7 +715,6 @@ function DashboardContent(props) {
                             partner_institution: p.partner_institution || null,
                             initiator_institution: p.initiator_institution || null,
                             created_at: p.created_at || null,
-                            is_uvt_collective: true,
                             uvt_restrictions: p.uvt_restrictions || [],
                             uvt_category: p.uvt_category ?? null,
                             uvt_category_details: p.uvt_category_details ?? (typeof p.uvt_category === 'object' && p.uvt_category !== null ? p.uvt_category : null),
@@ -1031,10 +1081,10 @@ function DashboardContent(props) {
                                     )}
                                 </Box>
                             ) : location.pathname === "/team" ? (
-                                <TeamPage />
+                                <TeamPage canCreateTeams={canCreateTeams} />
                             ) : location.pathname === "/team/create" ? (
                                 <Box sx={{ px: 3, py: 2 }}>
-                                    <CreateTeam />
+                                    <CreateTeam disabled={!canCreateTeams} disabledMessage="You do not have permission to create teams." />
                                 </Box>
                             ) : location.pathname === "/team/join" ? (
                                 <Box sx={{ px: 3, py: 2 }}>

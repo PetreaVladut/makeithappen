@@ -19,6 +19,10 @@ from authmain.access import user_has_any_permission, user_has_permission
 from authmain.models import UserProfile
 
 
+def _idea_has_parent_call(idea):
+    return bool(getattr(idea, 'uvt_category_id', None))
+
+
 def _user_has_expired_accepted_offer(user):
     """True if user has any individual or team application with status=accepted and acceptance deadline already passed."""
     tz_now = now()
@@ -257,7 +261,7 @@ def check_can_apply_to_uvt_idea(user, idea):
     Initiators with UVT academic context (university/email) can apply to projects for their faculty like students.
     Returns (can_apply: bool, error_message: str | None). error_message is set only when can_apply is False.
     """
-    if not getattr(idea, 'is_uvt_collective', False):
+    if not _idea_has_parent_call(idea):
         return True, None
     profile = getattr(user, 'profile', None)
     # Block initiators only if they do not have UVT academic context; those with context are eligible by faculty like students
@@ -361,7 +365,7 @@ def check_profile_complete_endpoint(request):
             idea = IdeaPost.objects.select_related('uvt_category').get(id=int(idea_id))
         except (ValueError, IdeaPost.DoesNotExist):
             idea = None
-        if idea and getattr(idea, 'is_uvt_collective', False):
+        if idea and _idea_has_parent_call(idea):
             can_apply, reason = check_can_apply_to_uvt_idea(request.user, idea)
             payload["can_apply_to_idea"] = can_apply
             if not can_apply and reason:
@@ -519,10 +523,13 @@ def _get_submission_policy(category):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def apply_to_idea(request, idea_id):
+    if not user_has_permission(request.user, 'apply_to_projects'):
+        return Response({'error': 'You do not have permission to apply to projects.'}, status=status.HTTP_403_FORBIDDEN)
+
     idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
     # For UVT collective: hard block if post has faculty restriction and none of user's faculties match
     # BUT skip if user's email is in category's allowed_apply_emails
-    if getattr(idea, 'is_uvt_collective', False):
+    if _idea_has_parent_call(idea):
         post_faculties = _post_allowed_faculties(idea)
         if post_faculties:
             user_email = (request.user.email or '').strip().lower()
@@ -845,10 +852,13 @@ def mark_all_notifications_as_read(request):
 @permission_classes([IsAuthenticated])
 def apply_team_to_idea(request, idea_id):
     """Apply as a team to an idea post - only team leader can apply"""
+    if not user_has_permission(request.user, 'apply_to_projects'):
+        return Response({'error': 'You do not have permission to apply to projects.'}, status=status.HTTP_403_FORBIDDEN)
+
     idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
     # For UVT collective: hard block if post has faculty restriction and none of user's faculties match
     # BUT skip if user's email is in category's allowed_apply_emails
-    if getattr(idea, 'is_uvt_collective', False):
+    if _idea_has_parent_call(idea):
         post_faculties = _post_allowed_faculties(idea)
         if post_faculties:
             user_email = (request.user.email or '').strip().lower()
@@ -950,7 +960,7 @@ def apply_team_to_idea(request, idea_id):
         }, status=status.HTTP_400_BAD_REQUEST)
     
     # Check if this is a UVT collective project - eligibility via check_can_apply_to_uvt_idea (initiators with UVT academic context can apply for their faculty)
-    if idea.is_uvt_collective:
+    if _idea_has_parent_call(idea):
         can_apply, uvt_error = check_can_apply_to_uvt_idea(request.user, idea)
         if not can_apply:
             return Response({"error": uvt_error or "You are not eligible to apply.", "details": uvt_error or "You are not eligible to apply."}, status=status.HTTP_403_FORBIDDEN)
@@ -1760,7 +1770,7 @@ def initiator_registrations(request):
             'total_withdrawn': ind_withdrawn + team_withdrawn,
         })
 
-        include_academic = getattr(idea, 'is_uvt_collective', False)
+        include_academic = _idea_has_parent_call(idea)
         for app in IdeaApplication.objects.filter(idea_post=idea).select_related('user', 'user__profile'):
             row = _participant_row(app.user, include_academic, 'individual', None, app.status, idea=idea)
             row['project_id'] = idea.id
@@ -1847,7 +1857,7 @@ def initiator_registrations_export(request):
 
     all_rows = []
     for idea in projects_qs:
-        include_academic = getattr(idea, 'is_uvt_collective', False)
+        include_academic = _idea_has_parent_call(idea)
         rows = _get_filtered_participants_for_idea(idea, include_academic, application_types=application_types, statuses=statuses)
         project_name = idea.nume or ''
         for row_data in rows:
@@ -1888,7 +1898,7 @@ def accepted_participants_export(request, idea_id):
     idea = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=idea_id)
     if not _can_view_applicants(idea, request.user):
         return Response({'error': 'You are not authorized to export participants for this project.'}, status=403)
-    include_academic = getattr(idea, 'is_uvt_collective', False)
+    include_academic = _idea_has_parent_call(idea)
 
     application_type = (request.GET.get('application_type') or 'all').strip().lower()
     if application_type not in _VALID_APPLICATION_TYPES:
@@ -1937,7 +1947,7 @@ def collective_projects_export(request):
     if not user_has_permission(request.user, 'export_collective_projects'):
         return Response({'error': 'Only administrators can export all collective projects.'}, status=403)
 
-    collective = IdeaPost.objects.filter(is_uvt_collective=True).select_related('uvt_category').order_by('id')
+    collective = IdeaPost.objects.filter(uvt_category__isnull=False).select_related('uvt_category').order_by('id')
     if not collective.exists():
         return Response({'error': 'No collective projects found.'}, status=400)
 

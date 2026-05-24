@@ -3,7 +3,7 @@ import { Box, Button, TextField, Alert } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import { authFetch } from "../../../Auth/Utilities/authFetch";
 
-export default function CreateTeam({ onCreated, disabled = false }) {
+export default function CreateTeam({ onCreated, disabled = false, disabledMessage = "You must leave your current team to create a new one." }) {
     const theme = useTheme();
     const [teamName, setTeamName] = useState("");
     const [feedback, setFeedback] = useState(null);
@@ -53,7 +53,7 @@ export default function CreateTeam({ onCreated, disabled = false }) {
 
             {disabled && (
                 <Alert severity="info" sx={{ mt: 2 }}>
-                    You must leave your current team to create a new one.
+                    {disabledMessage}
                 </Alert>
             )}
 

@@ -20,7 +20,10 @@ class RolePermissionSyncTests(TestCase):
         ensure_role_groups()
         user = self._create_user_with_role("student")
 
-        self.assertIn("access_student_portal", get_user_permission_codes(user))
+        self.assertIn("view_dashboard_home_student", get_user_permission_codes(user))
+        self.assertIn("apply_to_projects", get_user_permission_codes(user))
+        self.assertIn("create_teams", get_user_permission_codes(user))
+        self.assertIn("view_team_workspace", get_user_permission_codes(user))
         self.assertNotIn("create_posts", get_user_permission_codes(user))
 
         user.profile.role = "initiator"
@@ -36,27 +39,27 @@ class RolePermissionSyncTests(TestCase):
         ensure_role_groups()
         cases = {
             "student": {
-                "allowed": {"access_student_portal"},
+                "allowed": {"view_dashboard_home_student", "apply_to_projects", "create_teams", "view_team_workspace"},
                 "blocked": {"view_users", "manage_users", "create_calls"},
             },
             "initiator": {
-                "allowed": {"create_posts", "view_registrations"},
+                "allowed": {"view_dashboard_home_student", "apply_to_projects", "create_posts", "view_registrations"},
                 "blocked": {"view_users", "manage_users", "create_calls"},
             },
             "delegate": {
-                "allowed": {"post_on_behalf", "view_initiator_directory"},
+                "allowed": {"create_teams", "view_team_workspace", "post_on_behalf", "view_initiator_directory"},
                 "blocked": {"view_users", "manage_users", "manage_calls"},
             },
             "call_owner": {
-                "allowed": {"create_calls", "view_users"},
+                "allowed": {"apply_to_projects", "create_calls", "view_users"},
                 "blocked": {"manage_users", "manage_calls", "delete_users"},
             },
             "sub_admin": {
-                "allowed": {"view_users", "export_any_registrations"},
+                "allowed": {"apply_to_projects", "view_users", "export_any_registrations"},
                 "blocked": {"manage_users", "delete_users", "moderate_posts"},
             },
             "admin": {
-                "allowed": {"manage_users", "view_reports"},
+                "allowed": {"create_teams", "manage_users", "view_reports"},
                 "blocked": set(),
             },
         }
@@ -83,4 +86,5 @@ class RolePermissionSyncTests(TestCase):
         codes = get_user_permission_codes(user)
         self.assertIn("manage_users", codes)
         self.assertIn("view_reports", codes)
-        self.assertNotIn("access_student_portal", codes)
+        self.assertIn("view_dashboard_home_student", codes)
+        self.assertIn("apply_to_projects", codes)

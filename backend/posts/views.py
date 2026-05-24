@@ -112,12 +112,12 @@ def _user_can_access_uvt_projects(user, profile=None):
             break
     else:
         return True
-    # Fallback: allow access if user has any active application in UVT projects
+    # Fallback: allow access if user has any active application on a call-linked project
     active = ('pending', 'accepted', 'confirmed')
-    if IdeaApplication.objects.filter(user=user, status__in=active, idea_post__is_uvt_collective=True).exists():
+    if IdeaApplication.objects.filter(user=user, status__in=active, idea_post__uvt_category__isnull=False).exists():
         return True
     user_team_ids = list(TeamMember.objects.filter(user=user).values_list('team_id', flat=True))
-    if user_team_ids and TeamApplication.objects.filter(team_id__in=user_team_ids, status__in=active, idea_post__is_uvt_collective=True).exists():
+    if user_team_ids and TeamApplication.objects.filter(team_id__in=user_team_ids, status__in=active, idea_post__uvt_category__isnull=False).exists():
         return True
     return False
 
@@ -137,14 +137,14 @@ def _user_category_ids_with_active_applications(user):
     """Set of UVT category IDs where the user has at least one active application (individual or team)."""
     active = ('pending', 'accepted', 'confirmed')
     cat_ids = set(
-        IdeaApplication.objects.filter(user=user, status__in=active, idea_post__is_uvt_collective=True)
+        IdeaApplication.objects.filter(user=user, status__in=active, idea_post__uvt_category__isnull=False)
         .exclude(idea_post__uvt_category__isnull=True)
         .values_list('idea_post__uvt_category_id', flat=True)
     )
     user_team_ids = list(TeamMember.objects.filter(user=user).values_list('team_id', flat=True))
     if user_team_ids:
         cat_ids |= set(
-            TeamApplication.objects.filter(team_id__in=user_team_ids, status__in=active, idea_post__is_uvt_collective=True)
+            TeamApplication.objects.filter(team_id__in=user_team_ids, status__in=active, idea_post__uvt_category__isnull=False)
             .exclude(idea_post__uvt_category__isnull=True)
             .values_list('idea_post__uvt_category_id', flat=True)
         )
@@ -261,9 +261,7 @@ def create_post(request):
         if isinstance(data[k], list) and len(data[k]) == 1:
             data[k] = data[k][0]
 
-    # Coerce string booleans and numbers from FormData for serializer
-    if isinstance(data.get('is_uvt_collective'), str):
-        data['is_uvt_collective'] = data['is_uvt_collective'].lower() in ('true', '1', 'yes')
+    # Coerce string numbers from FormData for serializer
     if isinstance(data.get('industrie'), str) and data.get('industrie').isdigit():
         data['industrie'] = int(data['industrie'])
     if isinstance(data.get('nr_max_de_utilizatori'), str) and data.get('nr_max_de_utilizatori').isdigit():
@@ -315,8 +313,10 @@ def create_post(request):
             except Call.DoesNotExist:
                 data['uvt_category'] = None
         # int already valid for serializer
-    elif data.get('is_uvt_collective'):
-        data['uvt_category'] = None  # default to Uncategorized (null)
+    else:
+        data['uvt_category'] = None
+
+    data.pop('is_uvt_collective', None)
 
     serializer = PostSerializer(data=data, context={'request': request})
     if serializer.is_valid():
@@ -330,14 +330,13 @@ def create_post(request):
         # If delegate posted on behalf of someone, notify that person instead
         notification_recipient = post.posted_on_behalf_of if post.posted_on_behalf_of else request.user
         
-        # Custom message for UVT collective projects
-        if post.is_uvt_collective:
-            if can_moderate_posts:
-                mesaj = f"Your UVT collective project '{post.nume}' has been created successfully! It will be visible in the UVT Projects tab for West University of Timisoara students."
-            else:
-                mesaj = f"Your UVT collective project '{post.nume}' has been submitted for processing. An administrator will review it; once approved, it will be visible in the UVT Projects tab."
-        elif post.post_type == 'call':
+        if post.post_type == 'call':
             mesaj = f"Your call '{post.nume}' has been created successfully and has been submitted for processing! You will be able to see it in your calls list shortly!"
+        elif post.uvt_category_id:
+            if can_moderate_posts:
+                mesaj = f"Your project '{post.nume}' has been created successfully under the call '{post.uvt_category.name}'."
+            else:
+                mesaj = f"Your project '{post.nume}' has been submitted for processing under the call '{post.uvt_category.name}'."
         else:
             mesaj = f"Your idea '{post.nume}' has been created successfully and has been submitted for processing! You will be able to see it in your projects list shortly!"
         
@@ -363,7 +362,7 @@ def get_posts(request):
 
 @api_view(['GET'])
 def get_public_posts(request):
-    posts = IdeaPost.objects.filter(enable_disable=True, is_uvt_collective=False).order_by("id")
+    posts = IdeaPost.objects.filter(enable_disable=True).select_related('uvt_category').order_by("id")
 
     # Legacy call-type posts are visible only to users with call-access capabilities.
     can_view_call_posts = (
@@ -385,22 +384,9 @@ def get_public_posts(request):
 @permission_classes([IsAuthenticated])
 def get_uvt_collective_posts(request):
     """
-    Get UVT-exclusive collective projects.
-    Accessible if user has at least one Academic Information detail (faculty, study type, etc.) or is admin/initiator.
+    Get published projects that belong to a parent call.
     """
-    user = request.user
-    profile = getattr(user, 'profile', None)
-    
-    # Admins and sub-admins can always access; initiators can see UVT projects (but cannot apply)
-    is_privileged = user_has_permission(user, 'bypass_uvt_project_access')
-    can_access_uvt = _user_can_access_uvt_projects(user, profile)
-    if not can_access_uvt and not is_privileged:
-        return Response(
-            {"error": "This section is available to users with an @e-uvt.ro email or with all academic fields completed (faculty, study type, program, specialization, year), or to admins and initiators."},
-            status=status.HTTP_403_FORBIDDEN
-        )
-
-    posts = IdeaPost.objects.filter(enable_disable=True, is_uvt_collective=True).select_related('uvt_category').order_by("-created_at")
+    posts = IdeaPost.objects.filter(enable_disable=True, uvt_category__isnull=False).select_related('uvt_category').order_by("-created_at")
 
     # Optional filter by category slug (query param: category=slug)
     category_slug = request.query_params.get('category', '').strip()
@@ -415,38 +401,7 @@ def get_uvt_collective_posts(request):
     if search_term:
         posts = posts.filter(nume__icontains=search_term)
 
-    # Admin, sub_admin and initiators see the full list. Students get only: their faculty, ALL_UVT, null restriction, or allowed_apply_emails.
-    if is_privileged:
-        serializer = PublicPostSerializer(posts, many=True, context={'request': request})
-        return Response(serializer.data, status=status.HTTP_200_OK)
-
-    # For students: show projects from their faculty (main or other_contexts), from open categories, or allowed_apply_emails.
-    user_faculties = _user_faculties_normalized(profile) if profile else set()
-    user_email = (user.email or '').strip().lower()
-    posts_list = list(posts)
-    filtered_posts = []
-    for p in posts_list:
-        if not user_eligible_for_uvt_post(user, p, profile):
-            continue
-        # If user has an active application or is in allowed_apply_emails, skip post-level faculty check
-        if _user_has_active_application_on_post(user, p.id):
-            filtered_posts.append(p)
-            continue
-        if p.uvt_category:
-            raw_allowed = getattr(p.uvt_category, 'allowed_apply_emails', None) or []
-            if user_email and user_email in set((e or '').strip().lower() for e in raw_allowed if e):
-                filtered_posts.append(p)
-                continue
-        # Only exclude by post-level faculty when category has a specific faculty (not open)
-        cat_faculty = (getattr(p.uvt_category, 'restriction_faculty', None) or '').strip() if p.uvt_category else ''
-        category_is_open = not cat_faculty or str(cat_faculty).upper() == 'ALL_UVT'
-        if not category_is_open:
-            post_faculties = _post_allowed_faculties(p)
-            if post_faculties and not (user_faculties & post_faculties):
-                continue
-        filtered_posts.append(p)
-
-    serializer = PublicPostSerializer(filtered_posts, many=True, context={'request': request})
+    serializer = PublicPostSerializer(posts, many=True, context={'request': request})
     return Response(serializer.data, status=status.HTTP_200_OK)
 
 def _can_delete_post(user, post):
@@ -699,8 +654,6 @@ def update_post(request, post_id):
     for k in list(data.keys()):
         if isinstance(data.get(k), list) and len(data[k]) == 1 and k != 'uvt_restrictions':
             data[k] = data[k][0]
-    if isinstance(data.get('is_uvt_collective'), str):
-        data['is_uvt_collective'] = data['is_uvt_collective'].lower() in ('true', '1', 'yes')
     if isinstance(data.get('industrie'), str) and str(data.get('industrie')).isdigit():
         data['industrie'] = int(data['industrie'])
     if isinstance(data.get('nr_max_de_utilizatori'), str) and str(data.get('nr_max_de_utilizatori')).isdigit():
@@ -711,12 +664,7 @@ def update_post(request, post_id):
                 data[key] = json.loads(data[key])
             except (ValueError, TypeError):
                 pass
-    if not is_admin and not post.is_uvt_collective:
-        # Non-admin cannot turn a non-UVT post into UVT collective
-        if data.get('is_uvt_collective'):
-            data['is_uvt_collective'] = False
-            if 'uvt_restrictions' in data:
-                data['uvt_restrictions'] = []
+    data.pop('is_uvt_collective', None)
     # Parse uvt_restrictions: FormData sends list with one JSON string; normalize then parse
     if 'uvt_restrictions' in data:
         raw = data['uvt_restrictions']
@@ -820,6 +768,9 @@ def get_user_posts(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_team(request):
+    if not user_has_permission(request.user, 'create_teams'):
+        return Response({"error": "You do not have permission to create teams."}, status=status.HTTP_403_FORBIDDEN)
+
     team_name = request.data.get("name")
     if not team_name:
         return Response({"error": "Missing 'name' field."}, status=400)
@@ -1030,40 +981,11 @@ def reject_post(request, post_id):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def list_calls(request):
-    """List UVT project categories (ordered). Accessible if user has at least one Academic Information detail or is admin/sub_admin/initiator/delegate."""
-    user = request.user
-    profile = getattr(user, 'profile', None)
-    has_privileged_access = user_has_permission(user, 'bypass_call_access')
-    has_call_interface_access = user_has_permission(user, 'view_admin_calls')
-    can_view_all_categories = user_has_permission(user, 'bypass_uvt_project_access')
-    can_access_uvt = _user_can_access_uvt_projects(user, profile)
-    if not can_access_uvt and not has_privileged_access and not has_call_interface_access:
-        return Response(
-            {"error": "This section is available to users with an @e-uvt.ro email or with all academic fields completed (faculty, study type, program, specialization, year), or to admins, initiators and delegates."},
-            status=status.HTTP_403_FORBIDDEN
-        )
+    """List available parent calls in display order."""
+    if not getattr(request.user, 'is_authenticated', False):
+        return Response({"error": "Authentication required."}, status=status.HTTP_403_FORBIDDEN)
+
     categories = Call.objects.all().order_by('order', 'name')
-    # Admins and initiators see all categories; students and delegates get only categories they are allowed to see
-    # (faculty, open/ALL_UVT, email in allowed_apply_emails, OR already have an active application in that category)
-    if not can_view_all_categories and not has_call_interface_access:
-        user_faculties = _user_faculties_normalized(profile)
-        user_email = (request.user.email or '').strip().lower()
-        active_cat_ids = _user_category_ids_with_active_applications(user)
-        filtered = []
-        for cat in categories:
-            if cat.id in active_cat_ids:
-                filtered.append(cat)
-                continue
-            cat_faculty = (cat.restriction_faculty or '').strip()
-            cat_allowed = getattr(cat, 'allowed_apply_emails', None) or []
-            email_ok = user_email and user_email in set((e or '').strip().lower() for e in cat_allowed if e)
-            if not cat_faculty or cat_faculty.upper() == 'ALL_UVT':
-                filtered.append(cat)
-            elif _normalize_faculty_for_match(cat_faculty) in user_faculties:
-                filtered.append(cat)
-            elif email_ok:
-                filtered.append(cat)
-        categories = filtered
     serializer = CallSerializer(categories, many=True, context={'request': request})
     return Response(serializer.data)
 

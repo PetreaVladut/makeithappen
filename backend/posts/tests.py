@@ -4,13 +4,14 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from authmain.access import ensure_role_groups
-from posts.models import Call
+from posts.models import Call, IdeaPost, Industry
 
 
 class AdminCallsTests(TestCase):
 	def setUp(self):
 		ensure_role_groups()
 		self.client = APIClient()
+		self.industry = Industry.objects.create(id=1, code='it', label='IT')
 		self.user = User.objects.create_user(username='call-owner', password='test-pass-123')
 		self.user.profile.role = 'call_owner'
 		self.user.profile.save()
@@ -95,3 +96,36 @@ class AdminCallsTests(TestCase):
 		)
 
 		self.assertEqual(response.status_code, 403, response.data)
+
+	def test_create_team_requires_permission(self):
+		student = User.objects.create_user(username='no-team-permission', password='test-pass-123')
+		student.profile.role = ''
+		student.profile.save(update_fields=['role'])
+		self.client.force_authenticate(student)
+
+		response = self.client.post(reverse('create-team'), {'name': 'Blocked Team'}, format='json')
+
+		self.assertEqual(response.status_code, 403, response.data)
+		self.assertEqual(response.data['error'], 'You do not have permission to create teams.')
+
+	def test_public_posts_include_projects_with_parent_call(self):
+		call = Call.objects.create(name='Parent Call', slug='parent-call', owner=self.user)
+		IdeaPost.objects.create(
+			user=self.user,
+			nume='Linked Challenge',
+			industrie=self.industry,
+			descriere='Visible on home feed',
+			data_inceput='2030-01-10',
+			data_final='2030-01-20',
+			nr_max_de_utilizatori=4,
+			enable_disable=True,
+			isPending=False,
+			uvt_category=call,
+		)
+
+		response = self.client.get(reverse('get_public_posts'))
+
+		self.assertEqual(response.status_code, 200, response.data)
+		self.assertEqual(len(response.data), 1)
+		self.assertEqual(response.data[0]['nume'], 'Linked Challenge')
+		self.assertEqual(response.data[0]['uvt_category']['slug'], 'parent-call')

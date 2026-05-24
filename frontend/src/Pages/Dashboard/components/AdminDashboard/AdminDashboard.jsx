@@ -91,10 +91,16 @@ export default function AdminDashboard() {
 
     const FACULTY_KEYS = Object.keys(UVT_FACULTY_STUDY_YEARS || {});
     const ALL_UVT_VALUE = 'ALL_UVT'; // Category restriction "ALL UVT" = project visible to all UVT students
+        const hasParentCall = React.useCallback((project) => {
+            if (!project) return false;
+            if (project.uvt_category_details && typeof project.uvt_category_details === 'object') return true;
+            if (project.uvt_category && typeof project.uvt_category === 'object') return true;
+            return typeof project.uvt_category === 'number' && project.uvt_category > 0;
+        }, []);
 
     // Classic projects only (for Projects tab); Collective tab has its own list. Memoize to avoid new ref every render (prevents useEffect loop).
     const projectsList = React.useMemo(() => (Array.isArray(projects) ? projects : []), [projects]);
-    const classicProjectsList = React.useMemo(() => projectsList.filter(p => !p.is_uvt_collective), [projectsList]);
+        const classicProjectsList = React.useMemo(() => projectsList.filter(p => !hasParentCall(p)), [projectsList, hasParentCall]);
 
     // Call useProjectStats hook BEFORE conditional returns (stats for all projects: classic + UVT collective)
     const { pieData, industryChartData, lineChartData } = useProjectStats(projectsList, industryMap);
@@ -201,7 +207,7 @@ export default function AdminDashboard() {
         setFilteredProjects(result);
     }, [classicProjectsList, filter, searchQuery, industryFilter, dateRange, teamSizeRange, sortOption, isAdmin]);
 
-    const collectiveProjects = (isAdmin === true ? projectsList : []).filter(p => p && p.is_uvt_collective === true);
+    const collectiveProjects = (isAdmin === true ? projectsList : []).filter(p => hasParentCall(p));
     const filteredCollectiveProjects = React.useMemo(() => {
         if (collectiveStatusFilter === 'all') return collectiveProjects;
         if (collectiveStatusFilter === 'accepted') return collectiveProjects.filter(p => p.enable_disable === true);

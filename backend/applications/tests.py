@@ -92,6 +92,16 @@ class CallSubmissionPolicyTests(TestCase):
 		self.assertEqual(response.status_code, 400, response.data)
 		self.assertIn('only one active submission', response.data['error'])
 
+	def test_apply_requires_permission(self):
+		self.student.profile.role = ''
+		self.student.profile.save(update_fields=['role'])
+
+		self.client.force_authenticate(self.student)
+		response = self.client.post(reverse('apply_to_idea', args=[self.idea_two.id]), {'answers': []}, format='json')
+
+		self.assertEqual(response.status_code, 403, response.data)
+		self.assertEqual(response.data['error'], 'You do not have permission to apply to projects.')
+
 
 class ProjectFeedbackTests(TestCase):
 	def setUp(self):

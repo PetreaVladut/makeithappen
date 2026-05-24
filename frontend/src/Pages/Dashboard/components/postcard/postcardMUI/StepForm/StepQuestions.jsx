@@ -18,9 +18,10 @@ import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 const StepQuestions = ({ data, setData, categorySettings }) => {
     const theme = useTheme();
     const isDark = theme.palette.mode === "dark";
+    const hasSelectedParentCall = Boolean(data.uvt_category);
     const applicationMode = categorySettings?.application_mode || 'both';
-    const showIndividual = !data.is_uvt_collective || applicationMode === 'both' || applicationMode === 'individual_only';
-    const showTeam = !data.is_uvt_collective || applicationMode === 'both' || applicationMode === 'team_only';
+    const showIndividual = !hasSelectedParentCall || applicationMode === 'both' || applicationMode === 'individual_only';
+    const showTeam = !hasSelectedParentCall || applicationMode === 'both' || applicationMode === 'team_only';
 
     const individualQuestions = data.application_questions || [];
     const teamQuestions = data.team_application_questions || [];

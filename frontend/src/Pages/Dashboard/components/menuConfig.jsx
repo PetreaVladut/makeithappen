@@ -10,27 +10,36 @@ import SchoolIcon from "@mui/icons-material/School";
 import AssignmentIcon from '@mui/icons-material/Assignment';
 import CampaignIcon from '@mui/icons-material/Campaign';
 
+export const VIEW_DASHBOARD_HOME_STUDENT_PERMISSION = 'view_dashboard_home_student';
+export const APPLY_TO_PROJECTS_PERMISSION = 'apply_to_projects';
+export const CREATE_TEAMS_PERMISSION = 'create_teams';
+export const VIEW_TEAM_WORKSPACE_PERMISSION = 'view_team_workspace';
+
 export const getMenuItemsForRole = (role = "", isUvtStudent = false, permissions = []) => {
-    const base = [
+    const canViewDashboardHomeStudent = permissions.includes(VIEW_DASHBOARD_HOME_STUDENT_PERMISSION);
+    const canApplyToProjects = permissions.includes(APPLY_TO_PROJECTS_PERMISSION);
+    const canViewTeamWorkspace = permissions.includes(VIEW_TEAM_WORKSPACE_PERMISSION);
+    const base = canViewDashboardHomeStudent ? [
         { text: "Home", icon: HomeIcon, path: "/dashboard" },
-    ];
+    ] : [];
 
     const canCreateCall = permissions.includes('create_calls');
     const canViewCalls = permissions.includes('view_admin_calls');
     const canViewRegistrations = permissions.includes('view_registrations') || permissions.includes('view_any_registrations');
     const canAccessAdminPanel = permissions.includes('access_admin_panel');
 
-    // Calls: admins, sub-admins, and UVT students; initiators and delegates can see (but not apply)
-    const showUvtMenu = isUvtStudent || role === "admin" || role === "sub_admin" || role === "initiator" || role === "delegate" || canViewCalls;
+    const showUvtMenu = canViewDashboardHomeStudent || canApplyToProjects || permissions.includes('create_posts') || canCreateCall || canViewCalls;
     const uvtMenu = showUvtMenu ? [
         { text: "Calls", icon: SchoolIcon, path: "/uvt-projects" },
     ] : [];
 
     const student = [
-        { text: "Applied", icon: WorkspacesIcon, path: "/applied-projects" },
-        { text: "Accepted", icon: CheckCircleIcon, path: "/accepted-projects" },
-        { text: "Rejected", icon: CancelIcon, path: "/rejected-projects" },
-        { text: "Team", icon: WorkspacesIcon, path: "/team" }
+        ...(canApplyToProjects ? [
+            { text: "Applied", icon: WorkspacesIcon, path: "/applied-projects" },
+            { text: "Accepted", icon: CheckCircleIcon, path: "/accepted-projects" },
+            { text: "Rejected", icon: CancelIcon, path: "/rejected-projects" },
+        ] : []),
+        ...(canViewTeamWorkspace ? [{ text: "Team", icon: WorkspacesIcon, path: "/team" }] : []),
     ];
 
 

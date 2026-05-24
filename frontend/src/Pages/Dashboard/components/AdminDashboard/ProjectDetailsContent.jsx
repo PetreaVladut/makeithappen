@@ -62,10 +62,10 @@ export default function ProjectDetailsContent({ project, onRelatedClick, readOnl
                 {renderFormattedHTML(project.descriere)}
 
                 <DetailRow label="Industry" value={project.industrie?.label} />
-                {project.is_uvt_collective && (
+                {(project.uvt_category_details || project.uvt_category) && (
                     <DetailRow label="UVT category" value={project.uvt_category_details?.name ?? 'Uncategorized'} />
                 )}
-                {project.is_uvt_collective && (() => {
+                {(project.uvt_category_details || project.uvt_category) && (() => {
                     const restrictions = Array.isArray(project.uvt_restrictions) ? project.uvt_restrictions : (project.uvt_restrictions && typeof project.uvt_restrictions === 'object' ? [project.uvt_restrictions] : []);
                     if (restrictions.length === 0) return <DetailRow label="UVT eligibility" value="All UVT students" />;
                     return (

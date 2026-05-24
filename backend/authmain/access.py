@@ -2,8 +2,10 @@ from django.contrib.auth.models import Group, Permission
 
 
 PERMISSION_DEFINITIONS = [
-    ("access_student_portal", "Can access student-only features"),
-    ("access_initiator_portal", "Can access initiator-only features"),
+    ("view_dashboard_home_student", "Can view the student dashboard home"),
+    ("apply_to_projects", "Can apply to projects"),
+    ("create_teams", "Can create teams"),
+    ("view_team_workspace", "Can view the team workspace"),
     ("access_call_owner_portal", "Can access call-owner features"),
     ("access_admin_panel", "Can access the admin panel"),
     ("view_users", "Can view users in the admin area"),
@@ -48,12 +50,20 @@ ROLE_GROUP_NAMES = {
 }
 
 
+STUDENT_FEATURE_PERMISSION_CODES = {
+    "view_dashboard_home_student",
+    "apply_to_projects",
+    "create_teams",
+    "view_team_workspace",
+}
+
+
 ROLE_PERMISSION_CODES = {
     "student": {
-        "access_student_portal",
+        *STUDENT_FEATURE_PERMISSION_CODES,
     },
     "initiator": {
-        "access_initiator_portal",
+        *STUDENT_FEATURE_PERMISSION_CODES,
         "create_posts",
         "bypass_uvt_project_access",
         "bypass_call_access",
@@ -61,18 +71,20 @@ ROLE_PERMISSION_CODES = {
         "export_registrations",
     },
     "delegate": {
+        *STUDENT_FEATURE_PERMISSION_CODES,
         "create_posts",
         "post_on_behalf",
-        "bypass_call_access",
+        "bypass_call_access", #bypass group specific viewing restrictions
         "view_initiator_directory",
     },
     "call_owner": {
+        *STUDENT_FEATURE_PERMISSION_CODES,
         "access_call_owner_portal",
         "access_admin_panel",
-        "access_initiator_portal",
         "create_posts",
         "create_calls",
-        "view_all_posts",
+        "manage_calls",
+        "view_all_posts", #can view all posts in the admin area
         "view_users",
         "view_activity_logs",
         "view_admin_team_stats",
@@ -83,8 +95,8 @@ ROLE_PERMISSION_CODES = {
         "export_registrations",
     },
     "admin": {
+        *STUDENT_FEATURE_PERMISSION_CODES,
         "access_admin_panel",
-        "access_initiator_portal",
         "create_posts",
         "post_on_behalf",
         "view_all_posts",
@@ -116,6 +128,7 @@ ROLE_PERMISSION_CODES = {
         "export_collective_projects",
     },
     "sub_admin": {
+        *STUDENT_FEATURE_PERMISSION_CODES,
         "access_admin_panel",
         "view_all_posts",
         "view_users",

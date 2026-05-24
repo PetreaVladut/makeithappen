@@ -146,7 +146,7 @@ export default function ProjectCard({
                                 )}
                             </Box>
                             <Stack direction="row" flexWrap="wrap" gap={1} sx={{ mt: 0.5 }} alignItems="center">
-                                {project.is_uvt_collective && (
+                                {(project.uvt_category_details || project.uvt_category) && (
                                     <>
                                         <Chip label={`UVT: ${project.uvt_category_details?.name ?? 'Uncategorized'}`} size="small" color="info" variant="outlined" sx={{ height: 20, fontSize: '0.7rem' }} />
                                         {(() => {

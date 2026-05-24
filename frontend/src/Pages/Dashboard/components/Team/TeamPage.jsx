@@ -16,7 +16,7 @@ import QRCodeStyling from "qr-code-styling";
 import { useNavigate, useParams } from "react-router-dom";
 import logo from '../../../../Assets/logo.png';
 
-export default function TeamPage() {
+export default function TeamPage({ canCreateTeams = true }) {
     const theme = useTheme();
     const navigate = useNavigate();
     const { code: inviteCodeFromUrl } = useParams();
@@ -26,7 +26,7 @@ export default function TeamPage() {
     const [loading, setLoading] = useState(true);
     const [leaving, setLeaving] = useState(false);
     const [error, setError] = useState("");
-    const [tabIndex, setTabIndex] = useState(0);
+    const [tabIndex, setTabIndex] = useState(canCreateTeams ? 0 : 1);
     const [copySuccess, setCopySuccess] = useState(false);
     const [addMembersOpen, setAddMembersOpen] = useState(false);
     const [qrFullscreenOpen, setQrFullscreenOpen] = useState(false);
@@ -95,6 +95,12 @@ export default function TeamPage() {
         fetchAndMaybeJoin();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
+
+    useEffect(() => {
+        if (!canCreateTeams && tabIndex === 0) {
+            setTabIndex(1);
+        }
+    }, [canCreateTeams, tabIndex]);
 
 
     const currentUser = teamData?.members?.find(m => m.user_id === userId);
@@ -357,7 +363,7 @@ export default function TeamPage() {
                             textColor="primary"
                             centered
                         >
-                            <Tab icon={<GroupAddIcon />} iconPosition="start" label="Create Team" />
+                            <Tab icon={<GroupAddIcon />} iconPosition="start" label="Create Team" disabled={!canCreateTeams} />
                             <Tab icon={<MeetingRoomIcon />} iconPosition="start" label="Join Team" />
                         </Tabs>
 
@@ -372,12 +378,18 @@ export default function TeamPage() {
                                             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
                                                 Create a new team, then share the invitation code or link with members so they can join.
                                             </Typography>
+                                            {!canCreateTeams && (
+                                                <Alert severity="info" sx={{ mb: 2 }}>
+                                                    You do not have permission to create teams.
+                                                </Alert>
+                                            )}
                                             <CreateTeam
                                                 onCreated={() => {
                                                     fetchData();
                                                     setSuccessMessage("Team created successfully!");
                                                 }}
-                                                disabled={!!teamData}
+                                                disabled={!!teamData || !canCreateTeams}
+                                                disabledMessage={canCreateTeams ? undefined : "You do not have permission to create teams."}
                                             />
                                         </>
                                     ) : (

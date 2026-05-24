@@ -1,9 +1,5 @@
 from rest_framework.permissions import BasePermission
-from .access import user_has_permission
-
-class IsInitiator(BasePermission):
-    def has_permission(self, request, view):
-        return user_has_permission(request.user, 'access_initiator_portal')
+from .access import STUDENT_FEATURE_PERMISSION_CODES, user_has_any_permission, user_has_permission
 
 class IsAdmin(BasePermission):
     def has_permission(self, request, view):
@@ -18,7 +14,7 @@ class IsAdminOrSubAdmin(BasePermission):
 
 class IsStudent(BasePermission):
     def has_permission(self, request, view):
-        return user_has_permission(request.user, 'access_student_portal')
+        return user_has_any_permission(request.user, STUDENT_FEATURE_PERMISSION_CODES)
 
 
 class IsCallOwner(BasePermission):

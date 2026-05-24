@@ -46,12 +46,13 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
     const stepContentRef = useRef(null);
+    const hasSelectedParentCall = Boolean(formData.uvt_category);
 
     useEffect(() => {
         if (stepContentRef.current) stepContentRef.current.scrollTop = 0;
     }, [currentStep]);
 
-    const activeSteps = formData.is_uvt_collective
+    const activeSteps = hasSelectedParentCall
         ? [ALL_STEPS.SHARE, ALL_STEPS.UVT, ALL_STEPS.DESCRIPTION, ALL_STEPS.QUESTIONS, ALL_STEPS.FINAL]
         : [ALL_STEPS.SHARE, ALL_STEPS.DESCRIPTION, ALL_STEPS.QUESTIONS, ALL_STEPS.FINAL];
 
@@ -80,14 +81,10 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
     }, []);
 
     useEffect(() => {
-        if (formData.is_uvt_collective) {
-            fetchUvtCategories()
-                .then(list => setUvtCategories(Array.isArray(list) ? list : []))
-                .catch(() => setUvtCategories([]));
-        } else {
-            setUvtCategories([]);
-        }
-    }, [formData.is_uvt_collective]);
+        fetchUvtCategories()
+            .then(list => setUvtCategories(Array.isArray(list) ? list : []))
+            .catch(() => setUvtCategories([]));
+    }, []);
 
     const validateStep = () => {
         const newErrors = {};
@@ -138,7 +135,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
         }
 
         if (currentStepLabel === "Final Step") {
-            const catSettings = activeSteps.length && formData.is_uvt_collective
+            const catSettings = activeSteps.length && hasSelectedParentCall
                 ? uvtCategories.find(c => c.slug === formData.uvt_category || String(c.id) === String(formData.uvt_category))
                 : null;
             const mode = catSettings?.application_mode || 'both';
@@ -191,13 +188,10 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         payload.append("contact_persons", JSON.stringify(formData.contact_persons));
                     }
 
-                    if (formData.is_uvt_collective) {
-                        payload.append("is_uvt_collective", "true");
-                        if (formData.uvt_restrictions && formData.uvt_restrictions.length > 0) {
-                            payload.append("uvt_restrictions", JSON.stringify(formData.uvt_restrictions));
-                        }
-                        payload.append("uvt_category", formData.uvt_category || "uncategorized");
+                    if (formData.uvt_restrictions && formData.uvt_restrictions.length > 0) {
+                        payload.append("uvt_restrictions", JSON.stringify(formData.uvt_restrictions));
                     }
+                    payload.append("uvt_category", formData.uvt_category || "");
 
                     // Include posted_on_behalf_of for delegate or admin when selected
                     if (Array.isArray(formData.permissions) && formData.permissions.includes('post_on_behalf') && formData.posted_on_behalf_of) {
@@ -220,9 +214,8 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                         team_application_questions: formData.team_application_questions || [],
                         milestones: formData.milestones || [],
                         contact_persons: formData.contact_persons || [],
-                        is_uvt_collective: formData.is_uvt_collective || false,
-                        uvt_restrictions: formData.is_uvt_collective ? (formData.uvt_restrictions || []) : [],
-                        uvt_category: formData.is_uvt_collective ? (formData.uvt_category || null) : null,
+                        uvt_restrictions: formData.uvt_category ? (formData.uvt_restrictions || []) : [],
+                        uvt_category: formData.uvt_category || null,
                     };
 
                     // Include posted_on_behalf_of for delegate or admin when selected

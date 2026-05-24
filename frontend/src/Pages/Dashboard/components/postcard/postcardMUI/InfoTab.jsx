@@ -21,7 +21,8 @@ const industryList = [
 ];
 
 const InfoTab = ({ data, authorName }) => {
-    const { projectName, domain, teamSize, startDate, endDate, is_uvt_collective } = data;
+    const { projectName, domain, teamSize, startDate, endDate, uvt_category, uvt_category_details } = data;
+    const hasParentCall = Boolean(uvt_category_details || uvt_category);
     const [isLiked, setIsLiked] = useState(false);
     const [isFavorite, setIsFavorite] = useState(false);
     const [individualApplicants, setIndividualApplicants] = useState(0);
@@ -53,7 +54,7 @@ const InfoTab = ({ data, authorName }) => {
             }}
         >
             <Typography
-                variant="h4"
+                    ...(!hasParentCall ? [`Team Applicants: ${teamApplicants}`] : []),
                 mb={isMobile ? 0.5 : 1}
                 fontWeight="bold"
                 textAlign="center"
@@ -75,7 +76,7 @@ const InfoTab = ({ data, authorName }) => {
                 {[
                     `Category: ${domainLabel}`,
                     `Accepted participants: ${individualApplicants}`,
-                    ...(!is_uvt_collective ? [`Team Applicants: ${teamApplicants}`] : []),
+                    ...(!hasParentCall ? [`Team Applicants: ${teamApplicants}`] : []),
                     `Needed participants: ${teamSize}`,
                 ].map((text, idx) => (
                     <Paper

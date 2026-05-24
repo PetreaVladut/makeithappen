@@ -83,6 +83,19 @@ const getCategoryIcon = (category) => {
     return icons[category] || <HelpOutline sx={{ fontSize: 24, color: '#757575' }} />;
 };
 
+const getParentCallDetails = (post) => {
+    if (!post) return null;
+    if (post.uvt_category_details && typeof post.uvt_category_details === 'object') return post.uvt_category_details;
+    if (post.uvt_category && typeof post.uvt_category === 'object') return post.uvt_category;
+    return null;
+};
+
+const hasParentCall = (post) => {
+    if (!post) return false;
+    if (getParentCallDetails(post)) return true;
+    return typeof post.uvt_category === 'number' && post.uvt_category > 0;
+};
+
 const glassStyle = {
     background: 'linear-gradient(135deg, rgba(10, 15, 30, 0.95) 0%, rgba(15, 23, 42, 0.95) 100%)',
     border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -348,7 +361,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
         (currentUser?.specialization && String(currentUser.specialization).trim()) &&
         (currentUser?.study_year != null && currentUser?.study_year !== undefined && String(currentUser.study_year).trim() !== '')
     );
-    const isInitiatorOnUvtCollective = post.is_uvt_collective && currentUser?.role === "initiator";
+    const projectHasParentCall = hasParentCall(post);
+    const isInitiatorOnUvtCollective = projectHasParentCall && currentUser?.role === "initiator";
     const normalizeFaculty = (s) => (s || '').trim().toLowerCase().replace(/\s+/g, ' ');
     // User's faculties: main + from other_contexts (e.g. second faculty)
     const currentUserFaculties = (() => {
@@ -380,11 +394,12 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     })();
     const initiatorCanApplyToThisUvt = isInitiatorOnUvtCollective && hasUvtAcademicContext && initiatorFacultyMatchesProject;
     const currentUserPermissions = Array.isArray(currentUser?.permissions) ? currentUser.permissions : [];
+    const canApplyToProjects = currentUserPermissions.includes('apply_to_projects');
     const canEditAnyPost = currentUserPermissions.includes('edit_any_post');
     // UVT category application_mode: both | individual_only | team_only (from category settings)
-    const applicationMode = post.is_uvt_collective ? (post.uvt_category_details?.application_mode ?? post.uvt_category?.application_mode ?? 'both') : 'both';
-    const allowIndividualApply = !post.is_uvt_collective || applicationMode === 'both' || applicationMode === 'individual_only';
-    const allowTeamApply = !post.is_uvt_collective || applicationMode === 'both' || applicationMode === 'team_only';
+    const applicationMode = projectHasParentCall ? (post.uvt_category_details?.application_mode ?? post.uvt_category?.application_mode ?? 'both') : 'both';
+    const allowIndividualApply = !projectHasParentCall || applicationMode === 'both' || applicationMode === 'individual_only';
+    const allowTeamApply = !projectHasParentCall || applicationMode === 'both' || applicationMode === 'team_only';
     // Initiators cannot apply to their own project; admins can apply to projects they created
     const isOwnerAndInitiator =
         currentUser?.role === "initiator" &&
@@ -398,7 +413,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     const hasConfirmedTeamApplication = applicationStatus.team_application_status === 'confirmed';
     const canOpenProjectFeedback = isProjectEnded && (hasConfirmedIndividualApplication || hasConfirmedTeamApplication);
     // Category limit: max projects you can confirm in this category; if reached, Apply is disabled
-    const confirmLimitReached = post?.is_uvt_collective
+    const confirmLimitReached = projectHasParentCall
         && applicationStatus.category_max_confirm_acceptance != null
         && (applicationStatus.user_confirmed_count_in_category ?? 0) >= applicationStatus.category_max_confirm_acceptance;
     // UVT: when remaining_seconds = 0, user cannot apply elsewhere until auto-withdraw runs; disable Apply and Confirm/Refuse
@@ -908,7 +923,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
      * Considers main profile + other_contexts (e.g. second faculty). Returns { eligible: boolean, message?: string, details?: string }.
      */
     const checkUvtEligibility = (type) => {
-        if (!post.is_uvt_collective) return { eligible: true };
+        if (!hasParentCall(post)) return { eligible: true };
         const restrictions = Array.isArray(post.uvt_restrictions) ? post.uvt_restrictions : (post.uvt_restrictions && typeof post.uvt_restrictions === 'object' ? [post.uvt_restrictions] : []);
         if (restrictions.length === 0) return { eligible: true };
 
@@ -1107,7 +1122,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                             Category: {post.domain}
                         </Paper>
                         <Paper sx={{ p: 2, ...glassStyle }}>Accepted participants: {individuals}</Paper>
-                        {!post.is_uvt_collective && (
+                        {!hasParentCall(post) && (
                             <Paper sx={{ p: 2, ...glassStyle }}>Team Applicants: {teams}</Paper>
                         )}
                         <Paper sx={{ p: 2, ...glassStyle }}>Needed participants: {post.size}</Paper>
@@ -1115,7 +1130,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                     </Box>
 
                     {/* UVT Restrictions Display (when project has specific faculty/specialization/year restrictions) */}
-                    {post.is_uvt_collective && (() => {
+                    {hasParentCall(post) && (() => {
                         const restrictions = Array.isArray(post.uvt_restrictions) ? post.uvt_restrictions : (post.uvt_restrictions && typeof post.uvt_restrictions === 'object' ? [post.uvt_restrictions] : []);
                         const hasRestrictions = restrictions.length > 0;
                         if (!hasRestrictions) return null;
@@ -1158,7 +1173,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                         );
                     })()}
                     {/* UVT collective, no restrictions: open to all UVT students */}
-                    {post.is_uvt_collective && (!post.uvt_restrictions || (Array.isArray(post.uvt_restrictions) && post.uvt_restrictions.length === 0)) && (
+                    {hasParentCall(post) && (!post.uvt_restrictions || (Array.isArray(post.uvt_restrictions) && post.uvt_restrictions.length === 0)) && (
                         <Box sx={{ mb: 3, p: 2, bgcolor: 'rgba(33, 150, 243, 0.1)', borderRadius: 2, border: '1px solid rgba(33, 150, 243, 0.3)', textAlign: 'left' }}>
                             <Typography variant="subtitle1" fontWeight="bold" color="primary.light" mb={1} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                 <School sx={{ fontSize: 20 }} />
@@ -1645,7 +1660,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                     )}
 
                     {/* GDPR consent – shown only before applying; hidden once user has applied or when confirm limit reached */}
-                    {!hasAnyActiveApplication && !confirmLimitReached && (!isInitiatorOnUvtCollective || initiatorCanApplyToThisUvt) && !isOwnerAndInitiator && (
+                    {canApplyToProjects && !hasAnyActiveApplication && !confirmLimitReached && (!isInitiatorOnUvtCollective || initiatorCanApplyToThisUvt) && !isOwnerAndInitiator && (
                         <Paper sx={{ p: 2, mb: 2, bgcolor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 2 }}>
                             <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.7)', fontStyle: 'italic', textAlign: 'center' }}>
                                 By applying, you consent to the processing of your personal data in accordance with GDPR and to its transmission to the project initiator for the purpose of participating in this project.
@@ -1653,7 +1668,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                         </Paper>
                     )}
 
-                    {(!isInitiatorOnUvtCollective || initiatorCanApplyToThisUvt) && !isOwnerAndInitiator && (
+                    {canApplyToProjects && (!isInitiatorOnUvtCollective || initiatorCanApplyToThisUvt) && !isOwnerAndInitiator && (
                     <Box
                         display="flex"
                         flexDirection={{ xs: "column", sm: "row" }}
@@ -3335,7 +3350,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                 open={profileDialog.open}
                 onClose={() => setProfileDialog({ open: false, userId: null })}
                 userId={profileDialog.userId}
-                showAcademicData={post?.is_uvt_collective === true}
+                showAcademicData={hasParentCall(post)}
             />
 
             {/* Success dialog after project update – refetch and stay on card with fresh data */}
