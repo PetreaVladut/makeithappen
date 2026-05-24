@@ -61,8 +61,10 @@ function RegistrationsProjectPanel({ projectId, projectName, onRefresh, glassDes
     );
 }
 
-export default function RegistrationsView({ userRole }) {
-    const isAdmin = userRole === 'admin' || userRole === 'sub_admin';
+export default function RegistrationsView({ permissions = [] }) {
+    const canViewAnyRegistrations = permissions.includes('view_any_registrations');
+    const canViewInitiatorDirectory = permissions.includes('view_initiator_directory');
+    const canUseViewAs = canViewAnyRegistrations && canViewInitiatorDirectory;
 
     const [data, setData] = useState({ projects: [], registrations: [] });
     const [loading, setLoading] = useState(true);
@@ -77,14 +79,14 @@ export default function RegistrationsView({ userRole }) {
     const [initiatorsLoading, setInitiatorsLoading] = useState(false);
 
     useEffect(() => {
-        if (!isAdmin) return;
+        if (!canUseViewAs) return;
         setInitiatorsLoading(true);
         authFetch('/applications/initiators-list/', { method: 'GET' })
             .then((res) => res.ok ? res.json() : { initiators: [] })
             .then((json) => setInitiators(json.initiators || []))
             .catch(() => {})
             .finally(() => setInitiatorsLoading(false));
-    }, [isAdmin]);
+    }, [canUseViewAs]);
 
     const viewAsParam = viewAsUser ? `?view_as=${viewAsUser.id}` : '';
 
@@ -293,7 +295,7 @@ export default function RegistrationsView({ userRole }) {
                     </Stack>
                 </Stack>
 
-                {isAdmin && (
+                {canUseViewAs && (
                     <Box sx={{ mb: 2, p: { xs: 1, sm: 1.5 }, borderRadius: 2, border: '1px solid rgba(33,150,243,0.2)', bgcolor: 'rgba(33,150,243,0.05)' }}>
                         <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'center' }} gap={1}>
                             <Stack direction="row" alignItems="center" gap={1}>

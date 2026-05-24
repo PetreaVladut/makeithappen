@@ -517,6 +517,8 @@ function DashboardContent(props) {
     const canCreateProject = permissions.includes("create_posts");
     const canCreateCall = permissions.includes("create_calls");
     const canViewCallInterface = permissions.includes("view_admin_calls");
+    const canManageAnyRegistrations = permissions.includes("manage_any_registrations");
+    const canViewAnyRegistrations = permissions.includes("view_any_registrations");
 
     const mapCallToPreview = useCallback((call) => ({
         id: `call-${call.id}`,
@@ -926,7 +928,7 @@ function DashboardContent(props) {
                         <Box sx={{ width: "100%" }}>
                             {location.pathname === "/registrations" ? (
                                 <Box sx={{ ml: { xs: 0, md: 2 }, width: '100%' }}>
-                                    <RegistrationsView userRole={role} />
+                                    <RegistrationsView permissions={permissions} />
                                 </Box>
                             ) : location.pathname === "/profile" ? (
                                 <Box sx={{ ml: { xs: 0, md: 8 } }}>
@@ -1303,8 +1305,8 @@ function DashboardContent(props) {
                             onClose={() => setSelectedPost(null)}
                             activeColor="primary"
                             isOwner={userData && selectedPost && userData.username === selectedPost.username}
-                            isAdmin={role === "admin"}
-                            isSubAdmin={role === "sub_admin"}
+                            isAdmin={canManageAnyRegistrations}
+                            isSubAdmin={!canManageAnyRegistrations && canViewAnyRegistrations}
                         />
                         <Box
                             sx={{
@@ -1322,7 +1324,7 @@ function DashboardContent(props) {
                                 posts={[selectedPost]}
                                 activeTab={activeTab}
                                 colorButtons="primary"
-                                canManageParticipants={role === "admin" || !!(userData && selectedPost && (userData.username === selectedPost.username || userData.username === selectedPost.actual_poster_username))}
+                                canManageParticipants={canManageAnyRegistrations || !!(userData && selectedPost && (userData.username === selectedPost.username || userData.username === selectedPost.actual_poster_username))}
                                 onApplySuccess={fetchAll}
                                 onEditSuccess={(updatedPostFromEdit) => {
                                     fetchAll().then((newPosts) => {

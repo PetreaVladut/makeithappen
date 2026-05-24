@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils.timezone import now
 from rest_framework.test import APIClient
 
-from applications.models import IdeaApplication, Notification
+from applications.models import IdeaApplication, Notification, ProjectFeedback, TeamApplication
 from authmain.access import ensure_role_groups
 from posts.models import Call, IdeaPost, Industry, Team, TeamMember
 
@@ -91,3 +91,68 @@ class CallSubmissionPolicyTests(TestCase):
 
 		self.assertEqual(response.status_code, 400, response.data)
 		self.assertIn('only one active submission', response.data['error'])
+
+
+class ProjectFeedbackTests(TestCase):
+	def setUp(self):
+		ensure_role_groups()
+		self.client = APIClient()
+		self.industry = Industry.objects.create(id=2, code='eng', label='Engineering')
+		self.owner = User.objects.create_user(username='owner', password='test-pass-123')
+		self.student = User.objects.create_user(username='feedback-student', password='test-pass-123')
+		self.team_member = User.objects.create_user(username='team-member', password='test-pass-123')
+		today = now().date()
+		self.idea = IdeaPost.objects.create(
+			user=self.owner,
+			nume='Ended Project',
+			industrie=self.industry,
+			descriere='Test description',
+			data_inceput=today,
+			data_final=today + timedelta(days=7),
+			nr_max_de_utilizatori=3,
+			isPending=False,
+		)
+		IdeaPost.objects.filter(pk=self.idea.pk).update(
+			data_inceput=today - timedelta(days=10),
+			data_final=today - timedelta(days=1),
+		)
+		self.idea.refresh_from_db()
+
+	def _payload(self):
+		return {
+			'involvement_description': 'Am coordonat testarea si integrarea livrabilelor.',
+			'activity_rating': 4,
+			'learned_domain_specific': True,
+			'learned_domain_specific_details': 'Am aprofundat competente de analiza si implementare.',
+			'learned_other_domain': True,
+			'learned_other_domain_details': 'Am invatat si elemente de comunicare si organizare.',
+			'mentorship_quality_rating': 5,
+			'mentorship_description': 'Mentoratul a fost clar si constant.',
+			'project_results': 'Am livrat un prototip functional si o prezentare finala.',
+			'innovation_potential': True,
+		}
+
+	def test_confirmed_individual_can_submit_feedback_once(self):
+		IdeaApplication.objects.create(user=self.student, idea_post=self.idea, status='confirmed')
+
+		self.client.force_authenticate(self.student)
+		response = self.client.post(reverse('project_feedback', args=[self.idea.id]), self._payload(), format='json')
+
+		self.assertEqual(response.status_code, 201, response.data)
+		self.assertTrue(response.data['submitted'])
+		self.assertEqual(ProjectFeedback.objects.filter(user=self.student, idea_post=self.idea).count(), 1)
+
+		second = self.client.post(reverse('project_feedback', args=[self.idea.id]), self._payload(), format='json')
+		self.assertEqual(second.status_code, 400, second.data)
+
+	def test_confirmed_team_member_can_fetch_feedback_access(self):
+		team = Team.objects.create(name='Feedback Team', code='FDBACK')
+		TeamMember.objects.create(user=self.team_member, team=team, is_leader=True)
+		TeamApplication.objects.create(team=team, idea_post=self.idea, applied_by=self.team_member, status='confirmed')
+
+		self.client.force_authenticate(self.team_member)
+		response = self.client.get(reverse('project_feedback', args=[self.idea.id]))
+
+		self.assertEqual(response.status_code, 200, response.data)
+		self.assertFalse(response.data['submitted'])
+		self.assertEqual(response.data['application_type'], 'team')

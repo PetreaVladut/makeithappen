@@ -6,8 +6,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
-from .models import IdeaPost, IdeaApplication, TeamApplication, TeamApplicationLeftMember, Notification, ApplicationHistory
-from .serializers import IdeaApplicationSerializer, TeamApplicationSerializer, NotificationSerializer
+from .models import IdeaPost, IdeaApplication, TeamApplication, TeamApplicationLeftMember, Notification, ApplicationHistory, ProjectFeedback
+from .serializers import IdeaApplicationSerializer, TeamApplicationSerializer, NotificationSerializer, ProjectFeedbackSerializer
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
 from django.db.models import Q
@@ -464,6 +464,26 @@ def _get_user_category_applications(user, category_id, statuses, exclude_idea_id
     return conflicts
 
 
+def _get_feedback_application_type(user, idea):
+    if IdeaApplication.objects.filter(user=user, idea_post=idea, status='confirmed').exists():
+        return 'individual'
+
+    current_team_ids = TeamMember.objects.filter(user=user).values_list('team_id', flat=True)
+    confirmed_team_apps = TeamApplication.objects.filter(idea_post=idea, status='confirmed')
+    if confirmed_team_apps.filter(team_id__in=current_team_ids).exists():
+        return 'team'
+
+    confirmed_team_ids = list(confirmed_team_apps.values_list('team_id', flat=True))
+    if confirmed_team_ids and TeamApplicationLeftMember.objects.filter(
+        idea_post=idea,
+        user=user,
+        team_id__in=confirmed_team_ids,
+    ).exists():
+        return 'team'
+
+    return None
+
+
 def _format_category_conflicts(conflicts):
     formatted = []
     for conflict in conflicts:
@@ -688,6 +708,52 @@ def get_user_applied_ideas(request):
         pass
 
     return Response({"applications": data})
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def project_feedback(request, idea_id):
+    idea = get_object_or_404(IdeaPost, id=idea_id)
+
+    if now().date() <= idea.data_final:
+        return Response({
+            'error': 'Feedback can be submitted only after the project has ended.'
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    application_type = _get_feedback_application_type(request.user, idea)
+    if not application_type:
+        return Response({
+            'error': 'Only confirmed participants can access this feedback form.'
+        }, status=status.HTTP_403_FORBIDDEN)
+
+    existing = ProjectFeedback.objects.filter(user=request.user, idea_post=idea).first()
+
+    if request.method == 'GET':
+        return Response({
+            'submitted': existing is not None,
+            'application_type': application_type,
+            'feedback': ProjectFeedbackSerializer(existing).data if existing else None,
+        })
+
+    if existing:
+        return Response({
+            'error': 'Feedback has already been submitted for this project.'
+        }, status=status.HTTP_400_BAD_REQUEST)
+
+    serializer = ProjectFeedbackSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    feedback = ProjectFeedback.objects.create(
+        user=request.user,
+        idea_post=idea,
+        application_type=application_type,
+        **serializer.validated_data,
+    )
+
+    return Response({
+        'submitted': True,
+        'application_type': application_type,
+        'feedback': ProjectFeedbackSerializer(feedback).data,
+    }, status=status.HTTP_201_CREATED)
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])

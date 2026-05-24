@@ -68,6 +68,7 @@ import axios from "axios";
 import UserProfileDialog from "./UserProfileDialog";
 import EditProjectWizard from "./postcard/postcardMUI/StepForm/EditProjectWizard";
 import { getFacultyLabel, getSpecLabel } from "./postcard/postcardMUI/utils/uvtFacultiesData.js";
+import { authFetch } from "../../Auth/Utilities/authFetch.jsx";
 import { API_BASE, BASE_URL } from "../../Auth/Utilities/contants.js";
 
 const getCategoryIcon = (category) => {
@@ -176,6 +177,44 @@ const renderFormattedHTML = (html) => (
     />
 );
 
+const createEmptyFeedbackForm = () => ({
+    involvement_description: "",
+    activity_rating: "",
+    learned_domain_specific: null,
+    learned_domain_specific_details: "",
+    learned_other_domain: null,
+    learned_other_domain_details: "",
+    mentorship_quality_rating: "",
+    mentorship_description: "",
+    project_results: "",
+    innovation_potential: null,
+});
+
+const mapFeedbackToForm = (feedback) => ({
+    involvement_description: feedback?.involvement_description || "",
+    activity_rating: feedback?.activity_rating ? String(feedback.activity_rating) : "",
+    learned_domain_specific: typeof feedback?.learned_domain_specific === "boolean" ? feedback.learned_domain_specific : null,
+    learned_domain_specific_details: feedback?.learned_domain_specific_details || "",
+    learned_other_domain: typeof feedback?.learned_other_domain === "boolean" ? feedback.learned_other_domain : null,
+    learned_other_domain_details: feedback?.learned_other_domain_details || "",
+    mentorship_quality_rating: feedback?.mentorship_quality_rating ? String(feedback.mentorship_quality_rating) : "",
+    mentorship_description: feedback?.mentorship_description || "",
+    project_results: feedback?.project_results || "",
+    innovation_potential: typeof feedback?.innovation_potential === "boolean" ? feedback.innovation_potential : null,
+});
+
+const parseEndOfDay = (dateString) => {
+    if (!dateString) return null;
+    const parsed = new Date(`${dateString}T23:59:59`);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const getFirstApiError = (value) => {
+    if (Array.isArray(value)) return value.join(" ");
+    if (typeof value === "string") return value;
+    return "";
+};
+
 const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManageParticipants = true }) => {
     const navigate = useNavigate();
     const [individuals, setIndividuals] = useState(posts[0].individuals);
@@ -241,6 +280,16 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     const [errorDialogOpen, setErrorDialogOpen] = useState(false);
     const [errorDialogMessage, setErrorDialogMessage] = useState('');
     const [updatedPostAfterEdit, setUpdatedPostAfterEdit] = useState(null);
+    const [feedbackDialog, setFeedbackDialog] = useState({
+        open: false,
+        loading: false,
+        submitting: false,
+        submitted: false,
+        applicationType: null,
+        error: "",
+    });
+    const [feedbackForm, setFeedbackForm] = useState(createEmptyFeedbackForm());
+    const [feedbackErrors, setFeedbackErrors] = useState({});
 
     const showErrorDialog = (message) => {
         setErrorDialogMessage(message);
@@ -289,6 +338,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
 
     // Closed only if today is STRICTLY AFTER deadline
     const isApplicationClosed = todayCheck > deadlineDate;
+    const projectEndedAt = parseEndOfDay(post.end);
+    const isProjectEnded = projectEndedAt ? new Date() > projectEndedAt : false;
     // Initiators: message shows for all on UVT; Apply buttons only if academic context + faculty matches project
     const hasUvtAcademicContext = !!(
         (currentUser?.faculty && String(currentUser.faculty).trim()) &&
@@ -328,6 +379,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
         return restrictions.every(r => !(r && typeof r === 'object' && (r.faculty || '').trim()));
     })();
     const initiatorCanApplyToThisUvt = isInitiatorOnUvtCollective && hasUvtAcademicContext && initiatorFacultyMatchesProject;
+    const currentUserPermissions = Array.isArray(currentUser?.permissions) ? currentUser.permissions : [];
+    const canEditAnyPost = currentUserPermissions.includes('edit_any_post');
     // UVT category application_mode: both | individual_only | team_only (from category settings)
     const applicationMode = post.is_uvt_collective ? (post.uvt_category_details?.application_mode ?? post.uvt_category?.application_mode ?? 'both') : 'both';
     const allowIndividualApply = !post.is_uvt_collective || applicationMode === 'both' || applicationMode === 'individual_only';
@@ -341,6 +394,9 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     const hasActiveIndividualApplication = applicationStatus.individual_application_status && activeStatuses.includes(applicationStatus.individual_application_status);
     const hasActiveTeamApplication = applicationStatus.team_application_status && activeStatuses.includes(applicationStatus.team_application_status);
     const hasAnyActiveApplication = hasActiveIndividualApplication || hasActiveTeamApplication;
+    const hasConfirmedIndividualApplication = applicationStatus.individual_application_status === 'confirmed';
+    const hasConfirmedTeamApplication = applicationStatus.team_application_status === 'confirmed';
+    const canOpenProjectFeedback = isProjectEnded && (hasConfirmedIndividualApplication || hasConfirmedTeamApplication);
     // Category limit: max projects you can confirm in this category; if reached, Apply is disabled
     const confirmLimitReached = post?.is_uvt_collective
         && applicationStatus.category_max_confirm_acceptance != null
@@ -351,6 +407,156 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     const teamRemainingSeconds = post?.remaining_seconds ?? applicationStatus.team_remaining_seconds ?? 0;
     const individualDeadlineExpired = applicationStatus.individual_application_status === 'accepted' && individualRemainingSeconds <= 0;
     const teamDeadlineExpired = applicationStatus.team_application_status === 'accepted' && teamRemainingSeconds <= 0;
+
+    const validateFeedbackForm = () => {
+        const nextErrors = {};
+
+        if (!feedbackForm.involvement_description.trim()) nextErrors.involvement_description = "This answer is required.";
+        if (!feedbackForm.activity_rating) nextErrors.activity_rating = "Select a rating from 1 to 5.";
+        if (feedbackForm.learned_domain_specific === null) nextErrors.learned_domain_specific = "Select yes or no.";
+        if (feedbackForm.learned_domain_specific && !feedbackForm.learned_domain_specific_details.trim()) {
+            nextErrors.learned_domain_specific_details = "Please describe what you learned.";
+        }
+        if (feedbackForm.learned_other_domain === null) nextErrors.learned_other_domain = "Select yes or no.";
+        if (feedbackForm.learned_other_domain && !feedbackForm.learned_other_domain_details.trim()) {
+            nextErrors.learned_other_domain_details = "Please describe what you learned.";
+        }
+        if (!feedbackForm.mentorship_quality_rating) nextErrors.mentorship_quality_rating = "Select a rating from 1 to 5.";
+        if (!feedbackForm.mentorship_description.trim()) nextErrors.mentorship_description = "This answer is required.";
+        if (!feedbackForm.project_results.trim()) nextErrors.project_results = "This answer is required.";
+        if (feedbackForm.innovation_potential === null) nextErrors.innovation_potential = "Select yes or no.";
+
+        setFeedbackErrors(nextErrors);
+        return Object.keys(nextErrors).length === 0;
+    };
+
+    const handleFeedbackChange = (field, value) => {
+        setFeedbackForm((prev) => {
+            const next = { ...prev, [field]: value };
+            if (field === 'learned_domain_specific' && value === false) {
+                next.learned_domain_specific_details = '';
+            }
+            if (field === 'learned_other_domain' && value === false) {
+                next.learned_other_domain_details = '';
+            }
+            return next;
+        });
+        setFeedbackErrors((prev) => {
+            if (!prev[field] && !(field === 'learned_domain_specific' && prev.learned_domain_specific_details) && !(field === 'learned_other_domain' && prev.learned_other_domain_details)) {
+                return prev;
+            }
+            const next = { ...prev };
+            delete next[field];
+            if (field === 'learned_domain_specific') delete next.learned_domain_specific_details;
+            if (field === 'learned_other_domain') delete next.learned_other_domain_details;
+            return next;
+        });
+    };
+
+    const closeFeedbackDialog = () => {
+        setFeedbackDialog((prev) => ({ ...prev, open: false, loading: false, submitting: false, error: "" }));
+        setFeedbackErrors({});
+    };
+
+    const openFeedbackDialog = async () => {
+        setFeedbackDialog({
+            open: true,
+            loading: true,
+            submitting: false,
+            submitted: false,
+            applicationType: null,
+            error: "",
+        });
+        setFeedbackErrors({});
+
+        try {
+            const response = await authFetch(`/applications/posts/${post.id}/feedback/`, { method: 'GET' });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(data.error || 'Feedback could not be loaded.');
+            }
+            setFeedbackForm(mapFeedbackToForm(data.feedback));
+            setFeedbackDialog({
+                open: true,
+                loading: false,
+                submitting: false,
+                submitted: Boolean(data.submitted),
+                applicationType: data.application_type || null,
+                error: "",
+            });
+        } catch (error) {
+            setFeedbackForm(createEmptyFeedbackForm());
+            setFeedbackDialog({
+                open: true,
+                loading: false,
+                submitting: false,
+                submitted: false,
+                applicationType: null,
+                error: error.message || 'Feedback could not be loaded.',
+            });
+        }
+    };
+
+    const handleFeedbackSubmit = async () => {
+        if (!validateFeedbackForm()) return;
+
+        setFeedbackDialog((prev) => ({ ...prev, submitting: true, error: "" }));
+        try {
+            const payload = {
+                involvement_description: feedbackForm.involvement_description.trim(),
+                activity_rating: Number(feedbackForm.activity_rating),
+                learned_domain_specific: feedbackForm.learned_domain_specific,
+                learned_domain_specific_details: feedbackForm.learned_domain_specific ? feedbackForm.learned_domain_specific_details.trim() : '',
+                learned_other_domain: feedbackForm.learned_other_domain,
+                learned_other_domain_details: feedbackForm.learned_other_domain ? feedbackForm.learned_other_domain_details.trim() : '',
+                mentorship_quality_rating: Number(feedbackForm.mentorship_quality_rating),
+                mentorship_description: feedbackForm.mentorship_description.trim(),
+                project_results: feedbackForm.project_results.trim(),
+                innovation_potential: feedbackForm.innovation_potential,
+            };
+            const response = await authFetch(`/applications/posts/${post.id}/feedback/`, {
+                method: 'POST',
+                body: JSON.stringify(payload),
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                const nextErrors = {};
+                [
+                    'involvement_description',
+                    'activity_rating',
+                    'learned_domain_specific',
+                    'learned_domain_specific_details',
+                    'learned_other_domain',
+                    'learned_other_domain_details',
+                    'mentorship_quality_rating',
+                    'mentorship_description',
+                    'project_results',
+                    'innovation_potential',
+                ].forEach((field) => {
+                    const message = getFirstApiError(data[field]);
+                    if (message) nextErrors[field] = message;
+                });
+                if (Object.keys(nextErrors).length > 0) {
+                    setFeedbackErrors(nextErrors);
+                }
+                throw new Error(
+                    data.error || getFirstApiError(data.non_field_errors) || 'Feedback could not be submitted.'
+                );
+            }
+
+            setFeedbackErrors({});
+            setFeedbackForm(mapFeedbackToForm(data.feedback));
+            setFeedbackDialog((prev) => ({
+                ...prev,
+                submitting: false,
+                submitted: true,
+                applicationType: data.application_type || prev.applicationType,
+                error: "",
+            }));
+        } catch (error) {
+            setFeedbackDialog((prev) => ({ ...prev, submitting: false, error: error.message || 'Feedback could not be submitted.' }));
+        }
+    };
     const checkTeamStatus = async () => {
         try {
             const res = await axios.get(`${API_BASE}/applications/team-status/`, {
@@ -1254,7 +1460,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                     )}
 
                     {/* Edit and Delete: initiator (username), delegate who posted (actual_poster_username), or admin */}
-                    {currentUser && (post.username === currentUser.username || post.actual_poster_username === currentUser.username || currentUser.role === 'admin') && (
+                    {currentUser && (post.username === currentUser.username || post.actual_poster_username === currentUser.username || canEditAnyPost) && (
                         <Box display="flex" justifyContent="center" gap={2} mt={4}>
                             <Button
                                 variant="contained"
@@ -1772,6 +1978,37 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                     Withdraw Team Application
                                 </Button>
                             )}
+                        </Box>
+                    )}
+
+                    {canOpenProjectFeedback && (
+                        <Box
+                            mt={2.5}
+                            sx={{
+                                border: '1px solid rgba(51,167,73,0.28)',
+                                background: 'linear-gradient(135deg, rgba(12, 34, 24, 0.92) 0%, rgba(9, 20, 18, 0.92) 100%)',
+                                borderRadius: 2,
+                                p: 2,
+                                textAlign: 'center',
+                            }}
+                        >
+                            <Typography sx={{ color: '#d7f7df', fontWeight: 700 }}>
+                                The active project period has ended.
+                            </Typography>
+                            <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.78)', mt: 0.75, maxWidth: 520, mx: 'auto' }}>
+                                Please complete the feedback form so the project results and mentoring experience are stored for follow-up reporting.
+                            </Typography>
+                            <Button
+                                variant="contained"
+                                onClick={openFeedbackDialog}
+                                sx={{
+                                    mt: 1.5,
+                                    bgcolor: '#33A749',
+                                    '&:hover': { bgcolor: '#2d8f3f' },
+                                }}
+                            >
+                                {feedbackDialog.submitted ? 'View Submitted Feedback' : 'Open Feedback Form'}
+                            </Button>
                         </Box>
                     )}
 
@@ -2758,6 +2995,231 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                     >
                         OK
                     </Button>
+                </DialogActions>
+            </Dialog>
+
+            <Dialog
+                open={feedbackDialog.open}
+                onClose={feedbackDialog.submitting ? undefined : closeFeedbackDialog}
+                fullWidth
+                maxWidth="md"
+                PaperProps={{
+                    sx: {
+                        ...glassStyle,
+                        background: 'linear-gradient(155deg, rgba(10, 16, 30, 0.98) 0%, rgba(8, 24, 19, 0.98) 100%)',
+                    }
+                }}
+            >
+                <DialogTitle sx={{ color: '#d7f7df', fontWeight: 700, textAlign: 'center' }}>
+                    Project Feedback
+                </DialogTitle>
+                <DialogContent dividers sx={{ borderColor: 'rgba(255,255,255,0.08)' }}>
+                    {feedbackDialog.loading ? (
+                        <Box sx={{ py: 6, display: 'flex', justifyContent: 'center' }}>
+                            <CircularProgress sx={{ color: '#33A749' }} />
+                        </Box>
+                    ) : (
+                        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3, pt: 1 }}>
+                            <Box>
+                                <Typography sx={{ color: 'white', fontWeight: 600 }}>
+                                    This feedback is stored for this project and can be submitted once per participant.
+                                </Typography>
+                                {feedbackDialog.applicationType && (
+                                    <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.68)', mt: 0.5 }}>
+                                        Participation type: {feedbackDialog.applicationType === 'team' ? 'Team project participant' : 'Individual project participant'}
+                                    </Typography>
+                                )}
+                                {feedbackDialog.submitted && (
+                                    <Typography variant="body2" sx={{ color: '#9be7ac', mt: 0.75 }}>
+                                        Feedback was already submitted for this project. The answers below are read-only.
+                                    </Typography>
+                                )}
+                                {feedbackDialog.error && (
+                                    <Typography variant="body2" sx={{ color: '#ff8a80', mt: 1 }}>
+                                        {feedbackDialog.error}
+                                    </Typography>
+                                )}
+                            </Box>
+
+                            <TextField
+                                label="Care a fost implicarea ta in cadrul proiectului"
+                                value={feedbackForm.involvement_description}
+                                onChange={(e) => handleFeedbackChange('involvement_description', e.target.value)}
+                                multiline
+                                minRows={3}
+                                disabled={feedbackDialog.submitted}
+                                error={Boolean(feedbackErrors.involvement_description)}
+                                helperText={feedbackErrors.involvement_description || 'Free answer'}
+                                fullWidth
+                            />
+
+                            <FormControl error={Boolean(feedbackErrors.activity_rating)} disabled={feedbackDialog.submitted}>
+                                <FormLabel sx={{ color: 'white' }}>Cum iti evaluezi activitatea in cadrul proiectului</FormLabel>
+                                <RadioGroup
+                                    row
+                                    value={feedbackForm.activity_rating}
+                                    onChange={(e) => handleFeedbackChange('activity_rating', e.target.value)}
+                                >
+                                    {['1', '2', '3', '4', '5'].map((value) => (
+                                        <FormControlLabel
+                                            key={value}
+                                            value={value}
+                                            control={<Radio />}
+                                            label={value}
+                                            sx={{ color: 'rgba(255,255,255,0.88)' }}
+                                        />
+                                    ))}
+                                </RadioGroup>
+                                {feedbackErrors.activity_rating && (
+                                    <Typography variant="caption" sx={{ color: '#ff8a80' }}>{feedbackErrors.activity_rating}</Typography>
+                                )}
+                            </FormControl>
+
+                            <FormControl error={Boolean(feedbackErrors.learned_domain_specific)} disabled={feedbackDialog.submitted}>
+                                <FormLabel sx={{ color: 'white' }}>Ai invatat competente specifice domeniului tau de studii in cadrul proiectului</FormLabel>
+                                <RadioGroup
+                                    row
+                                    value={feedbackForm.learned_domain_specific === null ? '' : feedbackForm.learned_domain_specific ? 'yes' : 'no'}
+                                    onChange={(e) => handleFeedbackChange('learned_domain_specific', e.target.value === 'yes')}
+                                >
+                                    <FormControlLabel value="yes" control={<Radio />} label="Yes" sx={{ color: 'rgba(255,255,255,0.88)' }} />
+                                    <FormControlLabel value="no" control={<Radio />} label="No" sx={{ color: 'rgba(255,255,255,0.88)' }} />
+                                </RadioGroup>
+                                {feedbackErrors.learned_domain_specific && (
+                                    <Typography variant="caption" sx={{ color: '#ff8a80' }}>{feedbackErrors.learned_domain_specific}</Typography>
+                                )}
+                            </FormControl>
+
+                            {feedbackForm.learned_domain_specific && (
+                                <TextField
+                                    label="Ce ai invatat in cadrul proiectului specific domeniului tau de studii"
+                                    value={feedbackForm.learned_domain_specific_details}
+                                    onChange={(e) => handleFeedbackChange('learned_domain_specific_details', e.target.value)}
+                                    multiline
+                                    minRows={3}
+                                    disabled={feedbackDialog.submitted}
+                                    error={Boolean(feedbackErrors.learned_domain_specific_details)}
+                                    helperText={feedbackErrors.learned_domain_specific_details || 'Required when the answer above is yes'}
+                                    fullWidth
+                                />
+                            )}
+
+                            <FormControl error={Boolean(feedbackErrors.learned_other_domain)} disabled={feedbackDialog.submitted}>
+                                <FormLabel sx={{ color: 'white' }}>Ai invatat competente specifice altui domeniu in cadrul proiectului</FormLabel>
+                                <RadioGroup
+                                    row
+                                    value={feedbackForm.learned_other_domain === null ? '' : feedbackForm.learned_other_domain ? 'yes' : 'no'}
+                                    onChange={(e) => handleFeedbackChange('learned_other_domain', e.target.value === 'yes')}
+                                >
+                                    <FormControlLabel value="yes" control={<Radio />} label="Yes" sx={{ color: 'rgba(255,255,255,0.88)' }} />
+                                    <FormControlLabel value="no" control={<Radio />} label="No" sx={{ color: 'rgba(255,255,255,0.88)' }} />
+                                </RadioGroup>
+                                {feedbackErrors.learned_other_domain && (
+                                    <Typography variant="caption" sx={{ color: '#ff8a80' }}>{feedbackErrors.learned_other_domain}</Typography>
+                                )}
+                            </FormControl>
+
+                            {feedbackForm.learned_other_domain && (
+                                <TextField
+                                    label="Ce ai invatat in cadrul proiectului specific altui domeniu"
+                                    value={feedbackForm.learned_other_domain_details}
+                                    onChange={(e) => handleFeedbackChange('learned_other_domain_details', e.target.value)}
+                                    multiline
+                                    minRows={3}
+                                    disabled={feedbackDialog.submitted}
+                                    error={Boolean(feedbackErrors.learned_other_domain_details)}
+                                    helperText={feedbackErrors.learned_other_domain_details || 'Required when the answer above is yes'}
+                                    fullWidth
+                                />
+                            )}
+
+                            <FormControl error={Boolean(feedbackErrors.mentorship_quality_rating)} disabled={feedbackDialog.submitted}>
+                                <FormLabel sx={{ color: 'white' }}>Cum ai nota calitatea procesului de mentorat in cadrul proiectului</FormLabel>
+                                <RadioGroup
+                                    row
+                                    value={feedbackForm.mentorship_quality_rating}
+                                    onChange={(e) => handleFeedbackChange('mentorship_quality_rating', e.target.value)}
+                                >
+                                    {['1', '2', '3', '4', '5'].map((value) => (
+                                        <FormControlLabel
+                                            key={value}
+                                            value={value}
+                                            control={<Radio />}
+                                            label={value}
+                                            sx={{ color: 'rgba(255,255,255,0.88)' }}
+                                        />
+                                    ))}
+                                </RadioGroup>
+                                {feedbackErrors.mentorship_quality_rating && (
+                                    <Typography variant="caption" sx={{ color: '#ff8a80' }}>{feedbackErrors.mentorship_quality_rating}</Typography>
+                                )}
+                            </FormControl>
+
+                            <TextField
+                                label="Descrie procesul de mentorat"
+                                value={feedbackForm.mentorship_description}
+                                onChange={(e) => handleFeedbackChange('mentorship_description', e.target.value)}
+                                multiline
+                                minRows={3}
+                                disabled={feedbackDialog.submitted}
+                                error={Boolean(feedbackErrors.mentorship_description)}
+                                helperText={feedbackErrors.mentorship_description || 'Free answer'}
+                                fullWidth
+                            />
+
+                            <TextField
+                                label="Care au fost rezultatele proiectului"
+                                value={feedbackForm.project_results}
+                                onChange={(e) => handleFeedbackChange('project_results', e.target.value)}
+                                multiline
+                                minRows={3}
+                                disabled={feedbackDialog.submitted}
+                                error={Boolean(feedbackErrors.project_results)}
+                                helperText={feedbackErrors.project_results || 'Free answer'}
+                                fullWidth
+                            />
+
+                            <FormControl error={Boolean(feedbackErrors.innovation_potential)} disabled={feedbackDialog.submitted}>
+                                <FormLabel sx={{ color: 'white' }}>Crezi ca pot sa conduca rezultatele inovatoare ale proiectului la valorificare?</FormLabel>
+                                <RadioGroup
+                                    row
+                                    value={feedbackForm.innovation_potential === null ? '' : feedbackForm.innovation_potential ? 'yes' : 'no'}
+                                    onChange={(e) => handleFeedbackChange('innovation_potential', e.target.value === 'yes')}
+                                >
+                                    <FormControlLabel value="yes" control={<Radio />} label="Yes" sx={{ color: 'rgba(255,255,255,0.88)' }} />
+                                    <FormControlLabel value="no" control={<Radio />} label="No" sx={{ color: 'rgba(255,255,255,0.88)' }} />
+                                </RadioGroup>
+                                {feedbackErrors.innovation_potential && (
+                                    <Typography variant="caption" sx={{ color: '#ff8a80' }}>{feedbackErrors.innovation_potential}</Typography>
+                                )}
+                            </FormControl>
+                        </Box>
+                    )}
+                </DialogContent>
+                <DialogActions sx={{ p: 2, justifyContent: 'space-between', gap: 1 }}>
+                    <Button
+                        onClick={closeFeedbackDialog}
+                        variant="outlined"
+                        disabled={feedbackDialog.submitting}
+                        sx={{ color: '#fff', borderColor: 'rgba(255,255,255,0.3)' }}
+                    >
+                        Close
+                    </Button>
+                    {!feedbackDialog.loading && !feedbackDialog.submitted && (
+                        <Button
+                            onClick={handleFeedbackSubmit}
+                            variant="contained"
+                            disabled={feedbackDialog.submitting}
+                            sx={{ bgcolor: '#33A749', '&:hover': { bgcolor: '#2d8f3f' } }}
+                        >
+                            {feedbackDialog.submitting ? (
+                                <>
+                                    <CircularProgress size={18} sx={{ color: '#fff', mr: 1 }} />
+                                    Sending...
+                                </>
+                            ) : 'Submit Feedback'}
+                        </Button>
+                    )}
                 </DialogActions>
             </Dialog>
 

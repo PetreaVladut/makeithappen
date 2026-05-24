@@ -229,6 +229,9 @@ def create_post(request):
     profile = request.user.profile
     role = profile.role
     now = timezone.now()
+    can_post_on_behalf = user_has_permission(request.user, 'post_on_behalf')
+    can_moderate_posts = user_has_permission(request.user, 'moderate_posts')
+    can_access_call_owner_portal = user_has_permission(request.user, 'access_call_owner_portal')
     
     # Allow roles with create_posts permission to create posts
     if not user_has_permission(request.user, 'create_posts'):
@@ -268,15 +271,18 @@ def create_post(request):
     if isinstance(data.get('posted_on_behalf_of'), str) and data.get('posted_on_behalf_of').isdigit():
         data['posted_on_behalf_of'] = int(data['posted_on_behalf_of'])
 
-    # Call owners can only create call-type posts. Other roles create standard idea posts.
-    data['post_type'] = 'call' if role == 'call_owner' else 'idea'
+    # Call-owner portal users create call-type posts. Other create-post users create standard idea posts.
+    data['post_type'] = 'call' if can_access_call_owner_portal and not can_moderate_posts and not can_post_on_behalf else 'idea'
 
-    # For delegate role: validate that they specified who they're posting on behalf of
-    if role == 'delegate':
-        posted_on_behalf_of_id = data.get('posted_on_behalf_of')
-        if not posted_on_behalf_of_id:
-            return Response({"error": "As a delegate, you must specify the initiator you are posting on behalf of."}, status=status.HTTP_400_BAD_REQUEST)
-        
+    posted_on_behalf_of_id = data.get('posted_on_behalf_of')
+    requires_post_on_behalf_target = can_post_on_behalf and not can_moderate_posts
+    if requires_post_on_behalf_target and not posted_on_behalf_of_id:
+        return Response({"error": "You must specify the initiator you are posting on behalf of."}, status=status.HTTP_400_BAD_REQUEST)
+
+    if posted_on_behalf_of_id:
+        if not can_post_on_behalf:
+            return Response({"error": "You do not have permission to post on behalf of another account."}, status=status.HTTP_403_FORBIDDEN)
+
         # Verify the target user exists and is an initiator or admin
         try:
             target_user = User.objects.get(id=posted_on_behalf_of_id)
@@ -314,9 +320,9 @@ def create_post(request):
 
     serializer = PostSerializer(data=data, context={'request': request})
     if serializer.is_valid():
-        # Determine pending status: initiator/delegate/call_owner posts need approval
-        is_pending = role in ['initiator', 'delegate', 'call_owner']
-        post = serializer.save(enable_disable=(role == "admin"), isPending=is_pending)
+        # Users with moderation capability publish immediately; others go through approval.
+        is_pending = not can_moderate_posts
+        post = serializer.save(enable_disable=can_moderate_posts, isPending=is_pending)
         profile.last_post_time = now
         profile.save()
         
@@ -326,7 +332,7 @@ def create_post(request):
         
         # Custom message for UVT collective projects
         if post.is_uvt_collective:
-            if role == 'admin':
+            if can_moderate_posts:
                 mesaj = f"Your UVT collective project '{post.nume}' has been created successfully! It will be visible in the UVT Projects tab for West University of Timisoara students."
             else:
                 mesaj = f"Your UVT collective project '{post.nume}' has been submitted for processing. An administrator will review it; once approved, it will be visible in the UVT Projects tab."
@@ -335,8 +341,8 @@ def create_post(request):
         else:
             mesaj = f"Your idea '{post.nume}' has been created successfully and has been submitted for processing! You will be able to see it in your projects list shortly!"
         
-        # If delegate, add info about who posted it
-        if role == 'delegate' and post.posted_on_behalf_of:
+        # If the post was created on behalf of another user, add that info.
+        if can_post_on_behalf and not can_moderate_posts and post.posted_on_behalf_of:
             delegate_name = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.username
             mesaj += f"\n\n(Posted on your behalf by: {delegate_name})"
         
@@ -359,13 +365,17 @@ def get_posts(request):
 def get_public_posts(request):
     posts = IdeaPost.objects.filter(enable_disable=True, is_uvt_collective=False).order_by("id")
 
-    # Calls are visible only to initiators.
-    is_initiator = (
+    # Legacy call-type posts are visible only to users with call-access capabilities.
+    can_view_call_posts = (
         getattr(request, 'user', None)
         and getattr(request.user, 'is_authenticated', False)
-        and getattr(getattr(request.user, 'profile', None), 'role', None) == 'initiator'
+        and (
+            user_has_permission(request.user, 'bypass_call_access')
+            or user_has_permission(request.user, 'view_admin_calls')
+            or user_has_permission(request.user, 'create_calls')
+        )
     )
-    if not is_initiator:
+    if not can_view_call_posts:
         posts = posts.exclude(post_type='call')
 
     serializer = PublicPostSerializer(posts, many=True, context={'request': request})

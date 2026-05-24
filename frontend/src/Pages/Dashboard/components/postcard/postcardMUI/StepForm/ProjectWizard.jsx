@@ -66,11 +66,11 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                     ...fd,
                     author: `${user.first_name} ${user.last_name}`,
                     userRole: user.role || "",
-                    currentUser: user ? { first_name: user.first_name, last_name: user.last_name, email: user.email } : null,
+                    permissions: Array.isArray(user.permissions) ? user.permissions : [],
+                    currentUser: user ? { first_name: user.first_name, last_name: user.last_name, email: user.email, permissions: user.permissions || [] } : null,
                 }));
 
-                // If user is delegate or admin, fetch list of initiators they can post on behalf of
-                if (user.role === 'delegate' || user.role === 'admin') {
+                if (Array.isArray(user.permissions) && user.permissions.includes('post_on_behalf')) {
                     fetchInitiators()
                         .then(initiators => setFormData(fd => ({ ...fd, initiators })))
                         .catch(console.error);
@@ -118,7 +118,8 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                 }
             }
             // Validation for delegate role - must select who they are posting on behalf of
-            if (formData.userRole === 'delegate' && !formData.posted_on_behalf_of) {
+            const mustChoosePostedOnBehalf = Array.isArray(formData.permissions) && formData.permissions.includes('post_on_behalf') && !formData.permissions.includes('moderate_posts');
+            if (mustChoosePostedOnBehalf && !formData.posted_on_behalf_of) {
                 newErrors.posted_on_behalf_of = "You must select an initiator to post on behalf of.";
             }
         }
@@ -199,7 +200,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                     }
 
                     // Include posted_on_behalf_of for delegate or admin when selected
-                    if ((formData.userRole === 'delegate' || formData.userRole === 'admin') && formData.posted_on_behalf_of) {
+                    if (Array.isArray(formData.permissions) && formData.permissions.includes('post_on_behalf') && formData.posted_on_behalf_of) {
                         payload.append("posted_on_behalf_of", formData.posted_on_behalf_of);
                     }
 
@@ -225,7 +226,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
                     };
 
                     // Include posted_on_behalf_of for delegate or admin when selected
-                    if ((formData.userRole === 'delegate' || formData.userRole === 'admin') && formData.posted_on_behalf_of) {
+                    if (Array.isArray(formData.permissions) && formData.permissions.includes('post_on_behalf') && formData.posted_on_behalf_of) {
                         payload.posted_on_behalf_of = formData.posted_on_behalf_of;
                     }
                 }
@@ -287,7 +288,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
         const label = activeSteps[stepIndex].label;
         switch (label) {
             case "Share Idea":
-                return <StepOne data={formData} setData={setFormData} errors={errors} userRole={formData.userRole} uvtCategories={uvtCategories} />;
+                return <StepOne data={formData} setData={setFormData} errors={errors} userRole={formData.userRole} userPermissions={formData.permissions || []} uvtCategories={uvtCategories} />;
             case "UVT Restrictions":
                 return <StepFacultyRestrictions data={formData} setData={setFormData} categorySettings={uvtCategories.find(c => c.slug === formData.uvt_category || String(c.id) === String(formData.uvt_category))} />;
             case "Add Description":

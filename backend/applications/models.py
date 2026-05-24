@@ -1,3 +1,5 @@
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.contrib.auth.models import User
@@ -111,3 +113,55 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"Notification for {self.user.username}: {self.message[:30]}"
+
+
+class ProjectFeedback(models.Model):
+    APPLICATION_TYPE_CHOICES = [
+        ('individual', 'Individual'),
+        ('team', 'Team'),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='project_feedback')
+    idea_post = models.ForeignKey(IdeaPost, on_delete=models.CASCADE, related_name='feedback_entries')
+    application_type = models.CharField(max_length=10, choices=APPLICATION_TYPE_CHOICES)
+    involvement_description = models.TextField()
+    activity_rating = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
+    learned_domain_specific = models.BooleanField()
+    learned_domain_specific_details = models.TextField(blank=True, default='')
+    learned_other_domain = models.BooleanField()
+    learned_other_domain_details = models.TextField(blank=True, default='')
+    mentorship_quality_rating = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(5)])
+    mentorship_description = models.TextField()
+    project_results = models.TextField()
+    innovation_potential = models.BooleanField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'idea_post'], name='unique_project_feedback_per_user'),
+        ]
+
+    def clean(self):
+        self.learned_domain_specific_details = (self.learned_domain_specific_details or '').strip()
+        self.learned_other_domain_details = (self.learned_other_domain_details or '').strip()
+        if self.learned_domain_specific and not self.learned_domain_specific_details:
+            raise ValidationError({
+                'learned_domain_specific_details': 'This field is required when domain-specific learning is marked yes.'
+            })
+        if not self.learned_domain_specific:
+            self.learned_domain_specific_details = ''
+        if self.learned_other_domain and not self.learned_other_domain_details:
+            raise ValidationError({
+                'learned_other_domain_details': 'This field is required when other-domain learning is marked yes.'
+            })
+        if not self.learned_other_domain:
+            self.learned_other_domain_details = ''
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"Feedback by {self.user.username} for {self.idea_post.nume}"

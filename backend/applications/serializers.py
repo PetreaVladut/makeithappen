@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import IdeaApplication, TeamApplication, TeamApplicationLeftMember, Notification
+from .models import IdeaApplication, TeamApplication, TeamApplicationLeftMember, Notification, ProjectFeedback
 
 
 class IdeaApplicationSerializer(serializers.ModelSerializer):
@@ -69,3 +69,49 @@ class NotificationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notification
         fields = ['id', 'message', 'is_read', 'created_at']
+
+
+class ProjectFeedbackSerializer(serializers.ModelSerializer):
+    project_name = serializers.CharField(source='idea_post.nume', read_only=True)
+
+    class Meta:
+        model = ProjectFeedback
+        fields = [
+            'id',
+            'idea_post',
+            'project_name',
+            'application_type',
+            'involvement_description',
+            'activity_rating',
+            'learned_domain_specific',
+            'learned_domain_specific_details',
+            'learned_other_domain',
+            'learned_other_domain_details',
+            'mentorship_quality_rating',
+            'mentorship_description',
+            'project_results',
+            'innovation_potential',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'idea_post', 'project_name', 'application_type', 'created_at', 'updated_at']
+
+    def validate(self, attrs):
+        attrs['learned_domain_specific_details'] = (attrs.get('learned_domain_specific_details') or '').strip()
+        attrs['learned_other_domain_details'] = (attrs.get('learned_other_domain_details') or '').strip()
+
+        if attrs.get('learned_domain_specific') and not attrs['learned_domain_specific_details']:
+            raise serializers.ValidationError({
+                'learned_domain_specific_details': 'This field is required when the previous answer is yes.'
+            })
+        if not attrs.get('learned_domain_specific'):
+            attrs['learned_domain_specific_details'] = ''
+
+        if attrs.get('learned_other_domain') and not attrs['learned_other_domain_details']:
+            raise serializers.ValidationError({
+                'learned_other_domain_details': 'This field is required when the previous answer is yes.'
+            })
+        if not attrs.get('learned_other_domain'):
+            attrs['learned_other_domain_details'] = ''
+
+        return attrs

@@ -14,6 +14,7 @@ from .views import (
     initiator_registrations,
     initiator_registrations_export,
     list_initiators,
+    project_feedback,
 )
 
 urlpatterns = [
@@ -36,6 +37,7 @@ urlpatterns = [
     path('team-status/', check_user_team_status, name='check_user_team_status'),
     path('posts/<int:idea_id>/application-status/', check_application_status, name='check_application_status'),
     path('posts/<int:idea_id>/application-history/', get_application_history, name='get_application_history'),
+    path('posts/<int:idea_id>/feedback/', project_feedback, name='project_feedback'),
     # User self-withdraw
     path('posts/<int:idea_id>/withdraw/', withdraw_individual_application, name='withdraw-individual-application'),
     path('posts/<int:idea_id>/withdraw-team/', withdraw_team_application, name='withdraw-team-application'),

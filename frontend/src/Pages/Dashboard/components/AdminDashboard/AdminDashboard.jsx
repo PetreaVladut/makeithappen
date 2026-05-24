@@ -101,7 +101,8 @@ export default function AdminDashboard() {
 
     // Check if user is admin or sub-admin (read-only admin)
     const [userRole, setUserRole] = useState(null);
-    const isReadOnlyAdmin = userRole === 'sub_admin';
+    const [userPermissions, setUserPermissions] = useState([]);
+    const isReadOnlyAdmin = userPermissions.includes('access_admin_panel') && !userPermissions.includes('moderate_posts') && !userPermissions.includes('manage_calls') && !userPermissions.includes('manage_users');
 
     useEffect(() => {
         const checkAdmin = async () => {
@@ -116,6 +117,7 @@ export default function AdminDashboard() {
                     } else {
                         setIsAdmin(true);
                         setUserRole(userData.role);
+                        setUserPermissions(permissions);
                     }
                 } else {
                     navigate('/dashboard');

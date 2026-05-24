@@ -56,7 +56,7 @@ import { LocalizationProvider, DatePicker } from "@mui/x-date-pickers";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import dayjs from "dayjs";
 
-const StepOne = ({ data, setData, errors, userRole, isEditMode, uvtCategories: uvtCategoriesProp }) => {
+const StepOne = ({ data, setData, errors, userRole, userPermissions = [], isEditMode, uvtCategories: uvtCategoriesProp }) => {
     const theme = useTheme();
     const isDark = theme.palette.mode === "dark";
     const [uvtCategoriesLocal, setUvtCategoriesLocal] = useState([]);
@@ -65,6 +65,8 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode, uvtCategories: u
     const [categorySearch, setCategorySearch] = useState("");
     const categoryJustClosedRef = React.useRef(false);
     const uvtCategories = Array.isArray(uvtCategoriesProp) && uvtCategoriesProp.length > 0 ? uvtCategoriesProp : uvtCategoriesLocal;
+    const canManageCollectiveProjects = isEditMode || userPermissions.includes('bypass_uvt_project_access') || userPermissions.includes('post_on_behalf');
+    const canPostOnBehalf = userPermissions.includes('post_on_behalf');
     useEffect(() => {
         if (data.is_uvt_collective && !(Array.isArray(uvtCategoriesProp) && uvtCategoriesProp.length > 0)) {
             fetchUvtCategories()
@@ -310,7 +312,7 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode, uvtCategories: u
                     </Typography>
 
                     {/* UVT Collective Toggle - Admin, initiator, delegate, or when editing a UVT collective project */}
-                    {(userRole === "admin" || userRole === "initiator" || userRole === "delegate" || (isEditMode && data.is_uvt_collective)) && (
+                    {canManageCollectiveProjects && (
                         <Box
                             onClick={() => setData({ ...data, is_uvt_collective: !data.is_uvt_collective })}
                             sx={{
@@ -370,7 +372,7 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode, uvtCategories: u
                     )}
 
                     {/* UVT category selector - scrollable list + search inside dropdown */}
-                    {(data.is_uvt_collective && (userRole === "admin" || userRole === "initiator" || userRole === "delegate" || isEditMode)) && (() => {
+                    {(data.is_uvt_collective && canManageCollectiveProjects) && (() => {
                         const categoryOptions = [
                             { slug: "uncategorized", name: "Uncategorized" },
                             ...uvtCategories.filter((c) => c.slug !== "uncategorized").map((c) => ({ slug: c.slug, name: getCategoryDisplayName(c) }))
@@ -504,7 +506,7 @@ const StepOne = ({ data, setData, errors, userRole, isEditMode, uvtCategories: u
                 </Box>
 
                 {/* Delegate/Admin: Searchable select – post on behalf of */}
-                {(userRole === "delegate" || userRole === "admin") && data.initiators && data.initiators.length > 0 && (
+                {canPostOnBehalf && data.initiators && data.initiators.length > 0 && (
                     <Box sx={{ mb: 3 }}>
                         <Autocomplete
                             options={data.initiators}
