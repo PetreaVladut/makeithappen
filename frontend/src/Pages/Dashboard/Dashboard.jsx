@@ -6,7 +6,7 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
 import AddIcon from "@mui/icons-material/Add";
-import { Dialog, DialogContent, Chip, Card, CardActionArea, CardContent, CircularProgress, ToggleButton, ToggleButtonGroup, Accordion, AccordionSummary, AccordionDetails } from "@mui/material";
+import { Dialog, DialogContent, Chip, Card, CardActionArea, CardContent, CircularProgress, ToggleButton, ToggleButtonGroup, Accordion, AccordionSummary, AccordionDetails, FormControl, InputLabel, Select, MenuItem, OutlinedInput, FormControlLabel, Switch } from "@mui/material";
 import {
     CalendarToday,
     Business,
@@ -96,6 +96,164 @@ const hasParentCall = (post) => {
     return typeof post.uvt_category === 'number' && post.uvt_category > 0;
 };
 
+const normalizeFilterValue = (value) => (value || '').toString().trim().toLowerCase().replace(/\s+/g, ' ');
+
+const getAcademicContexts = (user) => {
+    if (!user) return [];
+    const contexts = [];
+    const mainFaculty = (user.faculty || '').trim();
+    if (mainFaculty) {
+        contexts.push({
+            faculty: mainFaculty,
+            study_type: (user.study_type || '').trim(),
+            specialization: (user.specialization || '').trim(),
+            study_year: user.study_year != null && user.study_year !== undefined ? String(user.study_year).trim() : '',
+        });
+    }
+    const others = Array.isArray(user.other_contexts) ? user.other_contexts : [];
+    for (const raw of others) {
+        if (typeof raw !== 'string' || !raw.trim()) continue;
+        const parts = raw.split('|');
+        const faculty = parts[0]?.trim();
+        if (!faculty) continue;
+        contexts.push({
+            faculty,
+            study_type: (parts[1] || '').trim(),
+            specialization: (parts[3] || '').trim(),
+            study_year: (parts[5] || '').trim(),
+        });
+    }
+    return contexts;
+};
+
+const hasCompleteAcademicContext = (user) => !!(
+    (user?.faculty && String(user.faculty).trim())
+    && (user?.study_type && String(user.study_type).trim())
+    && (user?.study_program && String(user.study_program).trim())
+    && (user?.specialization && String(user.specialization).trim())
+    && (user?.study_year != null && user?.study_year !== undefined && String(user.study_year).trim() !== '')
+);
+
+const buildCallRestriction = (post) => {
+    const parentCall = getParentCallDetails(post);
+    if (!parentCall) return null;
+    const restrictionFaculty = (parentCall.restriction_faculty || '').trim();
+    const restrictionStudyType = (parentCall.restriction_study_type || '').trim();
+    const restrictionSpecializations = Array.isArray(parentCall.restriction_specializations) ? parentCall.restriction_specializations : [];
+    const restrictionStudyYears = Array.isArray(parentCall.restriction_study_years) ? parentCall.restriction_study_years : [];
+    const hasRestrictions = Boolean(
+        (restrictionFaculty && restrictionFaculty.toUpperCase() !== 'ALL_UVT')
+        || restrictionStudyType
+        || restrictionSpecializations.length
+        || restrictionStudyYears.length
+    );
+    if (!hasRestrictions) return null;
+    return {
+        faculty: restrictionFaculty && restrictionFaculty.toUpperCase() !== 'ALL_UVT' ? restrictionFaculty : '',
+        study_type: restrictionStudyType,
+        specializations: restrictionSpecializations,
+        years: restrictionStudyYears,
+    };
+};
+
+const getPostRestrictions = (post) => {
+    const rawRestrictions = Array.isArray(post?.uvt_restrictions)
+        ? post.uvt_restrictions
+        : (post?.uvt_restrictions && typeof post.uvt_restrictions === 'object' ? [post.uvt_restrictions] : []);
+
+    return rawRestrictions
+        .filter((restriction) => restriction && typeof restriction === 'object')
+        .map((restriction) => ({
+            faculty: (restriction.faculty || '').trim(),
+            study_type: (restriction.study_type || '').trim(),
+            specializations: Array.isArray(restriction.specializations) ? restriction.specializations : [],
+            years: Array.isArray(restriction.years)
+                ? restriction.years
+                : (Array.isArray(restriction.study_years) ? restriction.study_years : []),
+        }))
+        .filter((restriction) => Boolean(
+            restriction.faculty
+            || restriction.study_type
+            || restriction.specializations.length
+            || restriction.years.length
+        ));
+};
+
+const restrictionMatchesContext = (restriction, context) => {
+    if (!restriction || !context) return false;
+    const faculty = normalizeFilterValue(restriction.faculty);
+    const studyType = normalizeFilterValue(restriction.study_type);
+    const specializationSet = (restriction.specializations || []).map(normalizeFilterValue).filter(Boolean);
+    const yearsSet = (restriction.years || []).map((value) => String(value).trim()).filter(Boolean);
+
+    if (faculty && normalizeFilterValue(context.faculty) !== faculty) return false;
+    if (studyType && normalizeFilterValue(context.study_type) !== studyType) return false;
+    if (specializationSet.length && !specializationSet.includes(normalizeFilterValue(context.specialization))) return false;
+    if (yearsSet.length && !yearsSet.includes(String(context.study_year || '').trim())) return false;
+    return true;
+};
+
+const postHasStudentProfileRestrictions = (post) => Boolean(buildCallRestriction(post) || getPostRestrictions(post).length);
+
+const postMatchesStudentProfile = (post, user) => {
+    if (!postHasStudentProfileRestrictions(post)) return true;
+    const contexts = getAcademicContexts(user);
+    if (!contexts.length) return false;
+
+    const callRestriction = buildCallRestriction(post);
+    if (callRestriction && !contexts.some((context) => restrictionMatchesContext(callRestriction, context))) {
+        return false;
+    }
+
+    const postRestrictions = getPostRestrictions(post);
+    if (!postRestrictions.length) {
+        return true;
+    }
+
+    return postRestrictions.some((restriction) => contexts.some((context) => restrictionMatchesContext(restriction, context)));
+};
+
+const getApplicationDeadline = (post) => {
+    const milestones = Array.isArray(post?.milestones) ? post.milestones : [];
+    const explicitDeadline = milestones.find((milestone) => milestone && typeof milestone === 'object' && milestone.is_deadline);
+    return explicitDeadline?.date || post?.end || null;
+};
+
+const isChallengeOpenForApplication = (post) => {
+    if (!post || post.item_type === 'call') return false;
+    const now = new Date();
+    const deadline = getApplicationDeadline(post);
+    if (deadline) {
+        const deadlineDate = new Date(deadline);
+        deadlineDate.setHours(0, 0, 0, 0);
+        const today = new Date(now);
+        today.setHours(0, 0, 0, 0);
+        if (today > deadlineDate) {
+            return false;
+        }
+    }
+    if (post?.end) {
+        const endOfDay = new Date(post.end);
+        endOfDay.setHours(23, 59, 59, 999);
+        if (now > endOfDay) {
+            return false;
+        }
+    }
+    return true;
+};
+
+const canUserApplyToChallenge = (post, user, canApplyToProjects) => {
+    if (!post || post.item_type === 'call' || !canApplyToProjects) return false;
+    if (!isChallengeOpenForApplication(post)) return false;
+    if (user?.role === 'initiator' && (post.username === user.username || post.actual_poster_username === user.username)) {
+        return false;
+    }
+    if (hasParentCall(post) && user?.role === 'initiator' && !hasCompleteAcademicContext(user)) {
+        return false;
+    }
+    return postMatchesStudentProfile(post, user);
+};
+
 const getCategoryIcon = (category) => {
     const iconStyle = { fontSize: 24 };
     const icons = {
@@ -123,7 +281,7 @@ const UvtCategoryIcon = ({ logoPath }) => {
                     maxWidth: 48,
                     maxHeight: 48,
                     objectFit: "contain",
-                    filter: "brightness(0) invert(1)",
+                    filter: logoPath.includes('/media/') ? 'none' : "brightness(0) invert(1)",
                 }}
             />
         </Box>
@@ -133,6 +291,7 @@ const UvtCategoryIcon = ({ logoPath }) => {
 const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startDate, endDate, applicationStatus, partnerInstitution, createdAt, hideActiveStatus = false, showUvtLabel = false, showNeededParticipants = true, compactCard = false }) => {
     const today = new Date();
     const parentCall = getParentCallDetails(post);
+    const categoryLabel = post?.domain || 'N/A';
     today.setHours(0, 0, 0, 0);
     const milestonesList = Array.isArray(post?.milestones) ? post.milestones : [];
     const deadlineMilestone = milestonesList.find(m => m && typeof m === "object" && m.is_deadline);
@@ -366,6 +525,25 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                 )}
 
                 <Stack spacing={{ xs: 0.5, sm: 0.8 }} sx={{ width: '100%', alignItems: 'center' }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, maxWidth: '100%' }}>
+                        <Box sx={{ display: 'flex', alignItems: 'center', color: 'primary.main', flexShrink: 0 }}>
+                            {getCategoryIcon(categoryLabel)}
+                        </Box>
+                        <Typography
+                            variant="caption"
+                            sx={{
+                                color: 'text.secondary',
+                                fontWeight: 600,
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                                maxWidth: '220px'
+                            }}
+                        >
+                            {categoryLabel}
+                        </Typography>
+                    </Box>
+
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                         <CalendarToday sx={{ fontSize: 13, color: 'primary.main' }} />
                         <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 600 }}>
@@ -374,8 +552,8 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                     </Box>
 
                     {partnerInstitution && (
-                        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.25 }}>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2 }}>
+                        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0.25, maxWidth: '100%' }}>
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, minWidth: 0, maxWidth: '100%' }}>
                                 <Business sx={{ fontSize: 13, color: 'primary.main' }} />
                                 <Typography
                                     variant="caption"
@@ -391,14 +569,26 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                                     {partnerInstitution}
                                 </Typography>
                             </Box>
-                            {showUvtLabel && hasParentCall(post) && parentCall?.name && (
-                                <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                                    <CategoryIcon sx={{ fontSize: 12, color: 'text.secondary' }} />
-                                    <Typography variant="caption" sx={{ color: 'text.secondary', fontSize: '0.7rem', fontWeight: 600 }}>
-                                        {parentCall.name}
-                                    </Typography>
-                                </Box>
-                            )}
+                        </Box>
+                    )}
+
+                    {hasParentCall(post) && parentCall?.name && (
+                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0, maxWidth: '100%' }}>
+                            <CategoryIcon sx={{ fontSize: 12, color: 'text.secondary', flexShrink: 0 }} />
+                            <Typography
+                                variant="caption"
+                                sx={{
+                                    color: 'text.secondary',
+                                    fontSize: '0.7rem',
+                                    fontWeight: 600,
+                                    overflow: 'hidden',
+                                    textOverflow: 'ellipsis',
+                                    whiteSpace: 'nowrap',
+                                    maxWidth: '220px'
+                                }}
+                            >
+                                {parentCall.name}
+                            </Typography>
                         </Box>
                     )}
 
@@ -463,6 +653,7 @@ function DashboardContent(props) {
         createMode,
         createKey,
         createTarget,
+        createPayload,
         openDialog,
         closeDialog,
     } = useCreateDialog();
@@ -491,6 +682,10 @@ function DashboardContent(props) {
     const mainScrollRef = React.useRef(null);
     const { categorySlug } = useParams();
     const navigate = useNavigate();
+    const [challengeCategoryFilter, setChallengeCategoryFilter] = useState('all');
+    const [challengeRestrictionFilter, setChallengeRestrictionFilter] = useState('all');
+    const [challengeTopicFilter, setChallengeTopicFilter] = useState('');
+    const [openApplicableOnly, setOpenApplicableOnly] = useState(false);
 
     useEffect(() => {
         if (selectedPost) {
@@ -842,6 +1037,31 @@ function DashboardContent(props) {
         }
     };
 
+    const isChallengeFilterPage = location.pathname === "/dashboard"
+        || location.pathname === "/uvt-projects"
+        || location.pathname.startsWith("/uvt-projects/category/");
+
+    const challengeFilterSource = useMemo(() => {
+        if (location.pathname === "/uvt-projects" || location.pathname.startsWith("/uvt-projects/category/")) {
+            return posts.uvtCollective;
+        }
+        if (location.pathname === "/dashboard") {
+            return posts.home;
+        }
+        return [];
+    }, [location.pathname, posts.home, posts.uvtCollective]);
+
+    const challengeCategoryOptions = useMemo(() => (
+        [...new Set(challengeFilterSource.map((post) => (post?.domain || '').trim()).filter(Boolean))].sort((left, right) => left.localeCompare(right))
+    ), [challengeFilterSource]);
+
+    const hasChallengeFiltersActive = Boolean(
+        challengeCategoryFilter !== 'all'
+        || challengeRestrictionFilter !== 'all'
+        || challengeTopicFilter.trim()
+        || openApplicableOnly
+    );
+
     const filteredPosts = useMemo(() => {
         let list;
         if (location.pathname === "/applied-projects") list = [...posts.applied, ...posts.accepted, ...posts.rejected].sort((a, b) => a.id - b.id);
@@ -850,7 +1070,7 @@ function DashboardContent(props) {
         else if (location.pathname === "/my-ideas") list = posts.myIdeas;
         else if (location.pathname === "/my-calls") list = posts.myCalls;
         else if (location.pathname === "/uvt-projects") {
-            list = searchTerm ? posts.uvtCollective : []; // With search: show results from all categories; without: show category cards (no list)
+            list = (searchTerm || hasChallengeFiltersActive) ? posts.uvtCollective : []; // With search or filters: show challenge results; without: show call cards.
         } else if (location.pathname.startsWith("/uvt-projects/category/")) {
             const slug = location.pathname.replace("/uvt-projects/category/", "").split("/")[0];
             list = posts.uvtCollective.filter((p) =>
@@ -859,6 +1079,28 @@ function DashboardContent(props) {
                     : p.uvt_category && p.uvt_category.slug === slug
             );
         } else list = posts.home;
+
+        if (isChallengeFilterPage) {
+            if (challengeCategoryFilter !== 'all') {
+                list = list.filter((post) => normalizeFilterValue(post?.domain) === normalizeFilterValue(challengeCategoryFilter));
+            }
+            if (challengeRestrictionFilter !== 'all') {
+                list = list.filter((post) => {
+                    const hasRestrictions = postHasStudentProfileRestrictions(post);
+                    if (challengeRestrictionFilter === 'restricted') return hasRestrictions;
+                    if (challengeRestrictionFilter === 'unrestricted') return !hasRestrictions;
+                    if (challengeRestrictionFilter === 'matches_profile') return postMatchesStudentProfile(post, userData);
+                    return true;
+                });
+            }
+            if (challengeTopicFilter.trim()) {
+                const topicTerm = challengeTopicFilter.trim().toLowerCase();
+                list = list.filter((post) => [post?.title, post?.description].some((value) => (value || '').toLowerCase().includes(topicTerm)));
+            }
+            if (openApplicableOnly) {
+                list = list.filter((post) => canUserApplyToChallenge(post, userData, canApplyToProjects));
+            }
+        }
 
         if (searchTerm) {
             const term = searchTerm.toLowerCase();
@@ -887,7 +1129,7 @@ function DashboardContent(props) {
             const db = b.created_at ? new Date(b.created_at).getTime() : 0;
             return db - da;
         });
-    }, [posts, location.pathname, searchTerm, searchType, statusFilter]);
+    }, [posts, location.pathname, searchTerm, searchType, statusFilter, hasChallengeFiltersActive, isChallengeFilterPage, challengeCategoryFilter, challengeRestrictionFilter, challengeTopicFilter, openApplicableOnly, userData, canApplyToProjects]);
 
     const handleCardSelect = useCallback(
         (post) => {
@@ -975,6 +1217,87 @@ function DashboardContent(props) {
                             </Box>
                         )}
 
+                        {isChallengeFilterPage && (
+                            <Box
+                                sx={{
+                                    width: '100%',
+                                    maxWidth: 1200,
+                                    alignSelf: { xs: 'stretch', md: 'center' },
+                                    p: { xs: 1.5, sm: 2 },
+                                    borderRadius: 3,
+                                    border: '1px solid rgba(255,255,255,0.1)',
+                                    bgcolor: (palette) => palette.palette.mode === 'dark' ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255,255,255,0.92)',
+                                    backdropFilter: 'blur(10px)',
+                                }}
+                            >
+                                <Stack spacing={1.25}>
+                                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                                        Challenge filters
+                                    </Typography>
+                                    <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25} useFlexGap flexWrap="wrap">
+                                        <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 180 }, flex: '1 1 180px' }}>
+                                            <InputLabel>Category</InputLabel>
+                                            <Select
+                                                value={challengeCategoryFilter}
+                                                label="Category"
+                                                onChange={(event) => setChallengeCategoryFilter(event.target.value)}
+                                            >
+                                                <MenuItem value="all">All categories</MenuItem>
+                                                {challengeCategoryOptions.map((option) => (
+                                                    <MenuItem key={option} value={option}>{option}</MenuItem>
+                                                ))}
+                                            </Select>
+                                        </FormControl>
+
+                                        <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 220 }, flex: '1 1 220px' }}>
+                                            <InputLabel>Student profile restrictions</InputLabel>
+                                            <Select
+                                                value={challengeRestrictionFilter}
+                                                label="Student profile restrictions"
+                                                onChange={(event) => setChallengeRestrictionFilter(event.target.value)}
+                                            >
+                                                <MenuItem value="all">All challenges</MenuItem>
+                                                <MenuItem value="matches_profile">Matches my profile</MenuItem>
+                                                <MenuItem value="restricted">Restricted challenges only</MenuItem>
+                                                <MenuItem value="unrestricted">No profile restrictions</MenuItem>
+                                            </Select>
+                                        </FormControl>
+
+                                        <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 220 }, flex: '1 1 220px' }}>
+                                            <InputLabel shrink={Boolean(challengeTopicFilter)}>Topic</InputLabel>
+                                            <OutlinedInput
+                                                value={challengeTopicFilter}
+                                                label="Topic"
+                                                onChange={(event) => setChallengeTopicFilter(event.target.value)}
+                                                placeholder="Search topic, title, or keywords"
+                                            />
+                                        </FormControl>
+                                    </Stack>
+
+                                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }}>
+                                        <FormControlLabel
+                                            control={<Switch checked={openApplicableOnly} onChange={(event) => setOpenApplicableOnly(event.target.checked)} />}
+                                            label="Only open challenges I can apply to"
+                                            sx={{ m: 0 }}
+                                        />
+                                        {hasChallengeFiltersActive && (
+                                            <Button
+                                                onClick={() => {
+                                                    setChallengeCategoryFilter('all');
+                                                    setChallengeRestrictionFilter('all');
+                                                    setChallengeTopicFilter('');
+                                                    setOpenApplicableOnly(false);
+                                                }}
+                                                sx={{ textTransform: 'none' }}
+                                            >
+                                                Clear filters
+                                            </Button>
+                                        )}
+                                    </Stack>
+                                </Stack>
+                            </Box>
+                        )}
+
                         <Box sx={{ width: "100%" }}>
                             {location.pathname === "/registrations" ? (
                                 <Box sx={{ ml: { xs: 0, md: 2 }, width: '100%' }}>
@@ -984,11 +1307,11 @@ function DashboardContent(props) {
                                 <Box sx={{ ml: { xs: 0, md: 8 } }}>
                                     <MyProfile />
                                 </Box>
-                            ) : location.pathname === "/uvt-projects" && searchTerm ? (
+                            ) : location.pathname === "/uvt-projects" && (searchTerm || hasChallengeFiltersActive) ? (
                                 <Box display="flex" flexWrap="wrap" gap={{ xs: 1.5, sm: 2 }} justifyContent="space-around" sx={{ width: "100%" }}>
                                     {filteredPosts.length === 0 ? (
                                         <Typography variant="h6" color="text.secondary">
-                                            No projects match your search.
+                                            No challenges match the current filters.
                                         </Typography>
                                     ) : (
                                         filteredPosts.map((p) => {
@@ -1021,7 +1344,7 @@ function DashboardContent(props) {
                                         <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, width: "100%", py: 8 }}>
                                             <CircularProgress size={48} sx={{ color: "primary.main" }} />
                                             <Typography variant="body1" color="text.secondary">
-                                                Loading categories...
+                                                Loading calls...
                                             </Typography>
                                         </Box>
                                     ) : (
@@ -1061,17 +1384,24 @@ function DashboardContent(props) {
                                                         onClick={() => navigate(`/uvt-projects/category/${cat.slug}`)}
                                                         sx={{ p: 2, height: "100%", display: "flex", flexDirection: "column", alignItems: "stretch" }}
                                                     >
-                                                        <CardContent sx={{ flexGrow: 1, display: "flex", alignItems: "center", gap: 1.5 }}>
+                                                        <CardContent sx={{ flexGrow: 1, display: "flex", alignItems: "flex-start", gap: 1.5 }}>
                                                             <UvtCategoryIcon
-                                                                logoPath={getFacultyLogoUrl(getCategoryLogoFilename(cat))}
+                                                                logoPath={cat.logo_url || getFacultyLogoUrl(getCategoryLogoFilename(cat))}
                                                             />
-                                                            <Typography variant="h6" fontWeight={600} color="text.primary">
-                                                                {cat.name}
-                                                            </Typography>
+                                                            <Box sx={{ minWidth: 0 }}>
+                                                                <Typography variant="h6" fontWeight={600} color="text.primary">
+                                                                    {cat.name}
+                                                                </Typography>
+                                                                {!!cat.description && (
+                                                                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                                                                        {cat.description}
+                                                                    </Typography>
+                                                                )}
+                                                            </Box>
                                                         </CardContent>
                                                         <Box sx={{ width: "100%", pl: 2, pr: 1, pb: 1, pt: 0.5, display: "flex", alignItems: "center", justifyContent: "flex-end" }}>
                                                             <Typography variant="body2" color="primary" fontWeight={500}>
-                                                                View projects
+                                                                Open call
                                                             </Typography>
                                                             <ArrowForwardIos sx={{ fontSize: 14, ml: 0.5 }} />
                                                         </Box>
@@ -1101,19 +1431,90 @@ function DashboardContent(props) {
                                         const cat = slug === "uncategorized" ? null : uvtCategories.find((c) => c.slug === slug);
                                         if (!cat && slug !== "uncategorized") return null;
                                         return (
-                                            <Box
+                                            <Stack
+                                                spacing={2}
                                                 sx={{
                                                     width: "100%",
                                                     maxWidth: 900,
                                                     mx: "auto",
                                                     mb: 3,
-                                                    borderRadius: 2,
-                                                    border: "1px solid",
-                                                    borderColor: "rgba(51, 167, 73, 0.35)",
-                                                    bgcolor: (t) => t.palette.mode === "dark" ? "rgba(30, 41, 59, 0.6)" : "rgba(232, 245, 233, 0.5)",
-                                                    overflow: "hidden",
                                                 }}
                                             >
+                                                <Box
+                                                    sx={{
+                                                        borderRadius: 2,
+                                                        border: "1px solid",
+                                                        borderColor: "rgba(51, 167, 73, 0.35)",
+                                                        bgcolor: (t) => t.palette.mode === "dark" ? "rgba(30, 41, 59, 0.6)" : "rgba(232, 245, 233, 0.5)",
+                                                        p: { xs: 2, sm: 2.5 },
+                                                    }}
+                                                >
+                                                    <Stack spacing={2}>
+                                                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }}>
+                                                            <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0 }}>
+                                                                {cat ? <UvtCategoryIcon logoPath={cat.logo_url || getFacultyLogoUrl(getCategoryLogoFilename(cat))} /> : <RocketLaunch sx={{ fontSize: 40, color: '#33A749' }} />}
+                                                                <Box sx={{ minWidth: 0 }}>
+                                                                    <Typography variant="h4" fontWeight={700} color="text.primary">
+                                                                        {slug === 'uncategorized' ? 'Uncategorized projects' : cat.name}
+                                                                    </Typography>
+                                                                    {slug === 'uncategorized' ? (
+                                                                        <Typography variant="body2" color="text.secondary">
+                                                                            Projects without a specific call.
+                                                                        </Typography>
+                                                                    ) : (
+                                                                        !!cat.description && (
+                                                                            <Typography variant="body1" color="text.secondary" sx={{ mt: 0.5 }}>
+                                                                                {cat.description}
+                                                                            </Typography>
+                                                                        )
+                                                                    )}
+                                                                </Box>
+                                                            </Stack>
+                                                            {cat && canCreateProject && (
+                                                                <Button
+                                                                    variant="contained"
+                                                                    startIcon={<AddIcon />}
+                                                                    onClick={() => openDialog('project', { initialData: { uvt_category: cat.slug } })}
+                                                                    sx={{
+                                                                        borderRadius: 999,
+                                                                        px: 2.5,
+                                                                        py: 1.1,
+                                                                        textTransform: 'none',
+                                                                        fontWeight: 700,
+                                                                    }}
+                                                                >
+                                                                    Add a project to this call
+                                                                </Button>
+                                                            )}
+                                                        </Stack>
+                                                        {cat && (
+                                                            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} useFlexGap flexWrap="wrap">
+                                                                {cat.owner_name && <Chip label={`Coordinator: ${cat.owner_name}`} color="primary" variant="outlined" />}
+                                                                {cat.learning_outcomes && <Chip label="Learning outcomes available" color="success" variant="outlined" />}
+                                                            </Stack>
+                                                        )}
+                                                        {cat?.learning_outcomes && (
+                                                            <Box sx={{ borderRadius: 2, px: 2, py: 1.5, bgcolor: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                                                <Typography variant="subtitle2" fontWeight={700} color="text.primary" sx={{ mb: 0.5 }}>
+                                                                    Learning outcomes
+                                                                </Typography>
+                                                                <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-line' }}>
+                                                                    {cat.learning_outcomes}
+                                                                </Typography>
+                                                            </Box>
+                                                        )}
+                                                    </Stack>
+                                                </Box>
+
+                                                <Box
+                                                    sx={{
+                                                        borderRadius: 2,
+                                                        border: "1px solid",
+                                                        borderColor: "rgba(51, 167, 73, 0.35)",
+                                                        bgcolor: (t) => t.palette.mode === "dark" ? "rgba(30, 41, 59, 0.6)" : "rgba(232, 245, 233, 0.5)",
+                                                        overflow: "hidden",
+                                                    }}
+                                                >
                                                 <Accordion
                                                     disableGutters
                                                     elevation={0}
@@ -1127,12 +1528,12 @@ function DashboardContent(props) {
                                                     <AccordionSummary expandIcon={<ExpandMoreIcon />}>
                                                         <Typography variant="subtitle1" fontWeight={700} sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
                                                             <InfoOutlined fontSize="small" />
-                                                            {slug === "uncategorized" ? "Uncategorized projects" : `Category rules: ${cat.name}`}
+                                                            {slug === "uncategorized" ? 'Call rules' : 'Call rules'}
                                                         </Typography>
                                                     </AccordionSummary>
                                                     <AccordionDetails sx={{ pt: 0, px: 2, pb: 2 }}>
                                                         {slug === "uncategorized" ? (
-                                                            <Typography variant="body2" color="text.secondary">Projects without a specific category.</Typography>
+                                                            <Typography variant="body2" color="text.secondary">Projects without a specific call.</Typography>
                                                         ) : (
                                                             <Stack spacing={1.5} sx={{ "& .MuiTypography-body2": { color: "text.secondary" } }}>
                                                                 <Typography variant="body2">
@@ -1141,7 +1542,7 @@ function DashboardContent(props) {
                                                                 </Typography>
                                                                 {cat.team_size_restrictions && cat.min_team_size != null && cat.max_team_size != null && (
                                                                     <Typography variant="body2">
-                                                                        <strong>Team size to apply:</strong> Teams must have between {cat.min_team_size} and {cat.max_team_size} members (inclusive) to apply in this category.
+                                                                        <strong>Team size to apply:</strong> Teams must have between {cat.min_team_size} and {cat.max_team_size} members (inclusive) to apply in this call.
                                                                     </Typography>
                                                                 )}
                                                                 {(cat.restriction_faculty != null && cat.restriction_faculty !== "") && (
@@ -1160,14 +1561,14 @@ function DashboardContent(props) {
                                                                 )}
                                                                 {cat.max_applications_per_applicant != null && cat.max_applications_per_applicant !== "" && (
                                                                     <Typography variant="body2">
-                                                                        <strong>Application limit:</strong> You can apply to at most {cat.max_applications_per_applicant} project(s) in this category (individual + team applications).
+                                                                        <strong>Application limit:</strong> You can apply to at most {cat.max_applications_per_applicant} project(s) in this call (individual + team applications).
                                                                     </Typography>
                                                                 )}
                                                                 {cat.acceptance_deadline_hours != null && cat.acceptance_deadline_hours !== "" && Number(cat.acceptance_deadline_hours) > 0 && (
                                                                     <Typography variant="body2" sx={{ color: "warning.main", fontWeight: 600 }}>
                                                                         <strong>Confirm acceptance:</strong> After you are accepted for a project, you have {cat.acceptance_deadline_hours} hours to confirm your place.
                                                                         {cat.max_confirm_acceptance_projects != null && cat.max_confirm_acceptance_projects !== "" && (
-                                                                            <> In this category you can confirm at most {cat.max_confirm_acceptance_projects} project{Number(cat.max_confirm_acceptance_projects) !== 1 ? 's' : ''}.</>
+                                                                            <> In this call you can confirm at most {cat.max_confirm_acceptance_projects} project{Number(cat.max_confirm_acceptance_projects) !== 1 ? 's' : ''}.</>
                                                                         )}
                                                                         {' '}If you do not confirm within this time, the offer will be withdrawn and you may be rejected.
                                                                     </Typography>
@@ -1176,16 +1577,19 @@ function DashboardContent(props) {
                                                         )}
                                                     </AccordionDetails>
                                                 </Accordion>
-                                            </Box>
+                                                </Box>
+                                            </Stack>
                                         );
                                     })()}
                                 <Box display="flex" flexWrap="wrap" gap={{ xs: 1.5, sm: 2 }} justifyContent="space-around" sx={{ width: "100%" }}>
                                     {filteredPosts.length === 0 ? (
                                         <Typography variant="h6" color="text.secondary">
-                                            {searchTerm
+                                            {hasChallengeFiltersActive && isChallengeFilterPage
+                                                ? "No challenges match the current filters."
+                                                : searchTerm
                                                 ? "No projects match your search."
                                                 : location.pathname.startsWith("/uvt-projects/category/")
-                                                    ? "No projects in this category."
+                                                    ? "No projects in this call."
                                                     : "No projects available for this section."}
                                         </Typography>
                                     ) : (
@@ -1289,6 +1693,7 @@ function DashboardContent(props) {
             {createMode && createTarget === "project" && (
                 <PostCardMUI
                     key={`create-dialog-${createKey}`}
+                    initialData={createPayload?.initialData}
                     mode="create"
                     post={{}}
                     open={createMode}

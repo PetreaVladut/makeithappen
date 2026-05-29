@@ -1,4 +1,5 @@
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -21,11 +22,19 @@ class AdminCallsTests(TestCase):
 		self.client.force_authenticate(self.user)
 
 	def test_create_call_accepts_uvt_restriction_field_types(self):
+		coordinator = User.objects.create_user(username='coordinator', password='test-pass-123', first_name='Casey', last_name='Coordinator')
+		coordinator.profile.role = 'initiator'
+		coordinator.profile.save()
+		logo = SimpleUploadedFile('call-logo.png', b'fake-image-bytes', content_type='image/png')
 		response = self.client.post(
 			reverse('admin_calls'),
 			{
 				'name': 'Faculty Pilot Call',
 				'slug': 'faculty-pilot-call',
+				'description': 'A focused pilot call for informatics projects.',
+				'learning_outcomes': 'Team collaboration\nIndustry exposure',
+				'owner': coordinator.id,
+				'logo': logo,
 				'submission_policy': 'multiple_multiple_acceptance',
 				'restrict_end_date': True,
 				'fixed_end_date': '2030-12-20',
@@ -41,14 +50,17 @@ class AdminCallsTests(TestCase):
 				'restriction_specializations': ['Informatică', 'Matematică informatică'],
 				'restriction_study_years': [1, '2'],
 			},
-			format='json',
+			format='multipart',
 		)
 
 		self.assertEqual(response.status_code, 201, response.data)
 
 		created_call = Call.objects.get(slug='faculty-pilot-call')
 		self.assertEqual(created_call.name, 'Faculty Pilot Call')
-		self.assertEqual(created_call.owner, self.user)
+		self.assertEqual(created_call.description, 'A focused pilot call for informatics projects.')
+		self.assertEqual(created_call.learning_outcomes, 'Team collaboration\nIndustry exposure')
+		self.assertEqual(created_call.owner, coordinator)
+		self.assertTrue(created_call.logo.name.startswith('call_logos/'))
 		self.assertEqual(created_call.restriction_faculty, 'Facultatea de Informatică')
 		self.assertEqual(created_call.restriction_study_type, 'Studii universitare de licenţă')
 		self.assertEqual(created_call.restriction_specializations, ['Informatică', 'Matematică informatică'])
@@ -63,6 +75,8 @@ class AdminCallsTests(TestCase):
 		self.assertTrue(created_call.team_size_restrictions)
 		self.assertEqual(created_call.min_team_size, 2)
 		self.assertEqual(created_call.max_team_size, 5)
+		self.assertEqual(response.data['owner_name'], 'Casey Coordinator')
+		self.assertTrue(response.data['logo_url'].endswith('.png'))
 
 	def test_create_call_user_can_list_only_owned_calls_without_view_admin_calls(self):
 		owned_call = Call.objects.create(name='Owned Call', slug='owned-call', owner=self.user)

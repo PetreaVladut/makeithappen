@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
     Alert,
+    Avatar,
     Box,
     Button,
     Dialog,
@@ -34,6 +35,11 @@ import {
 const ALL_UVT_VALUE = 'ALL_UVT';
 const INITIAL_FORM = {
     name: '',
+    description: '',
+    learning_outcomes: '',
+    logo: null,
+    use_current_user_as_owner: true,
+    owner: '',
     restrict_end_date: false,
     fixed_end_date: '',
     application_mode: 'both',
@@ -66,6 +72,10 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
     const [form, setForm] = useState(INITIAL_FORM);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
+    const [currentUser, setCurrentUser] = useState(null);
+    const [coordinatorOptions, setCoordinatorOptions] = useState([]);
+    const [loadingCoordinators, setLoadingCoordinators] = useState(false);
+    const [logoPreview, setLogoPreview] = useState('');
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
@@ -76,7 +86,86 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
         setForm(INITIAL_FORM);
         setSaving(false);
         setError('');
+
+        let isActive = true;
+        const loadCoordinatorOptions = async () => {
+            setLoadingCoordinators(true);
+            try {
+                const [meResult, initiatorsResult] = await Promise.allSettled([
+                    authFetch('/auth/me/', { method: 'GET' }),
+                    authFetch('/auth/initiators/', { method: 'GET' }),
+                ]);
+
+                let meData = null;
+                if (meResult.status === 'fulfilled' && meResult.value.ok) {
+                    meData = await meResult.value.json().catch(() => null);
+                }
+
+                let initiators = [];
+                if (initiatorsResult.status === 'fulfilled' && initiatorsResult.value.ok) {
+                    initiators = await initiatorsResult.value.json().catch(() => ([]));
+                }
+
+                if (!isActive) {
+                    return;
+                }
+
+                const normalizedOptions = [];
+                const seen = new Set();
+                const pushOption = (user) => {
+                    if (!user?.id || seen.has(user.id)) {
+                        return;
+                    }
+                    seen.add(user.id);
+                    normalizedOptions.push({
+                        id: user.id,
+                        full_name: user.full_name || [user.first_name, user.last_name].filter(Boolean).join(' ').trim() || user.username || 'Unknown user',
+                        email: user.email || '',
+                    });
+                };
+
+                if (meData) {
+                    setCurrentUser(meData);
+                    pushOption(meData);
+                }
+                if (Array.isArray(initiators)) {
+                    initiators.forEach(pushOption);
+                }
+
+                setCoordinatorOptions(normalizedOptions);
+                setForm((prev) => ({
+                    ...prev,
+                    owner: meData?.id ? String(meData.id) : '',
+                    use_current_user_as_owner: !!meData?.id,
+                }));
+            } catch {
+                if (isActive) {
+                    setCoordinatorOptions([]);
+                    setCurrentUser(null);
+                }
+            } finally {
+                if (isActive) {
+                    setLoadingCoordinators(false);
+                }
+            }
+        };
+
+        loadCoordinatorOptions();
+
+        return () => {
+            isActive = false;
+        };
     }, [open]);
+
+    useEffect(() => {
+        if (!(form.logo instanceof File)) {
+            setLogoPreview('');
+            return undefined;
+        }
+        const objectUrl = URL.createObjectURL(form.logo);
+        setLogoPreview(objectUrl);
+        return () => URL.revokeObjectURL(objectUrl);
+    }, [form.logo]);
 
     const facultyKeys = useMemo(() => Object.keys(UVT_FACULTY_STUDY_YEARS || {}), []);
     const hasSpecificFaculty = !!form.restriction_faculty && form.restriction_faculty !== ALL_UVT_VALUE;
@@ -157,6 +246,12 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
         }));
     };
 
+    const selectedCoordinatorId = form.use_current_user_as_owner
+        ? (currentUser?.id ? String(currentUser.id) : '')
+        : form.owner;
+
+    const selectedCoordinator = coordinatorOptions.find((option) => String(option.id) === String(selectedCoordinatorId));
+
     const handleCreate = async () => {
         const name = (form.name || '').trim();
         const slug = buildSlug(name);
@@ -168,6 +263,11 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
 
         if (!slug) {
             setError('Name must contain at least one letter or digit.');
+            return;
+        }
+
+        if (!selectedCoordinatorId) {
+            setError('Choose a call coordinator or use the current user as coordinator.');
             return;
         }
 
@@ -209,30 +309,34 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
             }
         }
 
-        const payload = {
-            name,
-            slug,
-            restrict_end_date: !!form.restrict_end_date,
-            fixed_end_date: form.restrict_end_date ? (form.fixed_end_date || null) : null,
-            application_mode: form.application_mode,
-            submission_policy: form.submission_policy,
-            acceptance_deadline_hours: form.enable_acceptance_deadline ? Number(form.acceptance_deadline_hours) : null,
-            max_confirm_acceptance_projects: multipleSubmissionsActive && form.enable_max_confirm_projects ? Number(form.max_confirm_acceptance_projects) : null,
-            max_applications_per_applicant: form.enable_max_applications_per_applicant ? Number(form.max_applications_per_applicant) : null,
-            team_size_restrictions: teamApplicationsAllowed && !!form.enable_team_size_restrictions,
-            min_team_size: teamApplicationsAllowed && form.enable_team_size_restrictions ? Number(form.min_team_size) : null,
-            max_team_size: teamApplicationsAllowed && form.enable_team_size_restrictions ? Number(form.max_team_size) : null,
-            restriction_faculty: form.restriction_faculty || null,
-            restriction_study_type: hasSpecificFaculty ? (form.restriction_study_type || null) : null,
-            restriction_specializations: hasSpecificFaculty ? (form.restriction_specializations || []) : [],
-            restriction_study_years: hasSpecificFaculty ? (form.restriction_study_years || []).map(String) : [],
-        };
+        const payload = new FormData();
+        payload.append('name', name);
+        payload.append('slug', slug);
+        payload.append('description', form.description || '');
+        payload.append('learning_outcomes', form.learning_outcomes || '');
+        payload.append('owner', selectedCoordinatorId);
+        payload.append('restrict_end_date', String(!!form.restrict_end_date));
+        payload.append('fixed_end_date', form.restrict_end_date ? (form.fixed_end_date || '') : '');
+        payload.append('application_mode', form.application_mode);
+        payload.append('submission_policy', form.submission_policy);
+        payload.append('acceptance_deadline_hours', form.enable_acceptance_deadline ? String(Number(form.acceptance_deadline_hours)) : '');
+        payload.append('max_confirm_acceptance_projects', multipleSubmissionsActive && form.enable_max_confirm_projects ? String(Number(form.max_confirm_acceptance_projects)) : '');
+        payload.append('max_applications_per_applicant', form.enable_max_applications_per_applicant ? String(Number(form.max_applications_per_applicant)) : '');
+        payload.append('team_size_restrictions', String(teamApplicationsAllowed && !!form.enable_team_size_restrictions));
+        payload.append('min_team_size', teamApplicationsAllowed && form.enable_team_size_restrictions ? String(Number(form.min_team_size)) : '');
+        payload.append('max_team_size', teamApplicationsAllowed && form.enable_team_size_restrictions ? String(Number(form.max_team_size)) : '');
+        payload.append('restriction_faculty', form.restriction_faculty || '');
+        payload.append('restriction_study_type', hasSpecificFaculty ? (form.restriction_study_type || '') : '');
+        payload.append('restriction_specializations', JSON.stringify(hasSpecificFaculty ? (form.restriction_specializations || []) : []));
+        payload.append('restriction_study_years', JSON.stringify(hasSpecificFaculty ? (form.restriction_study_years || []).map(String) : []));
+        if (form.logo instanceof File) {
+            payload.append('logo', form.logo);
+        }
 
         try {
             const response = await authFetch('/posts/uvt-categories/admin/', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
+                body: payload,
             });
 
             if (!response.ok) {
@@ -382,9 +486,6 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
                             <Typography variant="h4" sx={{ color: 'white', fontWeight: 700, fontSize: { xs: '1.5rem', sm: '1.9rem' } }}>
                                 Create Call
                             </Typography>
-                            <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.68)', mt: 0.75, maxWidth: 760 }}>
-                                Configure the call name, workflow constraints, and UVT restrictions in the same visual shell as challenge creation.
-                            </Typography>
                         </Box>
 
                         <Box sx={{ flex: 1, overflowY: 'auto', px: { xs: 2, sm: 4 }, py: 3 }}>
@@ -396,10 +497,53 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
                                         Basics
                                     </Typography>
                                     <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.62)', mb: 2 }}>
-                                        Define the call identity and timeline constraints first.
+                                        Define the call identity, coordinator, branding, and timeline constraints first.
                                     </Typography>
                                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                                         <TextField autoFocus fullWidth label="Call name" value={form.name} onChange={(event) => handleFieldChange('name', event.target.value)} sx={shellFieldSx} />
+                                        <TextField fullWidth multiline minRows={3} label="Call description" value={form.description} onChange={(event) => handleFieldChange('description', event.target.value)} sx={shellFieldSx} />
+                                        <TextField fullWidth multiline minRows={3} label="Learning outcomes (optional)" value={form.learning_outcomes} onChange={(event) => handleFieldChange('learning_outcomes', event.target.value)} helperText="List the expected skills, knowledge, or outcomes for participants." sx={shellFieldSx} />
+                                        <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 2, alignItems: { xs: 'stretch', sm: 'center' } }}>
+                                            <Button component="label" variant="outlined" sx={{ alignSelf: { xs: 'stretch', sm: 'flex-start' }, borderColor: 'rgba(255,255,255,0.2)', color: 'white' }}>
+                                                {form.logo ? 'Replace call logo' : 'Upload call logo'}
+                                                <input hidden accept="image/*" type="file" onChange={(event) => handleFieldChange('logo', event.target.files?.[0] || null)} />
+                                            </Button>
+                                            {form.logo && (
+                                                <Button variant="text" onClick={() => handleFieldChange('logo', null)} sx={{ color: 'rgba(255,255,255,0.76)', alignSelf: 'center' }}>
+                                                    Remove logo
+                                                </Button>
+                                            )}
+                                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0 }}>
+                                                {logoPreview ? (
+                                                    <Avatar src={logoPreview} alt="Call logo preview" variant="rounded" sx={{ width: 48, height: 48, bgcolor: 'rgba(255,255,255,0.08)' }} />
+                                                ) : (
+                                                    <Avatar variant="rounded" sx={{ width: 48, height: 48, bgcolor: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.62)' }}>
+                                                        C
+                                                    </Avatar>
+                                                )}
+                                                <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.62)', minWidth: 0 }}>
+                                                    {form.logo?.name || 'The logo will be shown on the call card.'}
+                                                </Typography>
+                                            </Box>
+                                        </Box>
+                                        <FormControlLabel control={<Switch checked={!!form.use_current_user_as_owner} onChange={(event) => handleFieldChange('use_current_user_as_owner', event.target.checked)} />} label="I am the coordinator" sx={{ color: 'rgba(255,255,255,0.88)' }} />
+                                        {!form.use_current_user_as_owner && (
+                                            <FormControl fullWidth size="small" sx={shellFieldSx}>
+                                                <InputLabel>Call coordinator</InputLabel>
+                                                <Select label="Call coordinator" value={form.owner} onChange={(event) => handleFieldChange('owner', event.target.value)} MenuProps={shellSelectMenuProps} disabled={loadingCoordinators}>
+                                                    {coordinatorOptions.map((option) => (
+                                                        <MenuItem key={option.id} value={String(option.id)}>
+                                                            {option.full_name}{option.email ? ` (${option.email})` : ''}
+                                                        </MenuItem>
+                                                    ))}
+                                                </Select>
+                                            </FormControl>
+                                        )}
+                                        {selectedCoordinator && (
+                                            <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.56)' }}>
+                                                Coordinator: {selectedCoordinator.full_name}{selectedCoordinator.email ? ` • ${selectedCoordinator.email}` : ''}
+                                            </Typography>
+                                        )}
                                         <FormControlLabel control={<Switch checked={!!form.restrict_end_date} onChange={(event) => handleFieldChange('restrict_end_date', event.target.checked)} />} label="Restrict end date" sx={{ color: 'rgba(255,255,255,0.88)' }} />
                                         {form.restrict_end_date && (
                                             <TextField fullWidth type="date" label="Fixed end date" value={form.fixed_end_date} onChange={(event) => handleFieldChange('fixed_end_date', event.target.value)} InputLabelProps={{ shrink: true }} sx={shellFieldSx} />

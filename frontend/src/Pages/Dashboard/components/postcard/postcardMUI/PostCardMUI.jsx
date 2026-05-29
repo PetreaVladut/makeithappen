@@ -10,7 +10,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import ProjectWizard from "./StepForm/ProjectWizard";
 import PreviewDialog from "./PreviewDialog";
 
-const PostCardMUI = ({ onSubmit }) => {
+const PostCardMUI = ({ onSubmit, initialData }) => {
     const [isOpen, setIsOpen] = useState(true);
     const [isPreviewOpen, setIsPreviewOpen] = useState(false);
     const [formData, setFormData] = useState({});
@@ -74,6 +74,7 @@ const PostCardMUI = ({ onSubmit }) => {
 
 
                     <ProjectWizard
+                        initialData={initialData}
                         onSubmit={(result) => {
                             if (result === null) {
                                 setIsOpen(false);

@@ -28,7 +28,7 @@ const ALL_STEPS = {
     SUCCESS: { label: "Success", tooltip: "Submission complete" }
 };
 
-const ProjectWizard = ({ onSubmit, onPreview }) => {
+const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
     const [currentStep, setCurrentStep] = useState(0);
     const [isSubmitted, setIsSubmitted] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -38,6 +38,7 @@ const ProjectWizard = ({ onSubmit, onPreview }) => {
         documents: [],
         initiators: [],  // List of available initiators for delegate role
         posted_on_behalf_of: null,  // Selected initiator ID for delegation
+        ...(initialData || {}),
     });
     const [errors, setErrors] = useState({});
     const [backendErrors, setBackendErrors] = useState(null);

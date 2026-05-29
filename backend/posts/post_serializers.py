@@ -12,10 +12,18 @@ from posts.models import IdeaPost, Industry, Team, TeamMember, Call
 
 
 class CallSerializer(serializers.ModelSerializer):
+    logo_url = serializers.SerializerMethodField()
+    owner_name = serializers.SerializerMethodField()
+
     class Meta:
         model = Call
         fields = [
             'id', 'name', 'slug', 'order',
+            'description',
+            'logo_url',
+            'learning_outcomes',
+            'owner',
+            'owner_name',
             'restrict_end_date', 'fixed_end_date',
             'restriction_faculty', 'restriction_study_type',
             'restriction_specializations', 'restriction_study_years',
@@ -30,6 +38,24 @@ class CallSerializer(serializers.ModelSerializer):
             'min_team_size',
             'max_team_size',
         ]
+
+    def get_logo_url(self, instance):
+        logo = getattr(instance, 'logo', None)
+        if not logo:
+            return None
+        try:
+            url = logo.url
+        except Exception:
+            return None
+        request = self.context.get('request')
+        return request.build_absolute_uri(url) if request else url
+
+    def get_owner_name(self, instance):
+        owner = getattr(instance, 'owner', None)
+        if not owner:
+            return None
+        full_name = f"{(owner.first_name or '').strip()} {(owner.last_name or '').strip()}".strip()
+        return full_name or owner.username
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

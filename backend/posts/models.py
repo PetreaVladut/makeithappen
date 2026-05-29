@@ -119,6 +119,8 @@ class Call(models.Model):
     slug = models.SlugField(max_length=100, unique=True)
     order = models.PositiveIntegerField(default=0, help_text="Display order; lower = first")
     description = models.TextField(blank=True, default='', help_text="Description of this call")
+    logo = models.FileField(upload_to='call_logos/', null=True, blank=True)
+    learning_outcomes = models.TextField(blank=True, default='', help_text="Optional learning outcomes for this call")
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

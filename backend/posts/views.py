@@ -79,6 +79,40 @@ def _user_faculties_normalized(profile):
     return out
 
 
+def _eligible_call_coordinators():
+    return User.objects.filter(profile__role__in=['initiator', 'admin', 'call_owner']).distinct()
+
+
+def _resolve_call_owner(raw_owner, fallback_user):
+    if raw_owner in (None, ''):
+        return fallback_user
+    try:
+        owner_id = int(raw_owner)
+    except (TypeError, ValueError):
+        return None
+    return _eligible_call_coordinators().filter(id=owner_id).first()
+
+
+def _as_bool(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in {'1', 'true', 'yes', 'on'}
+    return bool(value)
+
+
+def _as_list(value):
+    if isinstance(value, list):
+        return value
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except (TypeError, ValueError):
+            return []
+        return parsed if isinstance(parsed, list) else []
+    return []
+
+
 def _user_has_any_academic_info(profile):
     """True if profile has at least one Academic Information detail (faculty, study type, program, specialization, year, or other_contexts)."""
     if not profile:
@@ -1004,10 +1038,15 @@ def admin_calls(request):
         return Response({"error": "You do not have permission to create calls."}, status=status.HTTP_403_FORBIDDEN)
     if request.method == 'GET':
         categories = Call.objects.all().order_by('order', 'name') if can_view_all else Call.objects.filter(owner=request.user).order_by('order', 'name')
-        return Response(CallSerializer(categories, many=True, context={'include_allowed_apply_emails': True}).data)
+        return Response(CallSerializer(categories, many=True, context={'include_allowed_apply_emails': True, 'request': request}).data)
     # POST
     name = (request.data.get('name') or '').strip()
     slug = (request.data.get('slug') or (name and name.lower().replace(' ', '-').replace('/', '-')[:100]) or '').strip().lower()
+    description = (request.data.get('description') or '').strip()
+    learning_outcomes = (request.data.get('learning_outcomes') or '').strip()
+    owner = _resolve_call_owner(request.data.get('owner'), request.user)
+    if owner is None:
+        return Response({"error": "Invalid call coordinator."}, status=status.HTTP_400_BAD_REQUEST)
     if not name or not slug:
         return Response({"error": "Name is required."}, status=status.HTTP_400_BAD_REQUEST)
     if Call.objects.filter(slug=slug).exists():
@@ -1019,12 +1058,12 @@ def admin_calls(request):
     if not has_specific_faculty:
         restriction_study_type = None
 
-    raw_specializations = request.data.get('restriction_specializations')
+    raw_specializations = _as_list(request.data.get('restriction_specializations'))
     restriction_specializations = []
     if has_specific_faculty and isinstance(raw_specializations, list):
         restriction_specializations = [str(value).strip() for value in raw_specializations if str(value).strip()]
 
-    raw_study_years = request.data.get('restriction_study_years')
+    raw_study_years = _as_list(request.data.get('restriction_study_years'))
     restriction_study_years = []
     if has_specific_faculty and isinstance(raw_study_years, list):
         restriction_study_years = [str(value).strip() for value in raw_study_years if str(value).strip()]
@@ -1033,7 +1072,7 @@ def admin_calls(request):
     if submission_policy not in dict(Call.SUBMISSION_POLICY_CHOICES):
         return Response({"error": "Invalid submission policy."}, status=status.HTTP_400_BAD_REQUEST)
 
-    restrict_end_date = bool(request.data.get('restrict_end_date'))
+    restrict_end_date = _as_bool(request.data.get('restrict_end_date'))
     fixed_end_date = request.data.get('fixed_end_date')
     if not restrict_end_date:
         fixed_end_date = None
@@ -1057,7 +1096,7 @@ def admin_calls(request):
     max_applications_per_applicant = request.data.get('max_applications_per_applicant')
     max_applications_per_applicant = int(max_applications_per_applicant) if max_applications_per_applicant not in (None, '') else None
 
-    team_size_restrictions = bool(request.data.get('team_size_restrictions')) and application_mode in ('both', 'team_only')
+    team_size_restrictions = _as_bool(request.data.get('team_size_restrictions')) and application_mode in ('both', 'team_only')
     min_team_size = request.data.get('min_team_size')
     max_team_size = request.data.get('max_team_size')
     min_team_size = int(min_team_size) if team_size_restrictions and min_team_size not in (None, '') else None
@@ -1073,7 +1112,10 @@ def admin_calls(request):
         name=name,
         slug=slug,
         order=max_order + 1,
-        owner=request.user,
+        description=description,
+        learning_outcomes=learning_outcomes,
+        owner=owner,
+        logo=request.data.get('logo') or None,
         restrict_end_date=restrict_end_date,
         fixed_end_date=fixed_end_date,
         restriction_faculty=restriction_faculty,
@@ -1114,15 +1156,30 @@ def admin_call_detail(request, category_id):
     order = request.data.get('order')
     if name is not None:
         cat.name = name.strip()
+    if 'description' in request.data:
+        cat.description = (request.data.get('description') or '').strip()
+    if 'learning_outcomes' in request.data:
+        cat.learning_outcomes = (request.data.get('learning_outcomes') or '').strip()
     if slug is not None:
         cat.slug = slug.strip().lower()
         if Call.objects.filter(slug=cat.slug).exclude(id=cat.id).exists():
             return Response({"error": "A category with this slug already exists."}, status=status.HTTP_400_BAD_REQUEST)
     if order is not None:
         cat.order = int(order)
+    if 'owner' in request.data:
+        owner = _resolve_call_owner(request.data.get('owner'), request.user)
+        if owner is None:
+            return Response({"error": "Invalid call coordinator."}, status=status.HTTP_400_BAD_REQUEST)
+        cat.owner = owner
+    if 'clear_logo' in request.data and bool(request.data.get('clear_logo')):
+        if cat.logo:
+            cat.logo.delete(save=False)
+        cat.logo = None
+    if 'logo' in request.data:
+        cat.logo = request.data.get('logo') or None
     # Category settings
     if 'restrict_end_date' in request.data:
-        cat.restrict_end_date = bool(request.data['restrict_end_date'])
+        cat.restrict_end_date = _as_bool(request.data['restrict_end_date'])
     if 'fixed_end_date' in request.data:
         from datetime import datetime
         val = request.data['fixed_end_date']
@@ -1137,10 +1194,10 @@ def admin_call_detail(request, category_id):
     if 'restriction_study_type' in request.data:
         cat.restriction_study_type = (request.data['restriction_study_type'] or '').strip() or None
     if 'restriction_specializations' in request.data:
-        v = request.data['restriction_specializations']
+        v = _as_list(request.data['restriction_specializations'])
         cat.restriction_specializations = list(v) if isinstance(v, list) else []
     if 'restriction_study_years' in request.data:
-        v = request.data['restriction_study_years']
+        v = _as_list(request.data['restriction_study_years'])
         cat.restriction_study_years = [str(x) for x in v] if isinstance(v, list) else []
     if 'application_mode' in request.data:
         mode = request.data.get('application_mode')
@@ -1151,9 +1208,9 @@ def admin_call_detail(request, category_id):
         if policy in dict(Call.SUBMISSION_POLICY_CHOICES):
             cat.submission_policy = policy
     if 'allow_initiator_modify_restrictions' in request.data:
-        cat.allow_initiator_modify_restrictions = bool(request.data['allow_initiator_modify_restrictions'])
+        cat.allow_initiator_modify_restrictions = _as_bool(request.data['allow_initiator_modify_restrictions'])
     if 'allowed_apply_emails' in request.data:
-        v = request.data['allowed_apply_emails']
+        v = _as_list(request.data['allowed_apply_emails'])
         cat.allowed_apply_emails = [str(x).strip() for x in v] if isinstance(v, list) else []
     if 'acceptance_deadline_hours' in request.data:
         v = request.data['acceptance_deadline_hours']
@@ -1166,7 +1223,7 @@ def admin_call_detail(request, category_id):
         cat.max_applications_per_applicant = int(v) if v not in (None, '') else None
     # Team size restrictions for team applications
     if 'team_size_restrictions' in request.data:
-        cat.team_size_restrictions = bool(request.data['team_size_restrictions'])
+        cat.team_size_restrictions = _as_bool(request.data['team_size_restrictions'])
     if 'min_team_size' in request.data:
         v = request.data['min_team_size']
         cat.min_team_size = int(v) if v not in (None, '') else None
@@ -1205,7 +1262,7 @@ def admin_call_detail(request, category_id):
             data_inceput__lte=cat.fixed_end_date
         ).update(data_final=cat.fixed_end_date)
 
-    return Response(CallSerializer(cat, context={'include_allowed_apply_emails': True}).data)
+    return Response(CallSerializer(cat, context={'include_allowed_apply_emails': True, 'request': request}).data)
 
 
 @api_view(['POST'])

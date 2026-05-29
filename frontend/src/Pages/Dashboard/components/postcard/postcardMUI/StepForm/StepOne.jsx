@@ -381,7 +381,7 @@ const StepOne = ({ data, setData, errors, userRole, userPermissions = [], isEdit
                                     <Box sx={{ p: 1, flexShrink: 0, borderBottom: "1px solid rgba(255,255,255,0.12)" }}>
                                         <TextField
                                             size="small"
-                                            placeholder="Search category..."
+                                            placeholder="Search call..."
                                             value={categorySearch}
                                             onChange={(e) => setCategorySearch(e.target.value)}
                                             onKeyDown={(e) => e.stopPropagation()}
@@ -412,7 +412,7 @@ const StepOne = ({ data, setData, errors, userRole, userPermissions = [], isEdit
                                     >
                                         {filtered.length === 0 ? (
                                             <ListItemButton disabled>
-                                                <Typography variant="body2" color="rgba(255,255,255,0.5)">No category matches</Typography>
+                                                <Typography variant="body2" color="rgba(255,255,255,0.5)">No call matches</Typography>
                                             </ListItemButton>
                                         ) : (
                                             filtered.map((opt) => (
