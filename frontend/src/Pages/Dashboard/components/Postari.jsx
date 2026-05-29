@@ -1172,16 +1172,35 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                             </Box>
                         );
                     })()}
-                    {/* UVT collective, no restrictions: open to all UVT students */}
+                    {/* Parent call without project-level restrictions: reflect the call-level eligibility */}
                     {hasParentCall(post) && (!post.uvt_restrictions || (Array.isArray(post.uvt_restrictions) && post.uvt_restrictions.length === 0)) && (
                         <Box sx={{ mb: 3, p: 2, bgcolor: 'rgba(33, 150, 243, 0.1)', borderRadius: 2, border: '1px solid rgba(33, 150, 243, 0.3)', textAlign: 'left' }}>
                             <Typography variant="subtitle1" fontWeight="bold" color="primary.light" mb={1} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                 <School sx={{ fontSize: 20 }} />
                                 Eligibility
                             </Typography>
-                            <Typography variant="body2" color="rgba(255,255,255,0.9)">
-                                This project is open to all UVT students, regardless of specialization or year.
-                            </Typography>
+                            {(() => {
+                                const categoryFaculty = (post.uvt_category_details?.restriction_faculty || '').trim();
+                                if (!categoryFaculty) {
+                                    return (
+                                        <Typography variant="body2" color="rgba(255,255,255,0.9)">
+                                            This project has no eligibility restrictions.
+                                        </Typography>
+                                    );
+                                }
+                                if (categoryFaculty.toUpperCase() === 'ALL_UVT') {
+                                    return (
+                                        <Typography variant="body2" color="rgba(255,255,255,0.9)">
+                                            This project is open to all UVT students, regardless of specialization or year.
+                                        </Typography>
+                                    );
+                                }
+                                return (
+                                    <Typography variant="body2" color="rgba(255,255,255,0.9)">
+                                        This project follows the parent call restriction for {getFacultyLabel(categoryFaculty)}.
+                                    </Typography>
+                                );
+                            })()}
                         </Box>
                     )}
 

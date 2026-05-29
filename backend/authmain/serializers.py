@@ -1,4 +1,5 @@
 from django.contrib.auth import authenticate
+from django.utils import timezone
 from rest_framework import serializers
 from django.contrib.auth.models import User
 from authmain.models import UserProfile, Institution
@@ -22,10 +23,100 @@ class UserSerializer(serializers.ModelSerializer):
     other_contexts = serializers.SerializerMethodField()
     esco_skills = serializers.SerializerMethodField()
     permissions = serializers.SerializerMethodField()
+    participation_history = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'permissions', 'faculty', 'university', 'cv_url', 'phone', 'position', 'needs_role_selection', 'sso', 'study_type', 'study_program', 'specialization', 'study_year', 'other_contexts', 'esco_skills']
+        fields = ['id', 'username', 'email', 'first_name', 'last_name', 'role', 'permissions', 'faculty', 'university', 'cv_url', 'phone', 'position', 'needs_role_selection', 'sso', 'study_type', 'study_program', 'specialization', 'study_year', 'other_contexts', 'esco_skills', 'participation_history']
+
+    @staticmethod
+    def _display_name(user):
+        if not user:
+            return None
+        full_name = f"{(user.first_name or '').strip()} {(user.last_name or '').strip()}".strip()
+        return full_name or user.username
+
+    def _coordinator_name(self, idea_post):
+        coordinator = getattr(idea_post, 'posted_on_behalf_of', None) or getattr(idea_post, 'user', None)
+        return self._display_name(coordinator)
+
+    @staticmethod
+    def _call_name(idea_post):
+        parent_call = getattr(idea_post, 'uvt_category', None)
+        return getattr(parent_call, 'name', None)
+
+    @staticmethod
+    def _challenge_category(idea_post):
+        industry = getattr(idea_post, 'industrie', None)
+        return getattr(industry, 'label', None)
+
+    def _individual_history_items(self, obj, today):
+        from applications.models import IdeaApplication
+
+        applications = (
+            IdeaApplication.objects.filter(
+                user=obj,
+                status='confirmed',
+                idea_post__data_final__lt=today,
+            )
+            .select_related('idea_post', 'idea_post__user', 'idea_post__posted_on_behalf_of', 'idea_post__uvt_category', 'idea_post__industrie')
+            .order_by('-idea_post__data_final', '-applied_at')
+        )
+
+        return [
+            {
+                'project_id': app.idea_post_id,
+                'project_name': app.idea_post.nume,
+                'application_type': 'individual',
+                'team_name': None,
+                'coordinator_name': self._coordinator_name(app.idea_post),
+                'call_name': self._call_name(app.idea_post),
+                'challenge_category': self._challenge_category(app.idea_post),
+                'participated_at': app.accepted_at.isoformat() if app.accepted_at else app.applied_at.isoformat() if app.applied_at else None,
+                'completed_at': app.idea_post.data_final.isoformat() if app.idea_post.data_final else None,
+            }
+            for app in applications
+        ]
+
+    def _team_history_items(self, obj, today):
+        from applications.models import TeamApplication, TeamApplicationLeftMember
+        from posts.models import TeamMember
+
+        current_team_ids = list(TeamMember.objects.filter(user=obj).values_list('team_id', flat=True))
+        former_team_ids = list(TeamApplicationLeftMember.objects.filter(user=obj).values_list('team_id', flat=True))
+        team_ids = set(current_team_ids + former_team_ids)
+        if not team_ids:
+            return []
+
+        applications = (
+            TeamApplication.objects.filter(
+                team_id__in=team_ids,
+                status='confirmed',
+                idea_post__data_final__lt=today,
+            )
+            .select_related('team', 'idea_post', 'idea_post__user', 'idea_post__posted_on_behalf_of', 'idea_post__uvt_category', 'idea_post__industrie')
+            .order_by('-idea_post__data_final', '-applied_at')
+        )
+
+        seen = set()
+        items = []
+        for app in applications:
+            key = (app.idea_post_id, app.team_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            items.append({
+                'project_id': app.idea_post_id,
+                'project_name': app.idea_post.nume,
+                'application_type': 'team',
+                'team_name': app.team.name,
+                'coordinator_name': self._coordinator_name(app.idea_post),
+                'call_name': self._call_name(app.idea_post),
+                'challenge_category': self._challenge_category(app.idea_post),
+                'participated_at': app.accepted_at.isoformat() if app.accepted_at else app.applied_at.isoformat() if app.applied_at else None,
+                'completed_at': app.idea_post.data_final.isoformat() if app.idea_post.data_final else None,
+            })
+        return items
 
     def get_role(self, obj):
         return obj.profile.role if hasattr(obj, 'profile') else None
@@ -89,6 +180,12 @@ class UserSerializer(serializers.ModelSerializer):
         if hasattr(obj, 'profile'):
             return obj.profile.esco_skills or []
         return []
+
+    def get_participation_history(self, obj):
+        today = timezone.now().date()
+        items = self._individual_history_items(obj, today) + self._team_history_items(obj, today)
+        items.sort(key=lambda item: (item.get('completed_at') or '', item.get('participated_at') or ''), reverse=True)
+        return items
 
 
 # Pentru vizualizarea profilului public al unui utilizator

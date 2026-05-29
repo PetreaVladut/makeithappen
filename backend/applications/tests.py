@@ -7,6 +7,7 @@ from django.utils.timezone import now
 from rest_framework.test import APIClient
 
 from applications.models import IdeaApplication, Notification, ProjectFeedback, TeamApplication
+from applications.views import check_can_apply_to_uvt_idea
 from authmain.access import ensure_role_groups
 from posts.models import Call, IdeaPost, Industry, Team, TeamMember
 
@@ -166,3 +167,44 @@ class ProjectFeedbackTests(TestCase):
 		self.assertEqual(response.status_code, 200, response.data)
 		self.assertFalse(response.data['submitted'])
 		self.assertEqual(response.data['application_type'], 'team')
+
+
+class CallRestrictionSemanticsTests(TestCase):
+	def setUp(self):
+		ensure_role_groups()
+		self.industry = Industry.objects.create(id=3, code='biz', label='Business')
+		self.owner = User.objects.create_user(username='call-owner-open', password='test-pass-123')
+		self.non_uvt_user = User.objects.create_user(username='external-user', email='external@example.com', password='test-pass-123')
+
+	def _create_idea(self, slug, call, restrictions=None):
+		today = now().date()
+		return IdeaPost.objects.create(
+			user=self.owner,
+			nume=f'Idea for {slug}',
+			industrie=self.industry,
+			descriere='Test description',
+			data_inceput=today,
+			data_final=today + timedelta(days=10),
+			nr_max_de_utilizatori=3,
+			isPending=False,
+			uvt_category=call,
+			uvt_restrictions=restrictions or [],
+		)
+
+	def test_call_without_restriction_is_not_uvt_only(self):
+		open_call = Call.objects.create(name='Open Call', slug='open-call', owner=self.owner)
+		idea = self._create_idea('open-call', open_call)
+
+		can_apply, error = check_can_apply_to_uvt_idea(self.non_uvt_user, idea)
+
+		self.assertTrue(can_apply)
+		self.assertIsNone(error)
+
+	def test_all_uvt_call_still_blocks_non_uvt_user(self):
+		all_uvt_call = Call.objects.create(name='All UVT Call', slug='all-uvt-call', owner=self.owner, restriction_faculty='ALL_UVT')
+		idea = self._create_idea('all-uvt-call', all_uvt_call)
+
+		can_apply, error = check_can_apply_to_uvt_idea(self.non_uvt_user, idea)
+
+		self.assertFalse(can_apply)
+		self.assertEqual(error, 'This project is exclusively for students from West University of Timisoara.')

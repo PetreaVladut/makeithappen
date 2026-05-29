@@ -67,7 +67,12 @@ export default function ProjectDetailsContent({ project, onRelatedClick, readOnl
                 )}
                 {(project.uvt_category_details || project.uvt_category) && (() => {
                     const restrictions = Array.isArray(project.uvt_restrictions) ? project.uvt_restrictions : (project.uvt_restrictions && typeof project.uvt_restrictions === 'object' ? [project.uvt_restrictions] : []);
-                    if (restrictions.length === 0) return <DetailRow label="UVT eligibility" value="All UVT students" />;
+                    if (restrictions.length === 0) {
+                        const categoryFaculty = (project.uvt_category_details?.restriction_faculty || project.uvt_category?.restriction_faculty || '').trim();
+                        if (!categoryFaculty) return <DetailRow label="UVT eligibility" value="No restriction" />;
+                        if (categoryFaculty.toUpperCase() === 'ALL_UVT') return <DetailRow label="UVT eligibility" value="All UVT students" />;
+                        return <DetailRow label="UVT eligibility" value={categoryFaculty} />;
+                    }
                     return (
                         <Box sx={{ mt: 1 }}>
                             <Typography variant="subtitle2" color="text.secondary" gutterBottom>UVT eligibility (set by initiator)</Typography>

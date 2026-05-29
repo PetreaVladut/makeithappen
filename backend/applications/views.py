@@ -263,9 +263,21 @@ def check_can_apply_to_uvt_idea(user, idea):
     """
     if not _idea_has_parent_call(idea):
         return True, None
+    category = getattr(idea, 'uvt_category', None)
+    cat_faculty = (getattr(category, 'restriction_faculty', None) or '').strip()
+    has_post_restrictions = bool(_uvt_restrictions_list(getattr(idea, 'uvt_restrictions', None)))
     profile = getattr(user, 'profile', None)
+    user_email = (user.email or '').strip().lower()
+    if not user_email and getattr(user, 'username', None) and '@' in (user.username or ''):
+        user_email = (user.username or '').strip().lower()
+    raw_allowed = getattr(category, 'allowed_apply_emails', None) if category else None
+    if isinstance(raw_allowed, list):
+        cat_allowed_set = set((e or '').strip().lower() for e in raw_allowed if e)
+        if user_email and user_email in cat_allowed_set:
+            return True, None
+    requires_uvt_eligibility = bool(cat_faculty or has_post_restrictions)
     # Block initiators only if they do not have UVT academic context; those with context are eligible by faculty like students
-    if profile and profile.role == 'initiator' and not _has_uvt_academic_context(user, profile):
+    if requires_uvt_eligibility and profile and profile.role == 'initiator' and not _has_uvt_academic_context(user, profile):
         return False, "Initiators cannot apply to UVT Collective projects. You can apply to normal projects."
     # Same as frontend: allow either classic UVT identity (university/email) or initiator with full academic profile (faculty, study_type, study_program, specialization, study_year)
     is_uvt_student = (
@@ -273,19 +285,9 @@ def check_can_apply_to_uvt_idea(user, idea):
         or (user.email and (user.email or '').strip().lower().endswith('@e-uvt.ro'))
         or (profile and profile.role == 'initiator' and _has_uvt_academic_context(user, profile))
     )
-    if not is_uvt_student:
+    if requires_uvt_eligibility and not is_uvt_student:
         return False, "This project is exclusively for students from West University of Timisoara."
-    # Email in category's allowed_apply_emails → allowed regardless of faculty/spec/year
-    user_email = (user.email or '').strip().lower()
-    if not user_email and getattr(user, 'username', None) and '@' in (user.username or ''):
-        user_email = (user.username or '').strip().lower()
-    category = getattr(idea, 'uvt_category', None)
-    raw_allowed = getattr(category, 'allowed_apply_emails', None) if category else None
-    if isinstance(raw_allowed, list):
-        cat_allowed_set = set((e or '').strip().lower() for e in raw_allowed if e)
-        if user_email and user_email in cat_allowed_set:
-            return True, None
-    # Faculty/category visibility: same rules as uvt-collective list (faculty, ALL_UVT, null, or allowed_apply_emails)
+    # Faculty/category visibility: same rules as project visibility and post-level restrictions
     if not user_eligible_for_uvt_post(user, idea):
         return False, "This project is not open to your faculty."
     # If post has uvt_restrictions (faculty/spec/year), they must match (use same normalized list as visibility)

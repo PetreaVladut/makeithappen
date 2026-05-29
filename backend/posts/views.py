@@ -154,7 +154,8 @@ def _user_category_ids_with_active_applications(user):
 def user_eligible_for_uvt_post(user, post, profile=None):
     """
     Returns True if the user is allowed to see and apply to this UVT post.
-    Same rules as list visibility: allowed_apply_emails, or faculty match (main or other_contexts), or ALL_UVT / null.
+    Same rules as list visibility: allowed_apply_emails, explicit call-wide UVT restrictions,
+    or post-level faculty restrictions.
     Also returns True if the user already has an active application on this post.
     Post must have uvt_category loaded (select_related).
     """
@@ -170,11 +171,10 @@ def user_eligible_for_uvt_post(user, post, profile=None):
         cat_emails = list(raw_allowed) if isinstance(raw_allowed, list) else []
         if user_email and any((e or '').strip().lower() == user_email for e in cat_emails if e):
             return True
-    # 2) Post uvt_restrictions: if category has a specific faculty, post-level faculty must match (main or other_contexts)
+    # 2) Post uvt_restrictions: when present, faculty must match (main or other_contexts)
     cat_faculty_raw = (getattr(post.uvt_category, 'restriction_faculty', None) or '').strip() if post.uvt_category else ''
-    category_is_open = not cat_faculty_raw or str(cat_faculty_raw).upper() == 'ALL_UVT'
     restrictions_list = _uvt_restrictions_list(getattr(post, 'uvt_restrictions', None))
-    if restrictions_list and not category_is_open:
+    if restrictions_list:
         has_restriction_with_faculty = False
         for restriction in restrictions_list:
             res_faculty = restriction.get('faculty') or ''
@@ -186,10 +186,12 @@ def user_eligible_for_uvt_post(user, post, profile=None):
                 return True
         if has_restriction_with_faculty:
             return False
-    # 3) Category restriction_faculty: ALL_UVT or null/empty = open (show); else must match any of user's faculties
+    # 3) Category restriction_faculty: null/empty = unrestricted; ALL_UVT = UVT-wide; any other value = faculty-specific
     if post.uvt_category:
         cat_faculty = (getattr(post.uvt_category, 'restriction_faculty', None) or '').strip()
-        if not cat_faculty or str(cat_faculty).upper() == 'ALL_UVT':
+        if not cat_faculty:
+            return True
+        if str(cat_faculty).upper() == 'ALL_UVT':
             return True
         cat_faculty_norm = _normalize_faculty_for_match(cat_faculty)
         if cat_faculty_norm in user_faculties:

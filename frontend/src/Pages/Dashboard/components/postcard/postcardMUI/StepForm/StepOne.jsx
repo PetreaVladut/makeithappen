@@ -48,7 +48,8 @@ const getCategoryDisplayName = (category) => {
     const name = category?.name;
     if (!name) return name ?? "";
     const faculty = (category?.restriction_faculty || "").trim();
-    if (!faculty || faculty.toUpperCase() === "ALL_UVT") return `[UVT] ${name}`;
+    if (!faculty) return name;
+    if (faculty.toUpperCase() === "ALL_UVT") return `[UVT] ${name}`;
     const abbrev = UVT_FACULTY_ABBREVIATIONS[faculty];
     return abbrev ? `${abbrev} ${name}` : name;
 };
@@ -311,50 +312,6 @@ const StepOne = ({ data, setData, errors, userRole, userPermissions = [], isEdit
                         Share Your Project Idea
                         <RocketLaunchIcon sx={{ color: '#ff5722' }} />
                     </Typography>
-
-                    {/* Parent call selector */}
-                    {canManageCollectiveProjects && (
-                        <Box
-                            sx={{
-                                display: 'inline-flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                gap: 0.5,
-                                mt: 1.5,
-                                px: 2.5,
-                                py: 1.25,
-                                borderRadius: 2,
-                                bgcolor: hasSelectedParentCall ? 'rgba(61,170,74,0.15)' : 'rgba(33,150,243,0.08)',
-                                border: hasSelectedParentCall ? '1px solid rgba(61,170,74,0.4)' : '1px solid rgba(33,150,243,0.25)',
-                                transition: 'all 0.25s ease',
-                            }}
-                        >
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                                <SchoolIcon sx={{ fontSize: 20, color: hasSelectedParentCall ? '#81c784' : '#64b5f6', transition: 'color 0.2s ease' }} />
-                                <Typography
-                                    variant="subtitle2"
-                                    sx={{
-                                        color: hasSelectedParentCall ? '#81c784' : '#90caf9',
-                                        fontWeight: 700,
-                                        fontSize: '0.95rem',
-                                        letterSpacing: 0.3,
-                                        transition: 'color 0.2s ease',
-                                    }}
-                                >
-                                    Parent Call
-                                </Typography>
-                            </Box>
-                            <Typography
-                                variant="caption"
-                                sx={{
-                                    color: 'rgba(255,255,255,0.5)',
-                                    fontSize: '0.75rem',
-                                }}
-                            >
-                                Optional. Link this project to a call so call rules and call views apply.
-                            </Typography>
-                        </Box>
-                    )}
 
                     {/* Parent call selector - scrollable list + search inside dropdown */}
                     {canManageCollectiveProjects && (() => {

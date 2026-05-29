@@ -56,7 +56,7 @@ const StepFacultyRestrictions = ({ data, setData, categorySettings }) => {
     const categorySpecsSet = Array.isArray(categorySettings?.restriction_specializations) && categorySettings.restriction_specializations.length > 0;
     const categoryYearsSet = Array.isArray(categorySettings?.restriction_study_years) && categorySettings.restriction_study_years.length > 0;
 
-    // ALL_UVT: force no restrictions, project available to all UVT students
+    // ALL_UVT: force no project-level overrides, project available to all UVT students
     useEffect(() => {
         if (!hasCategoryAllUvt) return;
         setData((prev) => {
@@ -630,7 +630,7 @@ const StepFacultyRestrictions = ({ data, setData, categorySettings }) => {
                         <Typography variant="caption" color="rgba(255,255,255,0.5)">
                             {hasCategoryAllUvt
                                 ? 'Set by category: this project is available to all UVT students.'
-                                : 'No restrictions added yet. The project will be available to ALL UVT students.'}
+                                : 'No restrictions added yet. This project is open to all applicants.'}
                         </Typography>
                     </Box>
                 )}

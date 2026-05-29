@@ -39,6 +39,7 @@ import SchoolIcon from "@mui/icons-material/School";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import ConfirmationNumberOutlinedIcon from "@mui/icons-material/ConfirmationNumberOutlined";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
 import CloseIcon from "@mui/icons-material/Close";
@@ -198,6 +199,7 @@ export default function ProfilePage() {
     specialization: "",
     study_year: "",
     sso: true,
+    participation_history: [],
   });
   const [cvFile, setCvFile] = React.useState(null);
   const [cvUrl, setCvUrl] = React.useState(null);
@@ -219,6 +221,9 @@ export default function ProfilePage() {
   const [escoSelectedOption, setEscoSelectedOption] = React.useState(null);
 
   const isEuvtUser = profileData.username?.endsWith("_euvt");
+  const participationHistory = Array.isArray(profileData.participation_history)
+    ? profileData.participation_history
+    : [];
   // Students with e-UVT imported data (specialization, year, program) cannot edit Institution/Company or Position
   const isStudentWithEuvtData =
     profileData.role === "student" &&
@@ -505,6 +510,13 @@ export default function ProfilePage() {
     };
     fetchMyTickets();
   }, [loading]);
+
+  const formatHistoryDate = React.useCallback((value) => {
+    if (!value) return "Date unavailable";
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return "Date unavailable";
+    return parsed.toLocaleDateString();
+  }, []);
 
   if (loading) {
     return (
@@ -1100,6 +1112,93 @@ export default function ProfilePage() {
             </Stack>
           </Stack>
         </Card>
+
+        {profileData.role === "student" && (
+          <Card
+            sx={{
+              p: { xs: 2, sm: 3 },
+              transition: "all 0.3s ease",
+              "&:hover": { boxShadow: theme.shadows[8] },
+              bgcolor:
+                theme.palette.mode === "dark"
+                  ? "background.paper"
+                  : "background.default",
+            }}
+          >
+            <Stack direction="row" alignItems="center" spacing={1} mb={2}>
+              <HistoryOutlinedIcon color="primary" />
+              <Typography variant="h6" color="text.primary">
+                Challenge history
+              </Typography>
+            </Stack>
+            <Divider sx={{ mb: 2 }} />
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+              Past challenges you participated in, including the coordinator for each one.
+            </Typography>
+
+            {participationHistory.length === 0 ? (
+              <Typography variant="body2" color="text.secondary">
+                No past challenge participation yet.
+              </Typography>
+            ) : (
+              <Stack spacing={1.5}>
+                {participationHistory.map((item, index) => (
+                  <Box
+                    key={`${item.project_id}-${item.application_type}-${item.team_name || "solo"}-${index}`}
+                    sx={{
+                      p: 2,
+                      borderRadius: 2,
+                      border: `1px solid ${theme.palette.divider}`,
+                      bgcolor: theme.palette.mode === "dark" ? "rgba(255,255,255,0.03)" : "grey.50",
+                    }}
+                  >
+                    <Stack
+                      direction={{ xs: "column", sm: "row" }}
+                      justifyContent="space-between"
+                      spacing={1.5}
+                    >
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography variant="subtitle1" sx={{ fontWeight: 700, color: "text.primary" }}>
+                          {item.project_name}
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                          Coordinator: {item.coordinator_name || "Unavailable"}
+                        </Typography>
+                        {item.call_name && (
+                          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                            Call: {item.call_name}
+                          </Typography>
+                        )}
+                        {item.challenge_category && (
+                          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                            Category: {item.challenge_category}
+                          </Typography>
+                        )}
+                        {item.team_name && (
+                          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                            Team: {item.team_name}
+                          </Typography>
+                        )}
+                      </Box>
+
+                      <Stack alignItems={{ xs: "flex-start", sm: "flex-end" }} spacing={1}>
+                        <Chip
+                          size="small"
+                          color={item.application_type === "team" ? "secondary" : "primary"}
+                          variant="outlined"
+                          label={item.application_type === "team" ? "Team" : "Individual"}
+                        />
+                        <Typography variant="caption" color="text.secondary">
+                          Completed: {formatHistoryDate(item.completed_at)}
+                        </Typography>
+                      </Stack>
+                    </Stack>
+                  </Box>
+                ))}
+              </Stack>
+            )}
+          </Card>
+        )}
 
         {!profileData.sso && (
           <Card
