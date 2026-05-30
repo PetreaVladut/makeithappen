@@ -78,7 +78,6 @@ export default function AppAppBar({ showNavItems = true }) {
 
     const [open, setOpen] = React.useState(false);
     const [activeSection, setActiveSection] = React.useState('');
-    const [scrollProgress, setScrollProgress] = React.useState(0);
     const controls = useAnimation();
     const hideTimerRef = React.useRef(null);
     const [userData, setUserData] = React.useState(null);
@@ -104,13 +103,6 @@ export default function AppAppBar({ showNavItems = true }) {
         hideTimerRef.current = setTimeout(hideAppBar, 5000);
     };
 
-    const updateScrollProgress = () => {
-        const scrollTop = window.scrollY;
-        const docHeight = document.body.scrollHeight - window.innerHeight;
-        const scrolled = (scrollTop / docHeight) * 100;
-        setScrollProgress(scrolled);
-    };
-
     React.useEffect(() => {
         let lastScroll = window.scrollY;
         let ticking = false;
@@ -124,8 +116,6 @@ export default function AppAppBar({ showNavItems = true }) {
                         showAppBar();
                         startInactivityTimer();
                     }
-
-                    updateScrollProgress();
 
                     // Prevent highlight when at top
                     if (window.scrollY === 0) {
@@ -155,7 +145,6 @@ export default function AppAppBar({ showNavItems = true }) {
 
         window.addEventListener('scroll', onScroll, { passive: true });
         startInactivityTimer();
-        updateScrollProgress();
 
         return () => {
             window.removeEventListener('scroll', onScroll);
@@ -269,18 +258,6 @@ export default function AppAppBar({ showNavItems = true }) {
 
     return (
         <>
-            <Box
-                sx={{
-                    position: 'fixed',
-                    top: 0,
-                    left: 0,
-                    width: `${scrollProgress}%`,
-                    height: '4px',
-                    backgroundColor: 'primary.main',
-                    zIndex: 1500,
-                    transition: 'width 0.2s ease-out',
-                }}
-            />
             <motion.div animate={controls} initial={{ y: 0 }}>
                 <AppBar
                     position="fixed"

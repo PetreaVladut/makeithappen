@@ -4,7 +4,7 @@ import {
 } from '@mui/material';
 import { styled } from '@mui/material/styles';
 import { motion } from 'framer-motion';
-import uvtImage from '../../../Assets/uvt-sus.jpg';
+import uvtImage from '../../../Assets/uvt-sus.webp';
 import {Typewriter} from "react-simple-typewriter";
 // Particles removed for performance - was consuming too much RAM
 // import Particles from '@tsparticles/react';
