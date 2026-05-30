@@ -179,14 +179,55 @@ const RoleDetailsCard = styled(Box)({
 const rolesData = {
   student: {
     label: 'Student',
-    icon: <SchoolIcon sx={{ fontSize: 20, color: '#3b82f6' }} />,
+    icon: <SchoolIcon sx={{ fontSize: 50, color: '#3b82f6' }} />,
     description: 'As a Student, you can explore innovative projects, join teams, and contribute your skills to bring ideas to life. Connect with like-minded peers and gain valuable hands-on experience.'
   },
   initiator: {
     label: 'Initiator',
-    icon: <RocketLaunchIcon sx={{ fontSize: 20, color: '#f97316' }} />,
+    icon: <RocketLaunchIcon sx={{ fontSize: 50, color: '#f97316' }} />,
     description: 'As an Initiator, you can post your innovative ideas, form teams, and manage projects. You\'ll be able to review applications and build teams to bring your ideas to life.'
   }
+};
+
+const fieldLabels = {
+  first_name: 'First name',
+  last_name: 'Last name',
+  email: 'Email',
+  username: 'Username',
+  password: 'Password',
+  confirm_password: 'Confirm password',
+  role: 'Role',
+  university: 'Institution/Company',
+  position: 'Position',
+  phone: 'Phone',
+  recaptcha: 'reCAPTCHA',
+};
+
+const formatServerErrors = (detail, normalized) => {
+  const entries = Object.entries(normalized || {}).filter(([, value]) => Boolean(value));
+  if (!detail && entries.length === 0) {
+    return 'Sign-up failed. Please try again.';
+  }
+
+  return (
+    <Box>
+      <Typography component="div" sx={{ fontWeight: 600, mb: entries.length ? 0.75 : 0 }}>
+        {detail || 'Sign-up failed. Please correct the following fields:'}
+      </Typography>
+      {entries.length > 0 && (
+        <Box component="ul" sx={{ mt: 0, mb: 0, pl: 2.5 }}>
+          {entries.map(([field, value]) => (
+            <Box component="li" key={field} sx={{ mb: 0.25 }}>
+              <Typography component="span" sx={{ fontWeight: 600 }}>
+                {fieldLabels[field] || field}:
+              </Typography>{' '}
+              <Typography component="span">{String(value)}</Typography>
+            </Box>
+          ))}
+        </Box>
+      )}
+    </Box>
+  );
 };
 
 // Select Wrapper
@@ -290,6 +331,7 @@ const SocialButton = styled('button')({
 export default function SignUp() {
   const navigate = useNavigate();
   const { instance } = useMsal();
+  const recaptchaRef = React.useRef(null);
 
   const [form, setForm] = useState({
     first_name: '',
@@ -370,15 +412,18 @@ export default function SignUp() {
         });
         setErrors(normalized);
         setTouched((prev) => ({ ...prev, ...Object.fromEntries(Object.keys(normalized).map((k) => [k, true])) }));
-        const msg = data.detail || (Object.keys(normalized).length ? 'Please fix the errors in the form.' : 'Something went wrong.');
-        setAlert({ message: msg, severity: 'error' });
+        recaptchaRef.current?.reset();
+        setRecaptchaValue(null);
+        setAlert({ message: formatServerErrors(data.detail, normalized), severity: 'error' });
       } else {
         localStorage.setItem('accessToken', data.access);
         localStorage.setItem('refreshToken', data.refresh);
         navigate('/dashboard');
       }
     } catch {
-      setAlert({ message: 'Network error. Please try again.', severity: 'error' });
+      recaptchaRef.current?.reset();
+      setRecaptchaValue(null);
+      setAlert({ message: 'Network error. Sign-up was not completed. Please try again.', severity: 'error' });
     } finally {
       setLoading(false);
     }
@@ -654,13 +699,16 @@ export default function SignUp() {
                   <RoleDetailsCard sx={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
                     {form.role && rolesData[form.role] ? (
                       <>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
-                          {rolesData[form.role].icon}
+                        <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 1, mb: 1.5 }}>
+                          <Box
+                          >
+                            {rolesData[form.role].icon}
+                          </Box>
                           <Typography sx={{ fontWeight: 600, color: 'white', fontSize: '16px' }}>
                             {rolesData[form.role].label}
                           </Typography>
                         </Box>
-                        <Typography sx={{ fontSize: '13px', color: 'rgba(255, 255, 255, 0.65)', lineHeight: 1.6 }}>
+                        <Typography sx={{ fontSize: '13px', color: 'rgba(255, 255, 255, 0.65)', lineHeight: 1.6, textAlign: 'center' }}>
                           {rolesData[form.role].description}
                         </Typography>
                       </>
@@ -736,7 +784,7 @@ export default function SignUp() {
 
               {captchaVisible && (
                 <Box sx={{ display: 'flex', justifyContent: 'center', mt: 3 }}>
-                  <ReCAPTCHA sitekey={import.meta.env.VITE_RECAPTCHA_SITE_KEY} onChange={setRecaptchaValue} />
+                  <ReCAPTCHA ref={recaptchaRef} sitekey={import.meta.env.VITE_RECAPTCHA_SITE_KEY} onChange={setRecaptchaValue} />
                 </Box>
               )}
 
