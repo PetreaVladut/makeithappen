@@ -283,7 +283,7 @@ const StepFacultyRestrictions = ({ data, setData, categorySettings }) => {
             <Box textAlign="center" mb={4}>
                 <Typography variant="h5" fontWeight={600} color="white" display="flex" alignItems="center" justifyContent="center" gap={1}>
                     <PolicyIcon sx={{ color: '#3daa4a' }} />
-                    Faculty Restrictions
+                    Faculty restrictions
                 </Typography>
                 <Typography variant="body2" color="rgba(255,255,255,0.6)" mt={1}>
                     Control who can apply to this UVT collective project by specifying eligible faculties and specializations.
@@ -306,7 +306,7 @@ const StepFacultyRestrictions = ({ data, setData, categorySettings }) => {
                 ) : (
                     <>
                 <Typography variant="subtitle1" color="#3daa4a" fontWeight={600} mb={2} display="flex" alignItems="center" gap={1}>
-                    <SchoolIcon fontSize="small" /> Define Eligibility Rules
+                    <SchoolIcon fontSize="small" /> Define candidate restrictive profile
                 </Typography>
 
                 {/* 1. Faculty */}
@@ -479,7 +479,7 @@ const StepFacultyRestrictions = ({ data, setData, categorySettings }) => {
                                         )}
                                         {hasCategoryRestriction && allowInitiatorModify && fIndex === 0 && (
                                             <Typography component="span" variant="caption" color="#81c784" sx={{ ml: 1, fontStyle: 'italic' }}>
-                                                (you can edit below)
+                                                (to edit contact the Call Owner)
                                             </Typography>
                                         )}
                                     </Typography>

@@ -1116,17 +1116,20 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
 
                     <Divider sx={{ my: 2, borderColor: "rgba(255,255,255,0.2)" }} />
 
-                    <Box display="flex" flexWrap="wrap" gap={2} justifyContent="center" mb={3}>
-                        <Paper sx={{ p: 2, ...glassStyle, display: 'flex', alignItems: 'center', gap: 1 }}>
-                            {getCategoryIcon(post.domain)}
-                            Category: {post.domain}
-                        </Paper>
-                        <Paper sx={{ p: 2, ...glassStyle }}>Accepted participants: {individuals}</Paper>
-                        {!hasParentCall(post) && (
-                            <Paper sx={{ p: 2, ...glassStyle }}>Team Applicants: {teams}</Paper>
-                        )}
-                        <Paper sx={{ p: 2, ...glassStyle }}>Needed participants: {post.size}</Paper>
-
+                    <Box display="flex" flexDirection="column" gap={2} mb={3}>
+                        <Box display="flex" justifyContent="center">
+                            <Paper sx={{ p: 2, ...glassStyle, display: 'flex', alignItems: 'center', gap: 1 }}>
+                                {getCategoryIcon(post.domain)}
+                                Category: {post.domain}
+                            </Paper>
+                        </Box>
+                        <Box display="flex" flexWrap="wrap" gap={2} justifyContent="center">
+                            <Paper sx={{ p: 2, ...glassStyle }}>Accepted participants: {individuals}</Paper>
+                            {!hasParentCall(post) && (
+                                <Paper sx={{ p: 2, ...glassStyle }}>Team Applicants: {teams}</Paper>
+                            )}
+                            <Paper sx={{ p: 2, ...glassStyle }}>Needed participants: {post.size}</Paper>
+                        </Box>
                     </Box>
 
                     {/* UVT Restrictions Display (when project has specific faculty/specialization/year restrictions) */}
@@ -1386,12 +1389,6 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                             <Typography fontSize="0.75rem" color="rgba(255,255,255,0.7)">
                                                 {milestone.date}
                                             </Typography>
-                                            {milestone.is_deadline && (
-                                                <Box display="flex" alignItems="center" gap={0.5} mt={0.5}>
-                                                    <CheckCircle sx={{ fontSize: 14, color: '#4caf50' }} />
-                                                    <Typography fontSize="0.7rem" color="#4caf50">Deadline</Typography>
-                                                </Box>
-                                            )}
                                         </Paper>
                                     ))}
                                 </Box>

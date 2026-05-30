@@ -269,6 +269,9 @@ const getCategoryIcon = (category) => {
 
 const UvtCategoryIcon = ({ logoPath }) => {
     const [imgFailed, setImgFailed] = useState(false);
+    React.useEffect(() => {
+        setImgFailed(false);
+    }, [logoPath]);
     if (!logoPath || imgFailed) return <RocketLaunch sx={{ fontSize: 48, color: "#33A749" }} />;
     return (
         <Box sx={{ width: 48, height: 48, flexShrink: 0 }}>
@@ -1037,8 +1040,7 @@ function DashboardContent(props) {
         }
     };
 
-    const isChallengeFilterPage = location.pathname === "/dashboard"
-        || location.pathname === "/uvt-projects"
+    const canUseChallengeFilters = location.pathname === "/dashboard"
         || location.pathname.startsWith("/uvt-projects/category/");
 
     const challengeFilterSource = useMemo(() => {
@@ -1055,7 +1057,7 @@ function DashboardContent(props) {
         [...new Set(challengeFilterSource.map((post) => (post?.domain || '').trim()).filter(Boolean))].sort((left, right) => left.localeCompare(right))
     ), [challengeFilterSource]);
 
-    const hasChallengeFiltersActive = Boolean(
+    const hasChallengeFiltersActive = canUseChallengeFilters && Boolean(
         challengeCategoryFilter !== 'all'
         || challengeRestrictionFilter !== 'all'
         || challengeTopicFilter.trim()
@@ -1080,7 +1082,7 @@ function DashboardContent(props) {
             );
         } else list = posts.home;
 
-        if (isChallengeFilterPage) {
+        if (canUseChallengeFilters) {
             if (challengeCategoryFilter !== 'all') {
                 list = list.filter((post) => normalizeFilterValue(post?.domain) === normalizeFilterValue(challengeCategoryFilter));
             }
@@ -1129,7 +1131,7 @@ function DashboardContent(props) {
             const db = b.created_at ? new Date(b.created_at).getTime() : 0;
             return db - da;
         });
-    }, [posts, location.pathname, searchTerm, searchType, statusFilter, hasChallengeFiltersActive, isChallengeFilterPage, challengeCategoryFilter, challengeRestrictionFilter, challengeTopicFilter, openApplicableOnly, userData, canApplyToProjects]);
+    }, [posts, location.pathname, searchTerm, searchType, statusFilter, hasChallengeFiltersActive, canUseChallengeFilters, challengeCategoryFilter, challengeRestrictionFilter, challengeTopicFilter, openApplicableOnly, userData, canApplyToProjects]);
 
     const handleCardSelect = useCallback(
         (post) => {
@@ -1217,7 +1219,7 @@ function DashboardContent(props) {
                             </Box>
                         )}
 
-                        {isChallengeFilterPage && (
+                        {canUseChallengeFilters && (
                             <Box
                                 sx={{
                                     width: '100%',
@@ -1584,7 +1586,7 @@ function DashboardContent(props) {
                                 <Box display="flex" flexWrap="wrap" gap={{ xs: 1.5, sm: 2 }} justifyContent="space-around" sx={{ width: "100%" }}>
                                     {filteredPosts.length === 0 ? (
                                         <Typography variant="h6" color="text.secondary">
-                                            {hasChallengeFiltersActive && isChallengeFilterPage
+                                            {hasChallengeFiltersActive
                                                 ? "No challenges match the current filters."
                                                 : searchTerm
                                                 ? "No projects match your search."
