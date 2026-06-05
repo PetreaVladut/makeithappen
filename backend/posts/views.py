@@ -23,6 +23,13 @@ from .models import IdeaPost, Industry, TeamMember, Team, Call
 from .post_serializers import PostSerializer, IndustrySerializer, TeamSerializer, PublicPostSerializer, CallSerializer
 
 
+def _can_moderate_post(user, post):
+    if user_has_permission(user, 'moderate_posts'):
+        return True
+    category = getattr(post, 'uvt_category', None)
+    return bool(category and getattr(category, 'owner_id', None) == getattr(user, 'id', None))
+
+
 def _normalize_faculty_for_match(s):
     """Normalize faculty string for comparison: NFC unicode, lowercase, strip. Handles diacritics (e.g. ă vs a)."""
     if not s or not isinstance(s, str):
@@ -987,9 +994,9 @@ def get_team_members(request):
 @permission_classes([IsAuthenticated])
 def accept_post(request, post_id):
     user = request.user
-    post = get_object_or_404(IdeaPost, id=post_id)
-    if not user_has_permission(user, 'moderate_posts'):
-        return Response({"error": "Only admins can accept posts."}, status=status.HTTP_403_FORBIDDEN)
+    post = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=post_id)
+    if not _can_moderate_post(user, post):
+        return Response({"error": "Only administrators or the owner of the parent call can accept this project."}, status=status.HTTP_403_FORBIDDEN)
     updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=True, isPending=False)
     if updated == 0:
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
@@ -1001,9 +1008,9 @@ def accept_post(request, post_id):
 @permission_classes([IsAuthenticated])
 def reject_post(request, post_id):
     user = request.user
-    post = get_object_or_404(IdeaPost, id=post_id)
-    if not user_has_permission(user, 'moderate_posts'):
-        return Response({"error": "Only admins can reject posts."}, status=status.HTTP_403_FORBIDDEN)
+    post = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=post_id)
+    if not _can_moderate_post(user, post):
+        return Response({"error": "Only administrators or the owner of the parent call can reject this project."}, status=status.HTTP_403_FORBIDDEN)
     updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=False, isPending=False)
     if updated == 0:
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)

@@ -14,6 +14,8 @@ export default function ProjectGrid({
     togglePinProject = () => {},
     showOnlyPinned = false,
     isReadOnlyAdmin = false,
+    canSelectProject = () => true,
+    canModerateProject = () => true,
 }) {
     const sortedProjects = [...projects].sort((a, b) => {
         const aPinned = pinnedProjects.includes(a.id);
@@ -51,6 +53,8 @@ export default function ProjectGrid({
                     togglePinProject={togglePinProject}
                     showOnlyPinned={showOnlyPinned}
                     isReadOnlyAdmin={isReadOnlyAdmin}
+                    canSelect={canSelectProject(project)}
+                    canModerate={canModerateProject(project)}
                 />
             ))}
         </Box>

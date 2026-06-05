@@ -58,6 +58,10 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false, permissions
         ...(canAccessAdminPanel ? [{ text: "Advanced Dashboard", icon: InsightsIcon, path: "/dashboard/admin" }] : []),
     ];
 
+    const callOwnerWorkspace = [
+        ...(canViewTeamWorkspace ? [{ text: "Team", icon: WorkspacesIcon, path: "/team" }] : []),
+    ];
+
     const adminOnly = [
         { text: "Advanced Dashboard", icon: InsightsIcon, path: "/dashboard/admin" },
     ];
@@ -80,7 +84,7 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false, permissions
     }
 
     if (role === "call_owner" || canCreateCall) {
-        return [...base, ...uvtMenu, ...student, ...callOwner];
+        return [...base, ...uvtMenu, ...callOwnerWorkspace, ...callOwner];
     }
 
     return base;

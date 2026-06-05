@@ -208,3 +208,58 @@ class CallRestrictionSemanticsTests(TestCase):
 
 		self.assertFalse(can_apply)
 		self.assertEqual(error, 'This project is exclusively for students from West University of Timisoara.')
+
+
+class RegistrationsPanelDataTests(TestCase):
+	def setUp(self):
+		ensure_role_groups()
+		self.client = APIClient()
+		self.industry = Industry.objects.create(id=4, code='law', label='Law')
+		self.call_owner = User.objects.create_user(username='call-owner-panel', password='test-pass-123')
+		self.call_owner.profile.role = 'call_owner'
+		self.call_owner.profile.save()
+		self.initiator = User.objects.create_user(username='initiator-panel', password='test-pass-123')
+		self.initiator.profile.role = 'initiator'
+		self.initiator.profile.save()
+		self.admin = User.objects.create_user(username='admin-panel', password='test-pass-123')
+		self.admin.profile.role = 'admin'
+		self.admin.profile.save()
+		self.call = Call.objects.create(name='Registration Call', slug='registration-call', owner=self.call_owner)
+		today = now().date()
+		self.pending_project = IdeaPost.objects.create(
+			user=self.initiator,
+			nume='Pending Call Challenge',
+			industrie=self.industry,
+			descriere='Awaiting moderation',
+			data_inceput=today,
+			data_final=today + timedelta(days=7),
+			nr_max_de_utilizatori=4,
+			enable_disable=False,
+			isPending=True,
+			uvt_category=self.call,
+		)
+
+	def test_call_owner_registrations_include_owned_calls_and_child_projects(self):
+		self.client.force_authenticate(self.call_owner)
+
+		response = self.client.get(reverse('initiator_registrations'))
+
+		self.assertEqual(response.status_code, 200, response.data)
+		self.assertEqual(response.data['projects'], [])
+		self.assertEqual(len(response.data['owned_calls']), 1)
+		owned_call = response.data['owned_calls'][0]
+		self.assertEqual(owned_call['id'], self.call.id)
+		self.assertEqual(owned_call['pending_project_count'], 1)
+		self.assertEqual(len(owned_call['projects']), 1)
+		self.assertEqual(owned_call['projects'][0]['id'], self.pending_project.id)
+		self.assertEqual(owned_call['projects'][0]['status_label'], 'pending')
+		self.assertTrue(owned_call['projects'][0]['can_moderate_post'])
+
+	def test_admin_view_as_list_includes_call_owners(self):
+		self.client.force_authenticate(self.admin)
+
+		response = self.client.get(reverse('list_initiators'))
+
+		self.assertEqual(response.status_code, 200, response.data)
+		roles_by_id = {item['id']: item['role'] for item in response.data['initiators']}
+		self.assertEqual(roles_by_id[self.call_owner.id], 'call_owner')

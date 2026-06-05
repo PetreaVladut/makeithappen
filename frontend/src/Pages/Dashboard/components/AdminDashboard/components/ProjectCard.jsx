@@ -42,6 +42,8 @@ export default function ProjectCard({
     togglePinProject,
     showOnlyPinned = false,
     isReadOnlyAdmin = false,
+    canSelect = true,
+    canModerate = true,
 }) {
     const [showDescription, setShowDescription] = useState(false);
     const [popoverAnchor, setPopoverAnchor] = useState(null);
@@ -119,10 +121,11 @@ export default function ProjectCard({
                     {/* Left: checkbox + main info */}
                     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, flex: '1 1 280px', minWidth: 0 }}>
                         <Checkbox
-                            checked={selectedIds.includes(project.id)}
-                            onChange={() => toggleProjectSelection(project.id)}
+                            checked={canSelect ? selectedIds.includes(project.id) : false}
+                            onChange={() => canSelect && toggleProjectSelection(project.id)}
+                            disabled={!canSelect}
                             size="small"
-                            sx={{ mt: 0.25 }}
+                            sx={{ mt: 0.25, visibility: canSelect ? 'visible' : 'hidden' }}
                         />
                         <Box sx={{ minWidth: 0, flex: 1 }}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
@@ -240,24 +243,28 @@ export default function ProjectCard({
                         <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
                             {!isReadOnlyAdmin && (
                                 <>
-                                    <Button
-                                        size="small"
-                                        variant="contained"
-                                        color="success"
-                                        onClick={() => updateProjectStatus(project.id, 'accept')}
-                                        disabled={project.enable_disable === true}
-                                    >
-                                        Accept
-                                    </Button>
-                                    <Button
-                                        size="small"
-                                        variant="outlined"
-                                        color="error"
-                                        onClick={() => updateProjectStatus(project.id, 'reject')}
-                                        disabled={project.enable_disable === false && !project.isPending}
-                                    >
-                                        Reject
-                                    </Button>
+                                    {canModerate && (
+                                        <>
+                                            <Button
+                                                size="small"
+                                                variant="contained"
+                                                color="success"
+                                                onClick={() => updateProjectStatus(project.id, 'accept')}
+                                                disabled={project.enable_disable === true}
+                                            >
+                                                Accept
+                                            </Button>
+                                            <Button
+                                                size="small"
+                                                variant="outlined"
+                                                color="error"
+                                                onClick={() => updateProjectStatus(project.id, 'reject')}
+                                                disabled={project.enable_disable === false && !project.isPending}
+                                            >
+                                                Reject
+                                            </Button>
+                                        </>
+                                    )}
                                     <Button
                                         size="small"
                                         color="error"

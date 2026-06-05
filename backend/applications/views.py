@@ -15,6 +15,7 @@ from io import BytesIO
 from backend import settings
 from posts.views import send_notification, user_eligible_for_uvt_post, _normalize_faculty_for_match, _uvt_restrictions_list, _post_allowed_faculties, _user_faculties_normalized
 from posts.models import Call, TeamMember, Team
+from posts.post_serializers import CallSerializer, PostSerializer
 from authmain.access import user_has_any_permission, user_has_permission
 from authmain.models import UserProfile
 
@@ -1706,6 +1707,78 @@ _VALID_EXPORT_STATUSES = {'pending', 'accepted', 'confirmed', 'rejected', 'withd
 _VALID_APPLICATION_TYPES = {'individual', 'team', 'all'}
 
 
+def _can_manage_call_projects(user, call):
+    if user_has_permission(user, 'moderate_posts'):
+        return True
+    return bool(call and getattr(call, 'owner_id', None) == getattr(user, 'id', None))
+
+
+def _can_moderate_call_project(user, idea):
+    category = getattr(idea, 'uvt_category', None)
+    return _can_manage_call_projects(user, category)
+
+
+def _registration_project_status_label(idea):
+    if getattr(idea, 'enable_disable', False) and not getattr(idea, 'isPending', False):
+        return 'published'
+    if getattr(idea, 'isPending', False):
+        return 'pending'
+    return 'rejected'
+
+
+def _serialize_registration_call_projects(request, projects):
+    projects = list(projects)
+    serialized = PostSerializer(projects, many=True, context={'request': request}).data
+    projects_by_id = {idea.id: idea for idea in projects}
+    for item in serialized:
+        idea = projects_by_id.get(item['id'])
+        if idea is None:
+            continue
+        item['status_label'] = _registration_project_status_label(idea)
+        item['can_moderate_post'] = _can_moderate_call_project(request.user, idea)
+    return serialized
+
+
+def _owned_calls_snapshot(request, target_user=None):
+    owner = target_user or request.user
+    calls = list(
+        Call.objects.filter(owner=owner)
+        .select_related('owner')
+        .order_by('order', 'name')
+    )
+    if not calls:
+        return []
+
+    call_projects = list(
+        IdeaPost.objects.filter(uvt_category__in=calls)
+        .select_related('uvt_category', 'user', 'posted_on_behalf_of', 'industrie')
+        .order_by('-created_at', '-id')
+    )
+    projects_by_call_id = {}
+    for project in call_projects:
+        projects_by_call_id.setdefault(project.uvt_category_id, []).append(project)
+
+    serialized_calls = CallSerializer(calls, many=True, context={'request': request}).data
+    calls_by_id = {call.id: call for call in calls}
+    snapshot = []
+    for item in serialized_calls:
+        call = calls_by_id.get(item['id'])
+        projects = projects_by_call_id.get(item['id'], [])
+        pending_count = sum(1 for project in projects if project.isPending)
+        published_count = sum(1 for project in projects if project.enable_disable and not project.isPending)
+        rejected_count = sum(1 for project in projects if not project.enable_disable and not project.isPending)
+        snapshot.append({
+            **item,
+            'project_count': len(projects),
+            'pending_project_count': pending_count,
+            'published_project_count': published_count,
+            'rejected_project_count': rejected_count,
+            'can_moderate_projects': _can_manage_call_projects(request.user, call),
+            'projects': _serialize_registration_call_projects(request, projects),
+        })
+    return snapshot
+
+
 def _initiator_published_posts(request, target_user=None):
     """Queryset of projects the user can manage (approved/published). Initiator: own + posted_on_behalf_of; admin/sub_admin: same.
     If target_user is provided (admin view_as), returns that user's projects instead."""
@@ -1721,7 +1794,8 @@ def initiator_registrations(request):
     """
     For initiator (and admin/sub_admin): list published projects with registration stats and a flat list of all
     registrations for filtering/sorting. Only projects the user owns or is posted_on_behalf_of.
-    Admin/sub_admin may pass ?view_as=<user_id> to see another initiator's view.
+    Also returns calls owned by that user together with every challenge created under each call.
+    Admin/sub_admin may pass ?view_as=<user_id> to see another coordinator's view.
     """
     if not getattr(request.user, 'profile', None):
         return Response({'error': 'Profile required.'}, status=403)
@@ -1803,6 +1877,7 @@ def initiator_registrations(request):
     return Response({
         'projects': projects,
         'registrations': all_registrations,
+        'owned_calls': _owned_calls_snapshot(request, target_user=target_user),
         'total_individual_applications': total_individual_applications,
         'total_team_applications': total_team_applications,
     })
@@ -1811,16 +1886,15 @@ def initiator_registrations(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def list_initiators(request):
-    """Admin/sub_admin only: list all users with role=initiator (id, name, email) for the 'View as' dropdown."""
+    """Admin/sub_admin only: list initiators and call owners for the registrations 'View as' dropdown."""
     if not user_has_permission(request.user, 'view_any_registrations'):
         return Response({'error': 'Only administrators can list initiators.'}, status=403)
-    from django.contrib.auth.models import User as AuthUser
-    profiles = UserProfile.objects.filter(role='initiator').select_related('user')
+    profiles = UserProfile.objects.filter(role__in=['initiator', 'call_owner']).select_related('user')
     result = []
     for p in profiles:
         u = p.user
         name = u.get_full_name().strip() or u.username or u.email or 'Unknown'
-        result.append({'id': u.id, 'name': name, 'email': u.email or ''})
+        result.append({'id': u.id, 'name': name, 'email': u.email or '', 'role': p.role})
     result.sort(key=lambda x: x['name'].lower())
     return Response({'initiators': result})
 

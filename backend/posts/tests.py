@@ -143,3 +143,47 @@ class AdminCallsTests(TestCase):
 		self.assertEqual(len(response.data), 1)
 		self.assertEqual(response.data[0]['nume'], 'Linked Challenge')
 		self.assertEqual(response.data[0]['uvt_category']['slug'], 'parent-call')
+
+	def test_call_owner_can_accept_pending_project_under_owned_call(self):
+		call = Call.objects.create(name='Owned Call', slug='owned-call-accept', owner=self.user)
+		project = IdeaPost.objects.create(
+			user=self.other_user,
+			nume='Pending Challenge',
+			industrie=self.industry,
+			descriere='Needs moderation',
+			data_inceput='2030-02-01',
+			data_final='2030-02-10',
+			nr_max_de_utilizatori=3,
+			enable_disable=False,
+			isPending=True,
+			uvt_category=call,
+		)
+
+		response = self.client.post(reverse('accept-post', args=[project.id]))
+
+		self.assertEqual(response.status_code, 200, response.data)
+		project.refresh_from_db()
+		self.assertTrue(project.enable_disable)
+		self.assertFalse(project.isPending)
+
+	def test_call_owner_cannot_accept_project_under_other_call(self):
+		call = Call.objects.create(name='Other Owned Call', slug='other-owned-call-accept', owner=self.other_user)
+		project = IdeaPost.objects.create(
+			user=self.other_user,
+			nume='Foreign Pending Challenge',
+			industrie=self.industry,
+			descriere='Needs moderation',
+			data_inceput='2030-03-01',
+			data_final='2030-03-10',
+			nr_max_de_utilizatori=3,
+			enable_disable=False,
+			isPending=True,
+			uvt_category=call,
+		)
+
+		response = self.client.post(reverse('accept-post', args=[project.id]))
+
+		self.assertEqual(response.status_code, 403, response.data)
+		project.refresh_from_db()
+		self.assertFalse(project.enable_disable)
+		self.assertTrue(project.isPending)

@@ -4,15 +4,13 @@ import {
     DialogTitle, DialogActions, DialogContent, Button, Dialog,
     AppBar, Toolbar, IconButton, Tabs, Tab,
     List, ListItem, ListItemText, TextField,
-    ToggleButtonGroup, ToggleButton, Switch,
+    Switch,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import HomeIcon from '@mui/icons-material/Home';
 import FolderIcon from '@mui/icons-material/Folder';
 import PeopleIcon from '@mui/icons-material/People';
 import BarChart from '@mui/icons-material/BarChart';
-import FolderSpecialIcon from '@mui/icons-material/FolderSpecial';
-import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import CategoryIcon from '@mui/icons-material/Category';
 import AddIcon from '@mui/icons-material/Add';
 import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
@@ -77,7 +75,6 @@ export default function AdminDashboard() {
     const [dateRange, setDateRange] = useState([null, null]);
     const [teamSizeRange, setTeamSizeRange] = useState([0, 10]);
     const [sortOption, setSortOption] = useState("recent");
-    const [collectiveExportLoading, setCollectiveExportLoading] = useState(false);
     const [uvtCategories, setUvtCategories] = useState([]);
     const [uvtCategoriesLoading, setUvtCategoriesLoading] = useState(false);
     const [uvtCategoryDialog, setUvtCategoryDialog] = useState({ open: false, name: '', slug: '' });
@@ -86,7 +83,6 @@ export default function AdminDashboard() {
     const [categoryProjectsDialog, setCategoryProjectsDialog] = useState({ open: false, category: null });
     const [manageSettingsDialog, setManageSettingsDialog] = useState({ open: false, category: null });
     const [manageSettingsSaving, setManageSettingsSaving] = useState(false);
-    const [collectiveStatusFilter, setCollectiveStatusFilter] = useState('all');
     const [usersSubTab, setUsersSubTab] = useState(0); // 0 = All users, 1 = Team statistics
 
     const FACULTY_KEYS = Object.keys(UVT_FACULTY_STUDY_YEARS || {});
@@ -98,9 +94,8 @@ export default function AdminDashboard() {
             return typeof project.uvt_category === 'number' && project.uvt_category > 0;
         }, []);
 
-    // Classic projects only (for Projects tab); Collective tab has its own list. Memoize to avoid new ref every render (prevents useEffect loop).
+    // Projects tab includes both classic and call-linked challenges. Memoize to avoid new refs every render.
     const projectsList = React.useMemo(() => (Array.isArray(projects) ? projects : []), [projects]);
-        const classicProjectsList = React.useMemo(() => projectsList.filter(p => !hasParentCall(p)), [projectsList, hasParentCall]);
 
     // Call useProjectStats hook BEFORE conditional returns (stats for all projects: classic + UVT collective)
     const { pieData, industryChartData, lineChartData } = useProjectStats(projectsList, industryMap);
@@ -148,35 +143,35 @@ export default function AdminDashboard() {
         }
     }, []);
 
-    // Fetch projects on mount (only if admin)
+    // Fetch projects and calls on mount (only if admin)
     useEffect(() => {
         if (isAdmin === true) {
             fetchProjects();
+            fetchUvtCategories();
         }
     }, [isAdmin]);
 
-    // Filter projects based on filters (Projects tab = only classic; Collective Projects tab = only UVT collective)
+    // Filter projects for the Projects tab.
     useEffect(() => {
-        if (isAdmin !== true) return; // Only run when admin is confirmed
+        if (isAdmin !== true) return;
 
-        // Projects tab: only classic projects (exclude UVT collective)
-        let result = [...classicProjectsList];
+        let result = [...projectsList];
 
         if (filter === "accepted") {
-            result = result.filter(p => p.enable_disable === true && p.isPending === false);
+            result = result.filter((p) => p.enable_disable === true && p.isPending === false);
         } else if (filter === "rejected") {
-            result = result.filter(p => p.enable_disable === false && p.isPending === false);
+            result = result.filter((p) => p.enable_disable === false && p.isPending === false);
         } else if (filter === "pending") {
-            result = result.filter(p => p.enable_disable === false && p.isPending === true);
+            result = result.filter((p) => p.enable_disable === false && p.isPending === true);
         }
 
         if (industryFilter) {
-            result = result.filter(p => p.industrie === industryFilter.id);
+            result = result.filter((p) => p.industrie === industryFilter.id);
         }
 
         if (dateRange[0] && dateRange[1]) {
             const [start, end] = dateRange;
-            result = result.filter(p => {
+            result = result.filter((p) => {
                 const dStart = new Date(p.data_inceput);
                 const dEnd = new Date(p.data_final);
                 return dStart >= start && dEnd <= end;
@@ -184,13 +179,13 @@ export default function AdminDashboard() {
         }
 
         if (teamSizeRange) {
-            result = result.filter(p =>
+            result = result.filter((p) =>
                 p.nr_de_utilizatori >= teamSizeRange[0] &&
                 p.nr_de_utilizatori <= teamSizeRange[1]
             );
         }
 
-        result = result.filter(p =>
+        result = result.filter((p) =>
             p.nume.toLowerCase().includes(searchQuery.toLowerCase()) ||
             p.descriere.toLowerCase().includes(searchQuery.toLowerCase()) ||
             (p.username || "").toLowerCase().includes(searchQuery.toLowerCase())
@@ -205,84 +200,64 @@ export default function AdminDashboard() {
         }
 
         setFilteredProjects(result);
-    }, [classicProjectsList, filter, searchQuery, industryFilter, dateRange, teamSizeRange, sortOption, isAdmin]);
+    }, [projectsList, filter, searchQuery, industryFilter, dateRange, teamSizeRange, sortOption, isAdmin]);
 
-    const collectiveProjects = (isAdmin === true ? projectsList : []).filter(p => hasParentCall(p));
-    const filteredCollectiveProjects = React.useMemo(() => {
-        if (collectiveStatusFilter === 'all') return collectiveProjects;
-        if (collectiveStatusFilter === 'accepted') return collectiveProjects.filter(p => p.enable_disable === true);
-        if (collectiveStatusFilter === 'pending') return collectiveProjects.filter(p => p.isPending === true);
-        if (collectiveStatusFilter === 'rejected') return collectiveProjects.filter(p => p.enable_disable === false && !p.isPending);
-        return collectiveProjects;
-    }, [collectiveProjects, collectiveStatusFilter]);
-    const approvedCollectiveProjects = collectiveProjects.filter(p => p.enable_disable === true);
+    const callProjects = React.useMemo(
+        () => (isAdmin === true ? projectsList.filter((p) => hasParentCall(p)) : []),
+        [projectsList, hasParentCall, isAdmin]
+    );
 
-    // Count of approved UVT collective projects per category (for UVT Categories tab)
-    const categoryProjectCount = React.useMemo(() => {
-        const count = {};
-        approvedCollectiveProjects.forEach(p => {
-            const id = p.uvt_category ?? p.uvt_category_details?.id;
-            if (id == null) count.uncategorized = (count.uncategorized || 0) + 1;
-            else count[id] = (count[id] || 0) + 1;
+    const callProjectsStats = React.useMemo(() => ({
+        total: callProjects.length,
+        pending: callProjects.filter((project) => project.isPending === true).length,
+        published: callProjects.filter((project) => project.enable_disable === true && project.isPending === false).length,
+        rejected: callProjects.filter((project) => project.enable_disable === false && project.isPending === false).length,
+    }), [callProjects]);
+
+    const categoryProjectStats = React.useMemo(() => {
+        const stats = {};
+        callProjects.forEach((project) => {
+            const id = project.uvt_category ?? project.uvt_category_details?.id ?? 'uncategorized';
+            if (!stats[id]) {
+                stats[id] = { total: 0, published: 0, pending: 0, rejected: 0 };
+            }
+            stats[id].total += 1;
+            if (project.isPending === true) stats[id].pending += 1;
+            else if (project.enable_disable === true) stats[id].published += 1;
+            else stats[id].rejected += 1;
         });
-        return count;
-    }, [approvedCollectiveProjects]);
+        return stats;
+    }, [callProjects]);
 
     const getProjectsForCategory = (cat) => {
         if (!cat) return [];
         if (cat.slug === 'uncategorized') {
-            return approvedCollectiveProjects.filter(
-                p => p.uvt_category == null && (p.uvt_category_details == null || p.uvt_category_details.id == null)
+            return callProjects.filter(
+                (p) => p.uvt_category == null && (p.uvt_category_details == null || p.uvt_category_details.id == null)
             );
         }
-        return approvedCollectiveProjects.filter(
-            p => (p.uvt_category === cat.id || p.uvt_category_details?.id === cat.id)
+        return callProjects.filter(
+            (p) => p.uvt_category === cat.id || p.uvt_category_details?.id === cat.id
         );
-    };
-
-    const handleCollectiveExport = async () => {
-        setCollectiveExportLoading(true);
-        try {
-            const res = await authFetch('/applications/collective-projects-export/', { method: 'GET' });
-            if (!res.ok) {
-                const data = await res.json().catch(() => ({}));
-                setSnackbar({ open: true, message: data.error || 'Export failed.', severity: 'error' });
-                return;
-            }
-            const blob = await res.blob();
-            const url = window.URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            link.href = url;
-            link.setAttribute('download', 'collective_projects_participants.xlsx');
-            document.body.appendChild(link);
-            link.click();
-            link.remove();
-            setTimeout(() => window.URL.revokeObjectURL(url), 100);
-            setSnackbar({ open: true, message: 'Excel downloaded.', severity: 'success' });
-        } catch (e) {
-            console.error('Collective export error:', e);
-            setSnackbar({ open: true, message: 'Export failed.', severity: 'error' });
-        } finally {
-            setCollectiveExportLoading(false);
-        }
-    };
-
-    const handleTabChange = (event, newValue) => {
-        setActiveTab(newValue);
-        if (newValue === 2) fetchUvtCategories();
     };
 
     const fetchUvtCategories = async () => {
         setUvtCategoriesLoading(true);
         try {
             const res = await authFetch('/posts/uvt-categories/admin/', { method: 'GET' });
-            if (res.ok) {
-                const data = await res.json();
-                setUvtCategories(Array.isArray(data) ? data : []);
+            const data = await res.json().catch(() => ([]));
+            if (res.ok && Array.isArray(data)) {
+                setUvtCategories(data);
+            } else {
+                setUvtCategories([]);
+                if (!res.ok) {
+                    setSnackbar({ open: true, message: data?.error || 'Failed to load calls.', severity: 'error' });
+                }
             }
         } catch (e) {
-            console.error('UVT categories fetch error:', e);
-            setSnackbar({ open: true, message: 'Failed to load categories.', severity: 'error' });
+            console.error('Calls fetch error:', e);
+            setUvtCategories([]);
+            setSnackbar({ open: true, message: 'Failed to load calls.', severity: 'error' });
         } finally {
             setUvtCategoriesLoading(false);
         }
@@ -290,31 +265,37 @@ export default function AdminDashboard() {
 
     const handleCreateUvtCategory = async () => {
         const name = (uvtCategoryDialog.name || '').trim();
-        if (!name) {
-            setSnackbar({ open: true, message: 'Name is required.', severity: 'warning' });
+        const slug = ((uvtCategoryDialog.slug || '').trim() || name.toLowerCase().replace(/\s+/g, '-'))
+            .replace(/[^a-z0-9-]/g, '-')
+            .replace(/-+/g, '-')
+            .replace(/^-|-$/g, '');
+
+        if (!name || !slug) {
+            setSnackbar({ open: true, message: 'Name and slug are required.', severity: 'warning' });
             return;
         }
+
         setUvtCategorySaving(true);
         try {
             const res = await authFetch('/posts/uvt-categories/admin/', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    name,
-                    slug: (uvtCategoryDialog.slug || '').trim() || name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, ''),
-                }),
+                body: (() => {
+                    const formData = new FormData();
+                    formData.append('name', name);
+                    formData.append('slug', slug.toLowerCase());
+                    return formData;
+                })(),
             });
+            const data = await res.json().catch(() => ({}));
             if (res.ok) {
-                const created = await res.json();
-                setUvtCategories(prev => [...prev.filter(c => c.id !== created.id), created].sort((a, b) => a.order - b.order));
+                setSnackbar({ open: true, message: 'Call created.', severity: 'success' });
                 setUvtCategoryDialog({ open: false, name: '', slug: '' });
-                setSnackbar({ open: true, message: 'Category created.', severity: 'success' });
+                await fetchUvtCategories();
             } else {
-                const err = await res.json().catch(() => ({}));
-                setSnackbar({ open: true, message: err.error || 'Failed to create category.', severity: 'error' });
+                setSnackbar({ open: true, message: data.error || 'Failed to create call.', severity: 'error' });
             }
         } catch (e) {
-            setSnackbar({ open: true, message: 'Failed to create category.', severity: 'error' });
+            setSnackbar({ open: true, message: 'Failed to create call.', severity: 'error' });
         } finally {
             setUvtCategorySaving(false);
         }
@@ -345,12 +326,12 @@ export default function AdminDashboard() {
 
     const handleDeleteUvtCategory = async (cat) => {
         if (cat.slug === 'uncategorized') return;
-        if (!window.confirm(`Delete category "${cat.name}"? Projects in this category will move to Uncategorized.`)) return;
+        if (!window.confirm(`Delete call "${cat.name}"? Challenges in this call will move to Uncategorized.`)) return;
         try {
             const res = await authFetch(`/posts/uvt-categories/admin/${cat.id}/`, { method: 'DELETE' });
             if (res.ok) {
                 setUvtCategories(prev => prev.filter(c => c.id !== cat.id));
-                setSnackbar({ open: true, message: 'Category deleted.', severity: 'success' });
+                setSnackbar({ open: true, message: 'Call deleted.', severity: 'success' });
             } else {
                 const err = await res.json().catch(() => ({}));
                 setSnackbar({ open: true, message: err.error || 'Failed to delete.', severity: 'error' });
@@ -380,13 +361,13 @@ export default function AdminDashboard() {
                 const updated = await res.json();
                 setUvtCategories(prev => prev.map(c => c.id === updated.id ? updated : c).sort((a, b) => a.order - b.order));
                 setUvtCategoryEditDialog({ open: false, category: null });
-                setSnackbar({ open: true, message: 'Category updated.', severity: 'success' });
+                setSnackbar({ open: true, message: 'Call updated.', severity: 'success' });
             } else {
                 const err = await res.json().catch(() => ({}));
-                setSnackbar({ open: true, message: err.error || 'Failed to update category.', severity: 'error' });
+                setSnackbar({ open: true, message: err.error || 'Failed to update call.', severity: 'error' });
             }
         } catch (e) {
-            setSnackbar({ open: true, message: 'Failed to update category.', severity: 'error' });
+            setSnackbar({ open: true, message: 'Failed to update call.', severity: 'error' });
         } finally {
             setUvtCategorySaving(false);
         }
@@ -479,7 +460,7 @@ export default function AdminDashboard() {
                 const updated = await res.json();
                 setUvtCategories(prev => prev.map(c => c.id === updated.id ? updated : c).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)));
                 setManageSettingsDialog({ open: false, category: null });
-                setSnackbar({ open: true, message: 'Category settings saved.', severity: 'success' });
+                setSnackbar({ open: true, message: 'Call settings saved.', severity: 'success' });
             } else {
                 const err = await res.json().catch(() => ({}));
                 setSnackbar({ open: true, message: err.error || 'Failed to save settings.', severity: 'error' });
@@ -639,6 +620,10 @@ export default function AdminDashboard() {
         }
     };
 
+    const handleTabChange = (_, newValue) => {
+        setActiveTab(newValue);
+    };
+
     if (isAdmin === null) {
         return (
             <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh' }}>
@@ -711,8 +696,7 @@ export default function AdminDashboard() {
                     }}
                 >
                     <Tab icon={<FolderIcon />} iconPosition="start" label="Projects" />
-                    <Tab icon={<FolderSpecialIcon />} iconPosition="start" label="Collective projects" />
-                    <Tab icon={<CategoryIcon />} iconPosition="start" label="UVT Categories" />
+                    <Tab icon={<CategoryIcon />} iconPosition="start" label="Calls" />
                     <Tab icon={<PeopleIcon />} iconPosition="start" label="Users" />
                     <Tab icon={<BusinessIcon />} iconPosition="start" label="Institutions" />
                     <Tab icon={<BarChart />} iconPosition="start" label="Logs" />
@@ -722,74 +706,25 @@ export default function AdminDashboard() {
 
             <Box p={4} pt={2}>
                 {activeTab === 1 ? (
-                    <>
-                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 2, mb: 3 }}>
-                            <Typography variant="h5" fontWeight={600}>Collective projects (UVT)</Typography>
-                            <Button
-                                variant="contained"
-                                startIcon={<FileDownloadIcon />}
-                                onClick={handleCollectiveExport}
-                                disabled={collectiveExportLoading || collectiveProjects.length === 0}
-                                sx={{ bgcolor: '#2e7d32', '&:hover': { bgcolor: '#1b5e20' } }}
-                            >
-                                {collectiveExportLoading ? 'Downloading...' : 'Download Excel (all collective projects)'}
-                            </Button>
-                        </Box>
-                        <Box sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                            <Typography variant="body2" color="text.secondary">Status:</Typography>
-                            <ToggleButtonGroup
-                                value={collectiveStatusFilter}
-                                exclusive
-                                onChange={(e, v) => v != null && setCollectiveStatusFilter(v)}
-                                size="small"
-                                sx={{ '& .MuiToggleButton-root': { textTransform: 'none', py: 0.5 } }}
-                            >
-                                <ToggleButton value="all">ALL</ToggleButton>
-                                <ToggleButton value="accepted">ACCEPTED</ToggleButton>
-                                <ToggleButton value="pending">PENDING</ToggleButton>
-                                <ToggleButton value="rejected">REJECTED</ToggleButton>
-                            </ToggleButtonGroup>
-                            <Typography variant="caption" color="text.secondary">
-                                ({filteredCollectiveProjects.length} project{filteredCollectiveProjects.length !== 1 ? 's' : ''})
-                            </Typography>
-                        </Box>
-                        {loading ? (
-                            <CircularProgress />
-                        ) : collectiveProjects.length === 0 ? (
-                            <Typography color="text.secondary">No collective projects.</Typography>
-                        ) : filteredCollectiveProjects.length === 0 ? (
-                            <Typography color="text.secondary">No collective projects in this status.</Typography>
-                        ) : (
-                            <Box id="project-list-collective">
-                                <ProjectGrid
-                                    projects={filteredCollectiveProjects}
-                                    updateProjectStatus={updateProjectStatus}
-                                    toggleProjectSelection={toggleProjectSelection}
-                                    selectedIds={selectedIds}
-                                    handleOpenDetails={setSelectedProject}
-                                    onRequestDelete={onRequestDelete}
-                                    onEditProject={setProjectToEdit}
-                                    isReadOnlyAdmin={isReadOnlyAdmin}
-                                    getIndustryLabel={getIndustryLabel}
-                                    pinnedProjects={pinnedProjects}
-                                    togglePinProject={togglePinProject}
-                                />
-                            </Box>
-                        )}
-                        <ProjectDetailsDialog
-                            selectedProject={selectedProject}
-                            handleCloseDetails={() => setSelectedProject(null)}
-                            handleOpenDetails={setSelectedProject}
-                            isReadOnlyAdmin={isReadOnlyAdmin}
-                        />
-                    </>
-                ) : activeTab === 2 ? (
                     <Box>
-                        <Typography variant="h5" fontWeight={600} sx={{ mb: 2 }}>Call Categories</Typography>
-                        <Typography color="text.secondary" sx={{ mb: 2 }}>Manage categories shown on the Calls page. Order determines display order.</Typography>
+                        <Typography variant="h5" fontWeight={600} sx={{ mb: 1.5 }}>Calls</Typography>
+                        <Typography color="text.secondary" sx={{ mb: 3 }}>Manage the calls shown on the Calls page and monitor how many linked challenges are pending, published, or rejected under each one.</Typography>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(4, minmax(0, 1fr))' }, gap: 2, mb: 3, maxWidth: 960 }}>
+                            {[
+                                { label: 'Calls', value: uvtCategories.length, tone: '#1976d2', bg: 'rgba(25,118,210,0.08)' },
+                                { label: 'Linked challenges', value: callProjectsStats.total, tone: '#6a1b9a', bg: 'rgba(106,27,154,0.08)' },
+                                { label: 'Pending challenges', value: callProjectsStats.pending, tone: '#ed6c02', bg: 'rgba(237,108,2,0.08)' },
+                                { label: 'Published challenges', value: callProjectsStats.published, tone: '#2e7d32', bg: 'rgba(46,125,50,0.08)' },
+                            ].map((item) => (
+                                <Box key={item.label} sx={{ p: 2, borderRadius: 2, border: '1px solid rgba(0,0,0,0.08)', bgcolor: item.bg }}>
+                                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.75 }}>{item.label}</Typography>
+                                    <Typography variant="h5" fontWeight={700} sx={{ color: item.tone }}>{item.value}</Typography>
+                                </Box>
+                            ))}
+                        </Box>
                         {!isReadOnlyAdmin && (
                             <Button variant="contained" startIcon={<AddIcon />} onClick={() => setUvtCategoryDialog({ open: true, name: '', slug: '' })} sx={{ mb: 2 }}>
-                                Add category
+                                Add call
                             </Button>
                         )}
                         {uvtCategoriesLoading ? (
@@ -809,10 +744,17 @@ export default function AdminDashboard() {
                                         }}
                                     >
                                         <Box sx={{ minWidth: 0, flex: '1 1 auto' }}>
+                                            {(() => {
+                                                const stats = cat.slug === 'uncategorized'
+                                                    ? (categoryProjectStats.uncategorized || { total: 0, published: 0, pending: 0, rejected: 0 })
+                                                    : (categoryProjectStats[cat.id] || { total: 0, published: 0, pending: 0, rejected: 0 });
+                                                return (
                                             <ListItemText
                                                 primary={cat.name}
-                                                secondary={`${cat.slug} • ${cat.slug === 'uncategorized' ? (categoryProjectCount.uncategorized ?? 0) : (categoryProjectCount[cat.id] ?? 0)} approved project(s)`}
+                                                secondary={`${cat.slug} • ${stats.total} challenge(s) • ${stats.published} published • ${stats.pending} pending • ${stats.rejected} rejected`}
                                             />
+                                                );
+                                            })()}
                                         </Box>
                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
                                             <Button
@@ -860,7 +802,7 @@ export default function AdminDashboard() {
                             </List>
                         )}
                         <Dialog open={uvtCategoryDialog.open} onClose={() => setUvtCategoryDialog({ ...uvtCategoryDialog, open: false })} maxWidth="xs" fullWidth>
-                            <DialogTitle>New UVT category</DialogTitle>
+                            <DialogTitle>New Call</DialogTitle>
                             <DialogContent>
                                 <TextField fullWidth label="Name" value={uvtCategoryDialog.name} onChange={(e) => setUvtCategoryDialog({ ...uvtCategoryDialog, name: e.target.value })} sx={{ mt: 1 }} />
                                 <TextField fullWidth label="Slug (optional)" value={uvtCategoryDialog.slug} onChange={(e) => setUvtCategoryDialog({ ...uvtCategoryDialog, slug: e.target.value })} placeholder="auto from name" sx={{ mt: 2 }} />
@@ -872,7 +814,7 @@ export default function AdminDashboard() {
                         </Dialog>
 
                         <Dialog open={uvtCategoryEditDialog.open} onClose={() => setUvtCategoryEditDialog({ open: false, category: null })} maxWidth="xs" fullWidth>
-                            <DialogTitle>Edit UVT category</DialogTitle>
+                            <DialogTitle>Edit Call</DialogTitle>
                             <DialogContent>
                                 {uvtCategoryEditDialog.category && (
                                     <>
@@ -1282,7 +1224,7 @@ export default function AdminDashboard() {
                             isReadOnlyAdmin={isReadOnlyAdmin}
                         />
                     </Box>
-                ) : activeTab === 3 ? (
+                ) : activeTab === 2 ? (
                     <Box>
                         <Tabs
                             value={usersSubTab}
@@ -1297,11 +1239,11 @@ export default function AdminDashboard() {
                         )}
                         {usersSubTab === 1 && <TeamsStatsView />}
                     </Box>
-                ) : activeTab === 4 ? (
+                ) : activeTab === 3 ? (
                     <InstitutionsManagement isReadOnlyAdmin={isReadOnlyAdmin} />
-                ) : activeTab === 5 ? (
+                ) : activeTab === 4 ? (
                     <LogsView />
-                ) : activeTab === 6 ? (
+                ) : activeTab === 5 ? (
                     <ReportsManagement isReadOnlyAdmin={isReadOnlyAdmin} />
                 ) : (
                     <>
@@ -1351,6 +1293,8 @@ export default function AdminDashboard() {
                                     pinnedProjects={pinnedProjects}
                                     togglePinProject={togglePinProject}
                                     isReadOnlyAdmin={isReadOnlyAdmin}
+                                    canSelectProject={(project) => !hasParentCall(project)}
+                                    canModerateProject={(project) => !hasParentCall(project)}
                                 />
 
                             </Box>
@@ -1373,7 +1317,7 @@ export default function AdminDashboard() {
                     <Alert severity={snackbar.severity}>{snackbar.message}</Alert>
                 </Snackbar>
 
-                {!isReadOnlyAdmin && (activeTab === 0 || activeTab === 1) && (
+                {!isReadOnlyAdmin && activeTab === 0 && (
                     <Dialog open={deleteDialog.open} onClose={() => { setDeleteDialog({ open: false, projectId: null }); setDeleteCodeSent(false); setDeleteCode(''); }}>
                             <DialogTitle>Delete project</DialogTitle>
                             <DialogContent>

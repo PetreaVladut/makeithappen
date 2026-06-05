@@ -741,6 +741,7 @@ function DashboardContent(props) {
     const canViewAnyRegistrations = permissions.includes("view_any_registrations");
     const canViewDashboardHomeStudent = permissions.includes(VIEW_DASHBOARD_HOME_STUDENT_PERMISSION);
     const canApplyToProjects = permissions.includes(APPLY_TO_PROJECTS_PERMISSION);
+    const canUseApplicationPanels = canApplyToProjects && role !== "call_owner";
     const canCreateTeams = permissions.includes(CREATE_TEAMS_PERMISSION);
     const canViewTeamWorkspace = permissions.includes(VIEW_TEAM_WORKSPACE_PERMISSION);
 
@@ -754,7 +755,7 @@ function DashboardContent(props) {
             return;
         }
 
-        if (["/applied-projects", "/accepted-projects", "/rejected-projects"].includes(location.pathname) && !canApplyToProjects) {
+        if (["/applied-projects", "/accepted-projects", "/rejected-projects"].includes(location.pathname) && !canUseApplicationPanels) {
             navigate(canViewDashboardHomeStudent ? "/dashboard" : "/profile", { replace: true });
             return;
         }
@@ -763,7 +764,7 @@ function DashboardContent(props) {
             navigate(canViewDashboardHomeStudent ? "/dashboard" : "/profile", { replace: true });
         }
     }, [
-        canApplyToProjects,
+        canUseApplicationPanels,
         canViewDashboardHomeStudent,
         canViewTeamWorkspace,
         location.pathname,

@@ -53,6 +53,51 @@ const statusRows = [
     { key: 'withdrawn', label: 'Withdrawn', dot: '#78909c' },
 ];
 
+const getCallProjectStatusMeta = (project) => {
+    const status = (project?.status_label || '').toLowerCase();
+    if (status === 'published') {
+        return {
+            key: 'published',
+            label: 'Published',
+            color: '#81c784',
+            background: 'rgba(76,175,80,0.18)',
+            border: 'rgba(76,175,80,0.35)',
+        };
+    }
+    if (status === 'rejected') {
+        return {
+            key: 'rejected',
+            label: 'Rejected',
+            color: '#ef9a9a',
+            background: 'rgba(244,67,54,0.16)',
+            border: 'rgba(244,67,54,0.35)',
+        };
+    }
+    return {
+        key: 'pending',
+        label: 'Pending review',
+        color: '#ffcc80',
+        background: 'rgba(255,152,0,0.18)',
+        border: 'rgba(255,152,0,0.35)',
+    };
+};
+
+const getCallProjectOwnerLabel = (project) => {
+    if (!project) return 'Unknown owner';
+    if (project.posted_by_delegate) {
+        const actualPoster = project.actual_poster_name || project.actual_poster_username || 'Unknown delegate';
+        const representedOwner = project.posted_on_behalf_of_name || project.numePrenume || project.username || 'Unknown owner';
+        return `${actualPoster} on behalf of ${representedOwner}`;
+    }
+    return project.numePrenume || project.username || 'Unknown owner';
+};
+
+const getViewAsRoleLabel = (role) => {
+    if (role === 'call_owner') return 'Call owner';
+    if (role === 'initiator') return 'Initiator';
+    return 'Coordinator';
+};
+
 function RegistrationsProjectPanel({ projectId, projectName, onRefresh, glassDesign }) {
     return (
         <Box sx={{ py: 0.5 }}>
@@ -66,13 +111,14 @@ export default function RegistrationsView({ permissions = [] }) {
     const canViewInitiatorDirectory = permissions.includes('view_initiator_directory');
     const canUseViewAs = canViewAnyRegistrations && canViewInitiatorDirectory;
 
-    const [data, setData] = useState({ projects: [], registrations: [] });
+    const [data, setData] = useState({ projects: [], registrations: [], owned_calls: [] });
     const [loading, setLoading] = useState(true);
     const [refreshLoading, setRefreshLoading] = useState(false);
     const [exportDialogOpen, setExportDialogOpen] = useState(false);
     const [exportStatuses, setExportStatuses] = useState([...STATUS_OPTIONS]);
     const [exportType, setExportType] = useState('all');
     const [exportLoading, setExportLoading] = useState(false);
+    const [moderationLoadingKey, setModerationLoadingKey] = useState(null);
 
     const [initiators, setInitiators] = useState([]);
     const [viewAsUser, setViewAsUser] = useState(null);
@@ -102,11 +148,12 @@ export default function RegistrationsView({ permissions = [] }) {
                 setData({
                     projects: json.projects || [],
                     registrations: json.registrations || [],
+                    owned_calls: json.owned_calls || [],
                     total_individual_applications: json.total_individual_applications ?? 0,
                     total_team_applications: json.total_team_applications ?? 0,
                 });
             })
-            .catch(() => setData({ projects: [], registrations: [] }))
+            .catch(() => setData({ projects: [], registrations: [], owned_calls: [] }))
             .finally(() => setLoadingFn(false));
     }, [viewAsParam]);
 
@@ -221,6 +268,22 @@ export default function RegistrationsView({ permissions = [] }) {
             .finally(() => setExportLoading(false));
     };
 
+    const handleChallengeModeration = useCallback(async (projectId, action) => {
+        const key = `${projectId}:${action}`;
+        setModerationLoadingKey(key);
+        try {
+            const response = await authFetch(`/posts/${projectId}/${action}/`, { method: 'POST' });
+            if (!response.ok) {
+                throw new Error(`Failed to ${action} project ${projectId}`);
+            }
+            await fetchRegistrations(setRefreshLoading);
+        } catch (error) {
+            console.error('Challenge moderation failed:', error);
+        } finally {
+            setModerationLoadingKey(null);
+        }
+    }, [fetchRegistrations]);
+
     if (loading) {
         return (
             <Box display="flex" justifyContent="center" alignItems="center" minHeight={320}>
@@ -232,6 +295,7 @@ export default function RegistrationsView({ permissions = [] }) {
     const totalTeams = data.total_team_applications ?? 0;
     const totalIndividuals = data.total_individual_applications ?? 0;
     const totalPeopleInTeams = stats.uniqueTeamPeople;
+    const ownedCalls = data.owned_calls || [];
 
     return (
         <Box sx={{ width: '100%', px: { xs: 1.5, sm: 2 }, py: 2 }}>
@@ -256,7 +320,7 @@ export default function RegistrationsView({ permissions = [] }) {
                                 Registrations
                             </Typography>
                             <Typography variant="body2" sx={{ color: textSecondary }}>
-                                Overview of your published projects. Expand a project to view participants, Accept/Reject, CVs and export.
+                                Review published projects you manage, plus the calls you own and the challenges submitted under them.
                             </Typography>
                         </Box>
                     </Stack>
@@ -322,7 +386,7 @@ export default function RegistrationsView({ permissions = [] }) {
                                 renderInput={(params) => (
                                     <TextField
                                         {...params}
-                                        placeholder="Select an initiator…"
+                                        placeholder="Select an initiator or call owner…"
                                         variant="outlined"
                                         sx={{
                                             '& .MuiOutlinedInput-root': {
@@ -340,7 +404,9 @@ export default function RegistrationsView({ permissions = [] }) {
                                     <li {...props} key={opt.id}>
                                         <Box>
                                             <Typography variant="body2" fontWeight={500}>{opt.name}</Typography>
-                                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>{opt.email}</Typography>
+                                            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                                                {opt.email} • {getViewAsRoleLabel(opt.role)}
+                                            </Typography>
                                         </Box>
                                     </li>
                                 )}
@@ -443,8 +509,159 @@ export default function RegistrationsView({ permissions = [] }) {
                 </Stack>
             </Paper>
 
+            {ownedCalls.length > 0 && (
+                <>
+                    <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1.5, display: 'block', color: textSecondary }}>
+                        Calls you own
+                    </Typography>
+                    <Stack spacing={1.5} sx={{ mb: 3 }}>
+                        {ownedCalls.map((call) => (
+                            <Accordion
+                                key={`call-${call.id}`}
+                                disableGutters
+                                sx={{
+                                    borderRadius: 2,
+                                    '&:before': { display: 'none' },
+                                    overflow: 'hidden',
+                                    background: panelGradient,
+                                    border: panelBorder,
+                                    boxShadow: '0 8px 32px rgba(0,0,0,0.3), 0 0 0 1px rgba(255,255,255,0.05)',
+                                    '&.Mui-expanded': { my: 0, mt: 0 },
+                                }}
+                                TransitionProps={{ unmountOnExit: true }}
+                            >
+                                <AccordionSummary
+                                    expandIcon={<ExpandMoreIcon sx={{ color: textSecondary }} />}
+                                    sx={{
+                                        minHeight: { xs: 'auto', md: 56 },
+                                        bgcolor: 'rgba(255,255,255,0.04)',
+                                        borderBottom: '1px solid rgba(255,255,255,0.06)',
+                                        px: { xs: 1.5, md: 2 },
+                                        '& .MuiAccordionSummary-content': {
+                                            my: { xs: 1, md: 1.5 },
+                                            flexDirection: { xs: 'column', md: 'row' },
+                                            alignItems: { xs: 'flex-start', md: 'center' },
+                                            justifyContent: 'space-between',
+                                            width: '100%',
+                                            minWidth: 0,
+                                            gap: { xs: 1, md: 2 },
+                                        },
+                                    }}
+                                >
+                                    <Stack direction="row" alignItems="center" gap={1} sx={{ minWidth: 0, flex: 1 }}>
+                                        <FolderIcon sx={{ color: '#64b5f6', fontSize: 20 }} />
+                                        <Box sx={{ minWidth: 0 }}>
+                                            <Typography fontWeight={600} sx={{ color: textPrimary, lineHeight: 1.3 }} variant="subtitle1">
+                                                {call.name}
+                                            </Typography>
+                                            <Typography variant="caption" sx={{ color: textSecondary }}>
+                                                {call.project_count || 0} challenge{call.project_count === 1 ? '' : 's'} linked to this call
+                                            </Typography>
+                                        </Box>
+                                    </Stack>
+                                    <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
+                                        <Chip label={`Pending ${call.pending_project_count || 0}`} size="small" sx={{ bgcolor: 'rgba(255,152,0,0.18)', color: '#ffcc80', border: '1px solid rgba(255,152,0,0.35)' }} />
+                                        <Chip label={`Published ${call.published_project_count || 0}`} size="small" sx={{ bgcolor: 'rgba(76,175,80,0.18)', color: '#81c784', border: '1px solid rgba(76,175,80,0.35)' }} />
+                                        <Chip label={`Rejected ${call.rejected_project_count || 0}`} size="small" sx={{ bgcolor: 'rgba(244,67,54,0.16)', color: '#ef9a9a', border: '1px solid rgba(244,67,54,0.35)' }} />
+                                    </Stack>
+                                </AccordionSummary>
+                                <AccordionDetails sx={{ pt: 2, pb: 2, px: { xs: 1, md: 2 }, bgcolor: 'rgba(0,0,0,0.2)' }}>
+                                    {call.projects?.length ? (
+                                        <Stack spacing={1.25}>
+                                            {call.projects.map((project) => {
+                                                const statusMeta = getCallProjectStatusMeta(project);
+                                                const publishBusy = moderationLoadingKey === `${project.id}:accept`;
+                                                const rejectBusy = moderationLoadingKey === `${project.id}:reject`;
+                                                return (
+                                                    <Card
+                                                        key={project.id}
+                                                        elevation={0}
+                                                        sx={{
+                                                            borderRadius: 2,
+                                                            background: 'rgba(255,255,255,0.04)',
+                                                            border: '1px solid rgba(255,255,255,0.08)',
+                                                            boxShadow: 'none',
+                                                        }}
+                                                    >
+                                                        <CardContent sx={{ p: { xs: 1.5, md: 2 }, '&:last-child': { pb: { xs: 1.5, md: 2 } } }}>
+                                                            <Stack spacing={1.25}>
+                                                                <Stack direction={{ xs: 'column', md: 'row' }} alignItems={{ xs: 'flex-start', md: 'center' }} justifyContent="space-between" gap={1.25}>
+                                                                    <Box sx={{ minWidth: 0 }}>
+                                                                        <Typography variant="subtitle1" fontWeight={600} sx={{ color: textPrimary }}>
+                                                                            {project.nume || `Project #${project.id}`}
+                                                                        </Typography>
+                                                                        <Typography variant="caption" sx={{ color: textSecondary, display: 'block', mt: 0.35 }}>
+                                                                            Submitted by {getCallProjectOwnerLabel(project)}
+                                                                        </Typography>
+                                                                    </Box>
+                                                                    <Chip
+                                                                        label={statusMeta.label}
+                                                                        size="small"
+                                                                        sx={{
+                                                                            color: statusMeta.color,
+                                                                            bgcolor: statusMeta.background,
+                                                                            border: `1px solid ${statusMeta.border}`,
+                                                                            fontWeight: 600,
+                                                                        }}
+                                                                    />
+                                                                </Stack>
+
+                                                                <Typography variant="body2" sx={{ color: textSecondary, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                                                                    {project.descriere || 'No description available.'}
+                                                                </Typography>
+
+                                                                <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ xs: 'flex-start', sm: 'center' }} justifyContent="space-between" gap={1}>
+                                                                    <Typography variant="caption" sx={{ color: textSecondary }}>
+                                                                        {project.data_inceput} to {project.data_final} • Team {project.nr_de_utilizatori || 0}/{project.nr_max_de_utilizatori || 0}
+                                                                    </Typography>
+                                                                    {project.can_moderate_post ? (
+                                                                        <Stack direction="row" spacing={1}>
+                                                                            <Button
+                                                                                size="small"
+                                                                                variant="contained"
+                                                                                onClick={() => handleChallengeModeration(project.id, 'accept')}
+                                                                                disabled={statusMeta.key === 'published' || publishBusy || moderationLoadingKey != null}
+                                                                                sx={{ textTransform: 'none', minWidth: 96 }}
+                                                                            >
+                                                                                {publishBusy ? 'Publishing…' : 'Publish'}
+                                                                            </Button>
+                                                                            <Button
+                                                                                size="small"
+                                                                                variant="outlined"
+                                                                                color="error"
+                                                                                onClick={() => handleChallengeModeration(project.id, 'reject')}
+                                                                                disabled={statusMeta.key === 'rejected' || rejectBusy || moderationLoadingKey != null}
+                                                                                sx={{ textTransform: 'none', minWidth: 88 }}
+                                                                            >
+                                                                                {rejectBusy ? 'Rejecting…' : 'Reject'}
+                                                                            </Button>
+                                                                        </Stack>
+                                                                    ) : (
+                                                                        <Typography variant="caption" sx={{ color: textSecondary }}>
+                                                                            Read-only
+                                                                        </Typography>
+                                                                    )}
+                                                                </Stack>
+                                                            </Stack>
+                                                        </CardContent>
+                                                    </Card>
+                                                );
+                                            })}
+                                        </Stack>
+                                    ) : (
+                                        <Typography variant="body2" sx={{ color: textSecondary }}>
+                                            No challenges have been submitted under this call yet.
+                                        </Typography>
+                                    )}
+                                </AccordionDetails>
+                            </Accordion>
+                        ))}
+                    </Stack>
+                </>
+            )}
+
             <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1.5, display: 'block', color: textSecondary }}>
-                By project
+                Published projects you manage
             </Typography>
             {(data.projects || []).length === 0 ? (
                 <Paper
@@ -458,7 +675,7 @@ export default function RegistrationsView({ permissions = [] }) {
                         boxShadow: panelShadow,
                     }}
                 >
-                    <Typography variant="body2" sx={{ color: textSecondary }}>No published projects.</Typography>
+                    <Typography variant="body2" sx={{ color: textSecondary }}>No published projects that you manage directly.</Typography>
                 </Paper>
             ) : (
                 <Stack spacing={1.5}>
