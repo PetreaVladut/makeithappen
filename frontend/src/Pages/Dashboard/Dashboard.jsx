@@ -1100,6 +1100,43 @@ function DashboardContent(props) {
         }
     }, [hasChallengeFiltersActive]);
 
+    const calendarMilestones = useMemo(() => {
+        const statusPriority = { pending: 1, accepted: 2, confirmed: 3 };
+        const trackedChallenges = new Map();
+
+        [...posts.applied, ...posts.accepted].forEach((post) => {
+            if (!post || post.item_type === 'call') return;
+
+            const status = (post.status || '').toLowerCase();
+            if (!Object.prototype.hasOwnProperty.call(statusPriority, status)) return;
+
+            const existing = trackedChallenges.get(post.id);
+            const existingPriority = existing ? (statusPriority[(existing.status || '').toLowerCase()] || 0) : 0;
+            const nextPriority = statusPriority[status] || 0;
+
+            if (!existing || nextPriority >= existingPriority) {
+                trackedChallenges.set(post.id, post);
+            }
+        });
+
+        return Array.from(trackedChallenges.values()).flatMap((post) => {
+            const milestones = Array.isArray(post?.milestones)
+                ? post.milestones
+                : (post?.milestones && typeof post.milestones === 'object' ? [post.milestones] : []);
+
+            return milestones
+                .filter((milestone) => milestone && typeof milestone === 'object' && milestone.date)
+                .map((milestone, index) => ({
+                    id: `${post.id}-${index}-${milestone.date}`,
+                    date: milestone.date,
+                    title: milestone.title || (milestone.is_deadline ? 'Application deadline' : 'Milestone'),
+                    challengeTitle: post.title || 'Challenge',
+                    status: (post.status || '').toLowerCase(),
+                    isDeadline: Boolean(milestone.is_deadline),
+                }));
+        });
+    }, [posts.accepted, posts.applied]);
+
     const filteredPosts = useMemo(() => {
         let list;
         if (location.pathname === "/applied-projects") list = [...posts.applied, ...posts.accepted, ...posts.rejected].sort((a, b) => a.id - b.id);
@@ -1219,6 +1256,7 @@ function DashboardContent(props) {
                     >
                         <Header
                             title={getPageTitle()}
+                            calendarMilestones={calendarMilestones}
                             reportDialogOpen={reportDialogOpen}
                             onCloseReportDialog={() => setReportDialogOpen(false)}
                             onOpenReportDialog={() => setReportDialogOpen(true)}

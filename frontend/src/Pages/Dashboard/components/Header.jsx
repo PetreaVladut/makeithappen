@@ -43,7 +43,7 @@ const StyledNotificationButton = styled(IconButton)({
   },
 });
 
-export default function Header({ title, reportDialogOpen: reportDialogOpenProp, onCloseReportDialog, onOpenReportDialog }) {
+export default function Header({ title, calendarMilestones = [], reportDialogOpen: reportDialogOpenProp, onCloseReportDialog, onOpenReportDialog }) {
   const [anchorEl, setAnchorEl] = useState(null);
   const open = Boolean(anchorEl);
   const { notifications, loading, markAsRead, markAllAsRead } = useNotifications();
@@ -189,7 +189,7 @@ export default function Header({ title, reportDialogOpen: reportDialogOpenProp, 
       <Box sx={{ flex: '0 0 auto', display: 'flex', justifyContent: 'flex-end', position: 'relative', zIndex: 10 }}>
         <Stack direction="row" sx={{ gap: 1, alignItems: 'center' }}>
           <GoogleTranslateWidget variant="inline" />
-          <CustomDatePicker />
+          <CustomDatePicker milestones={calendarMilestones} />
 
           <Box
             component="button"

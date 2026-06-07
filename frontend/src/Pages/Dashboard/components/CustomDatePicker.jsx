@@ -1,17 +1,41 @@
 import * as React from 'react';
 import PropTypes from 'prop-types';
 import dayjs from 'dayjs';
-import Button from '@mui/material/Button';
 import Box from '@mui/material/Box';
+import Badge from '@mui/material/Badge';
+import Stack from '@mui/material/Stack';
+import Tooltip from '@mui/material/Tooltip';
+import Typography from '@mui/material/Typography';
 import CalendarTodayRoundedIcon from '@mui/icons-material/CalendarTodayRounded';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import { PickersDay } from '@mui/x-date-pickers/PickersDay';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 
 // Blue color used in notifications
 const accentBlue = '#2196f3';
 const accentBlueHover = '#1976d2';
+const acceptedGreen = '#4caf50';
+
+const formatMilestoneDateKey = (value) => {
+  if (!value) return '';
+  const parsed = dayjs(value);
+  return parsed.isValid() ? parsed.format('YYYY-MM-DD') : '';
+};
+
+const getStatusLabel = (status) => {
+  switch ((status || '').toLowerCase()) {
+    case 'confirmed':
+      return 'Confirmed';
+    case 'accepted':
+      return 'Accepted';
+    case 'pending':
+      return 'Applied';
+    default:
+      return 'Tracked';
+  }
+};
 
 // Custom theme for DatePicker
 const calendarTheme = createTheme({
@@ -207,9 +231,113 @@ ButtonField.propTypes = {
   setOpen: PropTypes.func,
 };
 
-export default function CustomDatePicker() {
+function MilestoneDay(props) {
+  const { day, outsideCurrentMonth, milestonesByDate, ...other } = props;
+  const dateKey = day.format('YYYY-MM-DD');
+  const dayMilestones = outsideCurrentMonth ? [] : (milestonesByDate.get(dateKey) || []);
+
+  const dayButton = (
+    <Badge
+      overlap="circular"
+      max={9}
+      invisible={!dayMilestones.length}
+      variant={dayMilestones.length > 1 ? 'standard' : 'dot'}
+      badgeContent={dayMilestones.length > 1 ? dayMilestones.length : undefined}
+      sx={{
+        '& .MuiBadge-badge': {
+          bgcolor: dayMilestones.some((milestone) => ['accepted', 'confirmed'].includes((milestone.status || '').toLowerCase()))
+            ? acceptedGreen
+            : accentBlue,
+          color: '#fff',
+          minWidth: dayMilestones.length > 1 ? 16 : 8,
+          height: dayMilestones.length > 1 ? 16 : 8,
+          fontSize: '0.6rem',
+          fontWeight: 700,
+          border: '1px solid rgba(255,255,255,0.28)',
+          boxShadow: '0 0 0 1px rgba(0,0,0,0.28)',
+        },
+      }}
+    >
+      <PickersDay
+        {...other}
+        day={day}
+        outsideCurrentMonth={outsideCurrentMonth}
+        sx={dayMilestones.length > 0 ? {
+          boxShadow: `inset 0 0 0 1px ${dayMilestones.some((milestone) => ['accepted', 'confirmed'].includes((milestone.status || '').toLowerCase())) ? acceptedGreen : accentBlue}`,
+        } : undefined}
+      />
+    </Badge>
+  );
+
+  if (!dayMilestones.length) {
+    return dayButton;
+  }
+
+  return (
+    <Tooltip
+      arrow
+      placement="top"
+      slotProps={{
+        tooltip: {
+          sx: {
+            maxWidth: 280,
+            bgcolor: '#132031',
+            border: '1px solid rgba(255,255,255,0.12)',
+            boxShadow: '0 10px 28px rgba(0,0,0,0.35)',
+          },
+        },
+        arrow: {
+          sx: { color: '#132031' },
+        },
+      }}
+      title={(
+        <Stack spacing={0.85} sx={{ py: 0.35 }}>
+          {dayMilestones.map((milestone) => (
+            <Box key={milestone.id}>
+              <Typography variant="caption" sx={{ display: 'block', color: '#fff', fontWeight: 700 }}>
+                {milestone.challengeTitle}
+              </Typography>
+              <Typography variant="caption" sx={{ display: 'block', color: 'rgba(255,255,255,0.88)' }}>
+                {milestone.title}{milestone.isDeadline ? ' • Deadline' : ''}
+              </Typography>
+              <Typography variant="caption" sx={{ color: (milestone.status === 'accepted' || milestone.status === 'confirmed') ? '#81c784' : '#90caf9' }}>
+                {getStatusLabel(milestone.status)}
+              </Typography>
+            </Box>
+          ))}
+        </Stack>
+      )}
+    >
+      {dayButton}
+    </Tooltip>
+  );
+}
+
+MilestoneDay.propTypes = {
+  day: PropTypes.object.isRequired,
+  milestonesByDate: PropTypes.object.isRequired,
+  outsideCurrentMonth: PropTypes.bool,
+};
+
+export default function CustomDatePicker({ milestones = [] }) {
   const [value, setValue] = React.useState(dayjs());
   const [open, setOpen] = React.useState(false);
+  const milestonesByDate = React.useMemo(() => {
+    const grouped = new Map();
+
+    milestones.forEach((milestone) => {
+      const dateKey = formatMilestoneDateKey(milestone?.date);
+      if (!dateKey) return;
+
+      if (!grouped.has(dateKey)) {
+        grouped.set(dateKey, []);
+      }
+
+      grouped.get(dateKey).push(milestone);
+    });
+
+    return grouped;
+  }, [milestones]);
 
   return (
     <ThemeProvider theme={calendarTheme}>
@@ -218,9 +346,10 @@ export default function CustomDatePicker() {
           value={value}
           label={value ? value.format('MMM DD, YYYY') : ''}
           onChange={(newValue) => setValue(newValue)}
-          slots={{ field: ButtonField }}
+          slots={{ field: ButtonField, day: MilestoneDay }}
           slotProps={{
             field: { setOpen },
+            day: { milestonesByDate },
             nextIconButton: { size: 'small' },
             previousIconButton: { size: 'small' },
           }}
@@ -233,3 +362,14 @@ export default function CustomDatePicker() {
     </ThemeProvider>
   );
 }
+
+CustomDatePicker.propTypes = {
+  milestones: PropTypes.arrayOf(PropTypes.shape({
+    id: PropTypes.string,
+    date: PropTypes.string,
+    title: PropTypes.string,
+    challengeTitle: PropTypes.string,
+    status: PropTypes.string,
+    isDeadline: PropTypes.bool,
+  })),
+};
