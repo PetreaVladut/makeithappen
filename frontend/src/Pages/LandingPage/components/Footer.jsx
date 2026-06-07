@@ -118,6 +118,8 @@ export default function Footer() {
                                 component="img"
                                 src={logoImg}
                                 alt="Make it happen logo"
+                                loading="lazy"
+                                decoding="async"
                                 sx={{
                                     height: { xs: 80, sm: 120 },
                                     width: 'auto',

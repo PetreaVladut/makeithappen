@@ -102,6 +102,8 @@ export default function LogoCollection() {
                                     component="img"
                                     src={logo.src}
                                     alt={`Partner logo ${index + 1}`}
+                                    loading="lazy"
+                                    decoding="async"
                                     sx={{
                                         maxHeight: { xs: 150, sm: 200 },
                                         maxWidth: { xs: 240, sm: 300 },

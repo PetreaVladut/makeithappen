@@ -10,6 +10,7 @@ import { Dialog, DialogContent, Chip, Card, CardActionArea, CardContent, Circula
 import {
     CalendarToday,
     Business,
+    ArrowBack,
     RocketLaunch,
     Groups,
     TaskAlt,
@@ -70,6 +71,7 @@ import {
     VIEW_DASHBOARD_HOME_STUDENT_PERMISSION,
     VIEW_TEAM_WORKSPACE_PERMISSION,
 } from "./components/menuConfig.jsx";
+import { UVT_FACULTY_STUDY_YEARS, getFacultyLabel } from "./components/postcard/postcardMUI/utils/uvtFacultiesData.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { authFetch } from "../Auth/Utilities/authFetch.jsx";
 import { getFacultyLogoUrl, getCategoryLogoFilename } from "../../utils/getFacultyLogoUrl.js";
@@ -177,6 +179,23 @@ const getPostRestrictions = (post) => {
             || restriction.specializations.length
             || restriction.years.length
         ));
+};
+
+const getPostFacultyDomains = (post) => {
+    const faculties = [];
+    const callFaculty = (buildCallRestriction(post)?.faculty || '').trim();
+    if (callFaculty) {
+        faculties.push(callFaculty);
+    }
+
+    getPostRestrictions(post).forEach((restriction) => {
+        const faculty = (restriction.faculty || '').trim();
+        if (faculty && faculty.toUpperCase() !== 'ALL_UVT') {
+            faculties.push(faculty);
+        }
+    });
+
+    return [...new Set(faculties)];
 };
 
 const restrictionMatchesContext = (restriction, context) => {
@@ -686,9 +705,10 @@ function DashboardContent(props) {
     const { categorySlug } = useParams();
     const navigate = useNavigate();
     const [challengeCategoryFilter, setChallengeCategoryFilter] = useState('all');
-    const [challengeRestrictionFilter, setChallengeRestrictionFilter] = useState('all');
+    const [challengeFacultyDomainFilter, setChallengeFacultyDomainFilter] = useState('all');
     const [challengeTopicFilter, setChallengeTopicFilter] = useState('');
     const [openApplicableOnly, setOpenApplicableOnly] = useState(false);
+    const [filtersExpanded, setFiltersExpanded] = useState(false);
 
     useEffect(() => {
         if (selectedPost) {
@@ -1041,8 +1061,7 @@ function DashboardContent(props) {
         }
     };
 
-    const canUseChallengeFilters = location.pathname === "/dashboard"
-        || location.pathname.startsWith("/uvt-projects/category/");
+    const canUseChallengeFilters = location.pathname === "/dashboard";
 
     const challengeFilterSource = useMemo(() => {
         if (location.pathname === "/uvt-projects" || location.pathname.startsWith("/uvt-projects/category/")) {
@@ -1058,12 +1077,28 @@ function DashboardContent(props) {
         [...new Set(challengeFilterSource.map((post) => (post?.domain || '').trim()).filter(Boolean))].sort((left, right) => left.localeCompare(right))
     ), [challengeFilterSource]);
 
-    const hasChallengeFiltersActive = canUseChallengeFilters && Boolean(
-        challengeCategoryFilter !== 'all'
-        || challengeRestrictionFilter !== 'all'
-        || challengeTopicFilter.trim()
-        || openApplicableOnly
-    );
+    const facultyDomainOptions = useMemo(() => (
+        Object.keys(UVT_FACULTY_STUDY_YEARS || {})
+            .filter((faculty) => faculty !== 'ERASMUS')
+            .sort((left, right) => getFacultyLabel(left).localeCompare(getFacultyLabel(right)))
+    ), []);
+
+    const activeChallengeFilterCount = useMemo(() => (
+        [
+            challengeCategoryFilter !== 'all',
+            challengeFacultyDomainFilter !== 'all',
+            Boolean(challengeTopicFilter.trim()),
+            openApplicableOnly,
+        ].filter(Boolean).length
+    ), [challengeCategoryFilter, challengeFacultyDomainFilter, challengeTopicFilter, openApplicableOnly]);
+
+    const hasChallengeFiltersActive = canUseChallengeFilters && activeChallengeFilterCount > 0;
+
+    useEffect(() => {
+        if (hasChallengeFiltersActive) {
+            setFiltersExpanded(true);
+        }
+    }, [hasChallengeFiltersActive]);
 
     const filteredPosts = useMemo(() => {
         let list;
@@ -1087,14 +1122,8 @@ function DashboardContent(props) {
             if (challengeCategoryFilter !== 'all') {
                 list = list.filter((post) => normalizeFilterValue(post?.domain) === normalizeFilterValue(challengeCategoryFilter));
             }
-            if (challengeRestrictionFilter !== 'all') {
-                list = list.filter((post) => {
-                    const hasRestrictions = postHasStudentProfileRestrictions(post);
-                    if (challengeRestrictionFilter === 'restricted') return hasRestrictions;
-                    if (challengeRestrictionFilter === 'unrestricted') return !hasRestrictions;
-                    if (challengeRestrictionFilter === 'matches_profile') return postMatchesStudentProfile(post, userData);
-                    return true;
-                });
+            if (challengeFacultyDomainFilter !== 'all') {
+                list = list.filter((post) => getPostFacultyDomains(post).some((faculty) => normalizeFilterValue(faculty) === normalizeFilterValue(challengeFacultyDomainFilter)));
             }
             if (challengeTopicFilter.trim()) {
                 const topicTerm = challengeTopicFilter.trim().toLowerCase();
@@ -1132,7 +1161,7 @@ function DashboardContent(props) {
             const db = b.created_at ? new Date(b.created_at).getTime() : 0;
             return db - da;
         });
-    }, [posts, location.pathname, searchTerm, searchType, statusFilter, hasChallengeFiltersActive, canUseChallengeFilters, challengeCategoryFilter, challengeRestrictionFilter, challengeTopicFilter, openApplicableOnly, userData, canApplyToProjects]);
+    }, [posts, location.pathname, searchTerm, searchType, statusFilter, hasChallengeFiltersActive, canUseChallengeFilters, challengeCategoryFilter, challengeFacultyDomainFilter, challengeTopicFilter, openApplicableOnly, canApplyToProjects]);
 
     const handleCardSelect = useCallback(
         (post) => {
@@ -1221,84 +1250,114 @@ function DashboardContent(props) {
                         )}
 
                         {canUseChallengeFilters && (
-                            <Box
+                            <Accordion
+                                expanded={filtersExpanded}
+                                onChange={(_, expanded) => setFiltersExpanded(expanded)}
+                                disableGutters
+                                elevation={0}
                                 sx={{
                                     width: '100%',
                                     maxWidth: 1200,
                                     alignSelf: { xs: 'stretch', md: 'center' },
-                                    p: { xs: 1.5, sm: 2 },
                                     borderRadius: 3,
                                     border: '1px solid rgba(255,255,255,0.1)',
                                     bgcolor: (palette) => palette.palette.mode === 'dark' ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255,255,255,0.92)',
                                     backdropFilter: 'blur(10px)',
+                                    overflow: 'hidden',
+                                    '&:before': { display: 'none' },
                                 }}
                             >
-                                <Stack spacing={1.25}>
-                                    <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
-                                        Challenge filters
-                                    </Typography>
-                                    <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25} useFlexGap flexWrap="wrap">
-                                        <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 180 }, flex: '1 1 180px' }}>
-                                            <InputLabel>Category</InputLabel>
-                                            <Select
-                                                value={challengeCategoryFilter}
-                                                label="Category"
-                                                onChange={(event) => setChallengeCategoryFilter(event.target.value)}
-                                            >
-                                                <MenuItem value="all">All categories</MenuItem>
-                                                {challengeCategoryOptions.map((option) => (
-                                                    <MenuItem key={option} value={option}>{option}</MenuItem>
-                                                ))}
-                                            </Select>
-                                        </FormControl>
+                                <AccordionSummary
+                                    expandIcon={<ExpandMoreIcon />}
+                                    sx={{
+                                        px: { xs: 1.5, sm: 2 },
+                                        '& .MuiAccordionSummary-content': {
+                                            my: 1.5,
+                                        },
+                                    }}
+                                >
+                                    <Stack
+                                        direction={{ xs: 'column', sm: 'row' }}
+                                        spacing={0.5}
+                                        justifyContent="space-between"
+                                        alignItems={{ xs: 'flex-start', sm: 'center' }}
+                                        sx={{ width: '100%', pr: 1 }}
+                                    >
+                                        <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.primary' }}>
+                                            Challenge filters
+                                        </Typography>
+                                        <Typography variant="caption" color="text.secondary">
+                                            {activeChallengeFilterCount
+                                                ? `${activeChallengeFilterCount} active`
+                                                : 'Filter by category, faculty domain, topic, or open availability'}
+                                        </Typography>
+                                    </Stack>
+                                </AccordionSummary>
+                                <AccordionDetails sx={{ pt: 0, px: { xs: 1.5, sm: 2 }, pb: { xs: 1.5, sm: 2 } }}>
+                                    <Stack spacing={1.25}>
+                                        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25} useFlexGap flexWrap="wrap">
+                                            <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 180 }, flex: '1 1 180px' }}>
+                                                <InputLabel>Category</InputLabel>
+                                                <Select
+                                                    value={challengeCategoryFilter}
+                                                    label="Category"
+                                                    onChange={(event) => setChallengeCategoryFilter(event.target.value)}
+                                                >
+                                                    <MenuItem value="all">All categories</MenuItem>
+                                                    {challengeCategoryOptions.map((option) => (
+                                                        <MenuItem key={option} value={option}>{option}</MenuItem>
+                                                    ))}
+                                                </Select>
+                                            </FormControl>
 
-                                        <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 220 }, flex: '1 1 220px' }}>
-                                            <InputLabel>Student profile restrictions</InputLabel>
-                                            <Select
-                                                value={challengeRestrictionFilter}
-                                                label="Student profile restrictions"
-                                                onChange={(event) => setChallengeRestrictionFilter(event.target.value)}
-                                            >
-                                                <MenuItem value="all">All challenges</MenuItem>
-                                                <MenuItem value="matches_profile">Matches my profile</MenuItem>
-                                                <MenuItem value="restricted">Restricted challenges only</MenuItem>
-                                                <MenuItem value="unrestricted">No profile restrictions</MenuItem>
-                                            </Select>
-                                        </FormControl>
+                                            <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 260 }, flex: '1 1 260px' }}>
+                                                <InputLabel>UVT faculty domain</InputLabel>
+                                                <Select
+                                                    value={challengeFacultyDomainFilter}
+                                                    label="UVT faculty domain"
+                                                    onChange={(event) => setChallengeFacultyDomainFilter(event.target.value)}
+                                                >
+                                                    <MenuItem value="all">All faculty domains</MenuItem>
+                                                    {facultyDomainOptions.map((faculty) => (
+                                                        <MenuItem key={faculty} value={faculty}>{getFacultyLabel(faculty)}</MenuItem>
+                                                    ))}
+                                                </Select>
+                                            </FormControl>
 
-                                        <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 220 }, flex: '1 1 220px' }}>
-                                            <InputLabel shrink={Boolean(challengeTopicFilter)}>Topic</InputLabel>
-                                            <OutlinedInput
-                                                value={challengeTopicFilter}
-                                                label="Topic"
-                                                onChange={(event) => setChallengeTopicFilter(event.target.value)}
-                                                placeholder="Search topic, title, or keywords"
+                                            <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 220 }, flex: '1 1 220px' }}>
+                                                <InputLabel shrink={Boolean(challengeTopicFilter)}>Topic</InputLabel>
+                                                <OutlinedInput
+                                                    value={challengeTopicFilter}
+                                                    label="Topic"
+                                                    onChange={(event) => setChallengeTopicFilter(event.target.value)}
+                                                    placeholder="Search topic, title, or keywords"
+                                                />
+                                            </FormControl>
+                                        </Stack>
+
+                                        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }}>
+                                            <FormControlLabel
+                                                control={<Switch checked={openApplicableOnly} onChange={(event) => setOpenApplicableOnly(event.target.checked)} />}
+                                                label="Only open challenges I can apply to"
+                                                sx={{ m: 0 }}
                                             />
-                                        </FormControl>
+                                            {hasChallengeFiltersActive && (
+                                                <Button
+                                                    onClick={() => {
+                                                        setChallengeCategoryFilter('all');
+                                                        setChallengeFacultyDomainFilter('all');
+                                                        setChallengeTopicFilter('');
+                                                        setOpenApplicableOnly(false);
+                                                    }}
+                                                    sx={{ textTransform: 'none' }}
+                                                >
+                                                    Clear filters
+                                                </Button>
+                                            )}
+                                        </Stack>
                                     </Stack>
-
-                                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }}>
-                                        <FormControlLabel
-                                            control={<Switch checked={openApplicableOnly} onChange={(event) => setOpenApplicableOnly(event.target.checked)} />}
-                                            label="Only open challenges I can apply to"
-                                            sx={{ m: 0 }}
-                                        />
-                                        {hasChallengeFiltersActive && (
-                                            <Button
-                                                onClick={() => {
-                                                    setChallengeCategoryFilter('all');
-                                                    setChallengeRestrictionFilter('all');
-                                                    setChallengeTopicFilter('');
-                                                    setOpenApplicableOnly(false);
-                                                }}
-                                                sx={{ textTransform: 'none' }}
-                                            >
-                                                Clear filters
-                                            </Button>
-                                        )}
-                                    </Stack>
-                                </Stack>
-                            </Box>
+                                </AccordionDetails>
+                            </Accordion>
                         )}
 
                         <Box sx={{ width: "100%" }}>
@@ -1438,11 +1497,23 @@ function DashboardContent(props) {
                                                 spacing={2}
                                                 sx={{
                                                     width: "100%",
-                                                    maxWidth: 900,
                                                     mx: "auto",
                                                     mb: 3,
                                                 }}
                                             >
+                                                <Button
+                                                            variant="text"
+                                                            startIcon={<ArrowBack />}
+                                                            onClick={() => navigate('/uvt-projects')}
+                                                            sx={{
+                                                                alignSelf: 'flex-start',
+                                                                px: 0.5,
+                                                                textTransform: 'none',
+                                                                fontWeight: 700,
+                                                            }}
+                                                        >
+                                                            Back to calls
+                                                        </Button>
                                                 <Box
                                                     sx={{
                                                         borderRadius: 2,
