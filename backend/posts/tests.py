@@ -2,6 +2,7 @@ from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from django.urls import reverse
+from datetime import date
 from rest_framework.test import APIClient
 
 from authmain.access import ensure_role_groups
@@ -187,3 +188,95 @@ class AdminCallsTests(TestCase):
 		project.refresh_from_db()
 		self.assertFalse(project.enable_disable)
 		self.assertTrue(project.isPending)
+
+
+class ChallengeLeadershipResourceTests(TestCase):
+	def setUp(self):
+		ensure_role_groups()
+		self.client = APIClient()
+		self.industry = Industry.objects.create(id=2, code='ai', label='Applied Innovation')
+		self.user = User.objects.create_user(username='initiator-user', password='test-pass-123', email='initiator@example.com')
+		self.user.profile.role = 'initiator'
+		self.user.profile.save()
+		self.client.force_authenticate(self.user)
+
+	def test_create_post_accepts_multipart_leadership_resource_payload(self):
+		document = SimpleUploadedFile('brief.pdf', b'%PDF-1.4\n%test\n', content_type='application/pdf')
+		response = self.client.post(
+			reverse('create_post'),
+			{
+				'industrie': self.industry.id,
+				'nume': 'Resource-backed challenge',
+				'descriere': '<p>A detailed challenge description.</p>',
+				'data_inceput': '2030-01-10',
+				'data_final': '2030-02-10',
+				'nr_max_de_utilizatori': 4,
+				'milestones': '[{"title":"Application deadline","date":"2030-01-20"}]',
+				'contact_persons': '[{"name":"Initiator Lead","email":"initiator@example.com"}]',
+				'leadership_acknowledged': 'true',
+				'initiator_resources': '[{"title":"Operational expertise","details":"Weekly leadership and access to field data."}]',
+				'university_resources': '[{"title":"Research mentor","details":"Monthly methodology reviews."}]',
+				'documents': document,
+			},
+			format='multipart',
+		)
+
+		self.assertEqual(response.status_code, 201, response.data)
+		post = IdeaPost.objects.get(nume='Resource-backed challenge')
+		self.assertTrue(post.leadership_acknowledged)
+		self.assertEqual(post.initiator_resources, [{'title': 'Operational expertise', 'details': 'Weekly leadership and access to field data.'}])
+		self.assertEqual(post.university_resources, [{'title': 'Research mentor', 'details': 'Monthly methodology reviews.'}])
+		self.assertTrue(response.data['post']['leadership_acknowledged'])
+
+	def test_update_post_accepts_leadership_resource_fields(self):
+		post = IdeaPost.objects.create(
+			user=self.user,
+			nume='Editable challenge',
+			industrie=self.industry,
+			descriere='Editable description',
+			data_inceput=date(2030, 3, 1),
+			data_final=date(2030, 3, 30),
+			nr_max_de_utilizatori=3,
+			contact_persons=[{'name': 'Initiator Lead', 'email': 'initiator@example.com'}],
+		)
+
+		response = self.client.put(
+			reverse('update_post', args=[post.id]),
+			{
+				'leadership_acknowledged': True,
+				'initiator_resources': [{'title': 'Prototype budget', 'details': 'Budget for field validation materials.'}],
+				'university_resources': [{'title': 'Lab access', 'details': 'Two testing sessions in a university lab.'}],
+			},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, 200, response.data)
+		post.refresh_from_db()
+		self.assertTrue(post.leadership_acknowledged)
+		self.assertEqual(post.initiator_resources, [{'title': 'Prototype budget', 'details': 'Budget for field validation materials.'}])
+		self.assertEqual(post.university_resources, [{'title': 'Lab access', 'details': 'Two testing sessions in a university lab.'}])
+
+	def test_public_posts_include_leadership_resource_fields(self):
+		IdeaPost.objects.create(
+			user=self.user,
+			nume='Published challenge',
+			industrie=self.industry,
+			descriere='Visible description',
+			data_inceput=date(2030, 4, 1),
+			data_final=date(2030, 4, 30),
+			nr_max_de_utilizatori=5,
+			enable_disable=True,
+			isPending=False,
+			contact_persons=[{'name': 'Initiator Lead', 'email': 'initiator@example.com'}],
+			leadership_acknowledged=True,
+			initiator_resources=[{'title': 'Sector network', 'details': 'Access to partner organisations.'}],
+			university_resources=[{'title': 'Student team support', 'details': 'A multidisciplinary student team.'}],
+		)
+
+		response = self.client.get(reverse('get_public_posts'))
+
+		self.assertEqual(response.status_code, 200, response.data)
+		self.assertEqual(len(response.data), 1)
+		self.assertTrue(response.data[0]['leadership_acknowledged'])
+		self.assertEqual(response.data[0]['initiator_resources'], [{'title': 'Sector network', 'details': 'Access to partner organisations.'}])
+		self.assertEqual(response.data[0]['university_resources'], [{'title': 'Student team support', 'details': 'A multidisciplinary student team.'}])

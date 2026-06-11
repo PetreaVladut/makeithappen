@@ -334,7 +334,7 @@ def create_post(request):
             return Response({"error": "The specified user does not exist."}, status=status.HTTP_404_NOT_FOUND)
             
     # Parse JSON fields when sent as strings (FormData sends everything as string)
-    for key in ('uvt_restrictions', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons'):
+    for key in ('uvt_restrictions', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'initiator_resources', 'university_resources'):
         if key in data and isinstance(data.get(key), str):
             try:
                 data[key] = json.loads(data[key])
@@ -701,7 +701,7 @@ def update_post(request, post_id):
         data['industrie'] = int(data['industrie'])
     if isinstance(data.get('nr_max_de_utilizatori'), str) and str(data.get('nr_max_de_utilizatori')).isdigit():
         data['nr_max_de_utilizatori'] = int(data['nr_max_de_utilizatori'])
-    for key in ('application_questions', 'team_application_questions', 'milestones', 'contact_persons'):
+    for key in ('application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'initiator_resources', 'university_resources'):
         if key in data and isinstance(data[key], str):
             try:
                 data[key] = json.loads(data[key])

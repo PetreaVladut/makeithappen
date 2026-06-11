@@ -38,6 +38,9 @@ class IdeaPost(models.Model):
     team_application_questions = JSONField(blank=True, null=True, default=list)  # For team applicants
     milestones = JSONField(blank=True, null=True, default=list)  # List of {title: str, date: str} between start and end
     contact_persons = JSONField(blank=True, null=True, default=list)  # List of {name: str, email: str}
+    leadership_acknowledged = models.BooleanField(default=False)
+    initiator_resources = JSONField(blank=True, null=True, default=list)  # List of {title: str, details: str}
+    university_resources = JSONField(blank=True, null=True, default=list)  # List of {title: str, details: str}
     partner_institution = models.CharField(max_length=255, blank=True, null=True)
     is_uvt_collective = models.BooleanField(default=False)  # UVT-exclusive collective projects
     uvt_restrictions = JSONField(blank=True, null=True, default=list)  # List of {faculty: str, specializations: [str]}
@@ -69,7 +72,7 @@ class IdeaPost(models.Model):
             raise ValidationError({"data_final": "End date must be after start date."})
         
         # Normalize JSON list fields (single object from old/corrupt save -> wrap in list)
-        for field in ('application_questions', 'team_application_questions', 'milestones', 'contact_persons'):
+        for field in ('application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'initiator_resources', 'university_resources'):
             val = getattr(self, field, None)
             if val is not None and isinstance(val, dict) and not isinstance(val, list):
                 setattr(self, field, [val])

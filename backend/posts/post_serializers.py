@@ -11,6 +11,26 @@ from authmain.access import user_has_permission
 from posts.models import IdeaPost, Industry, Team, TeamMember, Call
 
 
+def _normalize_resource_items(value):
+    if value is None:
+        return []
+    if isinstance(value, dict) and not isinstance(value, list):
+        value = [value]
+    if not isinstance(value, list):
+        return []
+
+    normalized = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get('title') or item.get('label') or item.get('name') or '').strip()
+        details = str(item.get('details') or item.get('description') or '').strip()
+        if not title and not details:
+            continue
+        normalized.append({'title': title, 'details': details})
+    return normalized
+
+
 class CallSerializer(serializers.ModelSerializer):
     logo_url = serializers.SerializerMethodField()
     owner_name = serializers.SerializerMethodField()
@@ -99,7 +119,7 @@ class PostSerializer(serializers.ModelSerializer):
             'id', 'user', 'nume', 'industrie', 'descriere',
             'data_inceput', 'data_final', 'nr_de_utilizatori',
             'nr_max_de_utilizatori', 'post_type', 'enable_disable',
-            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'partner_institution', 'uvt_restrictions', 'uvt_category', 'uvt_category_details', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name', 'actual_poster_username'
+            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'leadership_acknowledged', 'initiator_resources', 'university_resources', 'partner_institution', 'uvt_restrictions', 'uvt_category', 'uvt_category_details', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name', 'actual_poster_username'
         )
         read_only_fields = ['user', 'created_at']
     
@@ -190,7 +210,7 @@ class PostSerializer(serializers.ModelSerializer):
                 })
         
         # Normalize JSON list fields: ensure lists (single dict from FormData/encoding -> wrap in list)
-        for key in ('application_questions', 'team_application_questions', 'milestones', 'contact_persons'):
+        for key in ('application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'initiator_resources', 'university_resources'):
             val = data.get(key)
             if val is None:
                 continue
@@ -250,6 +270,25 @@ class PostSerializer(serializers.ModelSerializer):
                     "contact_persons": "At least one contact person with name and email is required."
                 })
             data['contact_persons'] = valid_contacts
+
+        for key in ('initiator_resources', 'university_resources'):
+            if key in data or is_create:
+                data[key] = _normalize_resource_items(data.get(key))
+
+        post_type = data.get('post_type') or getattr(self.instance, 'post_type', 'idea')
+        if is_create and post_type != 'call':
+            if not data.get('leadership_acknowledged'):
+                raise serializers.ValidationError({
+                    'leadership_acknowledged': 'Please acknowledge that you will lead this project.'
+                })
+            if len(data.get('initiator_resources') or []) == 0:
+                raise serializers.ValidationError({
+                    'initiator_resources': 'List at least one resource you will employ to deliver this challenge.'
+                })
+            if len(data.get('university_resources') or []) == 0:
+                raise serializers.ValidationError({
+                    'university_resources': 'List at least one resource you require from the university side.'
+                })
         
         return data
 
@@ -323,7 +362,7 @@ class PublicPostSerializer(serializers.ModelSerializer):
         model = IdeaPost
         fields = ('id', 'user', 'nume', 'industrie', 'descriere',
                   'data_inceput', 'data_final', 'nr_de_utilizatori',
-                  'nr_max_de_utilizatori', 'post_type', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'partner_institution', 'uvt_restrictions', 'uvt_category', 'created_at', 'initiator_institution', 'posted_by_delegate', 'posted_on_behalf_of_name', 'actual_poster_name', 'actual_poster_username')
+                  'nr_max_de_utilizatori', 'post_type', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'leadership_acknowledged', 'initiator_resources', 'university_resources', 'partner_institution', 'uvt_restrictions', 'uvt_category', 'created_at', 'initiator_institution', 'posted_by_delegate', 'posted_on_behalf_of_name', 'actual_poster_name', 'actual_poster_username')
         read_only_fields = ['user', 'created_at']
 
     def get_username(self, obj):

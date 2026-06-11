@@ -16,13 +16,16 @@ import StepTwo from "./StepTwo.jsx";
 import StepThree from "./StepThree.jsx";
 import StepQuestions from "./StepQuestions.jsx";
 import StepFacultyRestrictions from "./StepFacultyRestrictions.jsx";
+import StepLeadershipResources from "./StepLeadershipResources.jsx";
 import { fetchIndustries, fetchUserInfo, createPost, fetchInitiators, fetchUvtCategories } from "../Services/api";
 import { isValidEmail } from "../utils/validation";
+import { getCompletedLeadershipResources, hasPartialLeadershipResources } from "../utils/leadershipResources.js";
 
 const ALL_STEPS = {
     SHARE: { label: "Share Idea", tooltip: "Brief summary of your idea" },
     UVT: { label: "UVT Restrictions", tooltip: "Faculty eligibility rules" },
     DESCRIPTION: { label: "Add Description", tooltip: "Detailed project info" },
+    RESOURCES: { label: "Leadership & Resources", tooltip: "Delivery ownership and support plan" },
     QUESTIONS: { label: "Add Questions", tooltip: "Setup application form" },
     FINAL: { label: "Final Step", tooltip: "Team definition & Preview" },
     SUCCESS: { label: "Success", tooltip: "Submission complete" }
@@ -38,6 +41,9 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
         documents: [],
         initiators: [],  // List of available initiators for delegate role
         posted_on_behalf_of: null,  // Selected initiator ID for delegation
+        leadershipAcknowledged: false,
+        initiatorResources: [],
+        universityResources: [],
         ...(initialData || {}),
     });
     const [errors, setErrors] = useState({});
@@ -54,8 +60,8 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
     }, [currentStep]);
 
     const activeSteps = hasSelectedParentCall
-        ? [ALL_STEPS.SHARE, ALL_STEPS.UVT, ALL_STEPS.DESCRIPTION, ALL_STEPS.QUESTIONS, ALL_STEPS.FINAL]
-        : [ALL_STEPS.SHARE, ALL_STEPS.DESCRIPTION, ALL_STEPS.QUESTIONS, ALL_STEPS.FINAL];
+        ? [ALL_STEPS.SHARE, ALL_STEPS.UVT, ALL_STEPS.DESCRIPTION, ALL_STEPS.RESOURCES, ALL_STEPS.QUESTIONS, ALL_STEPS.FINAL]
+        : [ALL_STEPS.SHARE, ALL_STEPS.DESCRIPTION, ALL_STEPS.RESOURCES, ALL_STEPS.QUESTIONS, ALL_STEPS.FINAL];
 
     useEffect(() => {
         fetchIndustries()
@@ -135,6 +141,25 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
             }
         }
 
+        if (currentStepLabel === "Leadership & Resources") {
+            const initiatorResources = getCompletedLeadershipResources(formData.initiatorResources);
+            const universityResources = getCompletedLeadershipResources(formData.universityResources);
+
+            if (!formData.leadershipAcknowledged) {
+                newErrors.leadershipAcknowledged = "Please acknowledge that you will lead this project.";
+            }
+            if (hasPartialLeadershipResources(formData.initiatorResources)) {
+                newErrors.initiatorResources = "Complete or remove each initiator resource entry.";
+            } else if (initiatorResources.length === 0) {
+                newErrors.initiatorResources = "Add at least one resource you will employ to deliver this challenge.";
+            }
+            if (hasPartialLeadershipResources(formData.universityResources)) {
+                newErrors.universityResources = "Complete or remove each university resource request.";
+            } else if (universityResources.length === 0) {
+                newErrors.universityResources = "Add at least one resource you require from the university side.";
+            }
+        }
+
         if (currentStepLabel === "Final Step") {
             const catSettings = activeSteps.length && hasSelectedParentCall
                 ? uvtCategories.find(c => c.slug === formData.uvt_category || String(c.id) === String(formData.uvt_category))
@@ -165,6 +190,8 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
             try {
                 const industry = formData.industries.find(i => i.code === formData.domain);
                 const hasDocuments = formData.documents && formData.documents.length > 0;
+                const initiatorResources = getCompletedLeadershipResources(formData.initiatorResources);
+                const universityResources = getCompletedLeadershipResources(formData.universityResources);
 
                 let payload;
                 if (hasDocuments) {
@@ -188,6 +215,9 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
                     if (formData.contact_persons && formData.contact_persons.length > 0) {
                         payload.append("contact_persons", JSON.stringify(formData.contact_persons));
                     }
+                    payload.append("leadership_acknowledged", formData.leadershipAcknowledged ? "true" : "false");
+                    payload.append("initiator_resources", JSON.stringify(initiatorResources));
+                    payload.append("university_resources", JSON.stringify(universityResources));
 
                     if (formData.uvt_restrictions && formData.uvt_restrictions.length > 0) {
                         payload.append("uvt_restrictions", JSON.stringify(formData.uvt_restrictions));
@@ -215,6 +245,9 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
                         team_application_questions: formData.team_application_questions || [],
                         milestones: formData.milestones || [],
                         contact_persons: formData.contact_persons || [],
+                        leadership_acknowledged: Boolean(formData.leadershipAcknowledged),
+                        initiator_resources: initiatorResources,
+                        university_resources: universityResources,
                         uvt_restrictions: formData.uvt_category ? (formData.uvt_restrictions || []) : [],
                         uvt_category: formData.uvt_category || null,
                     };
@@ -287,6 +320,8 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
                 return <StepFacultyRestrictions data={formData} setData={setFormData} categorySettings={uvtCategories.find(c => c.slug === formData.uvt_category || String(c.id) === String(formData.uvt_category))} />;
             case "Add Description":
                 return <StepTwo data={formData} setData={setFormData} errors={errors} currentUser={formData.currentUser} />;
+            case "Leadership & Resources":
+                return <StepLeadershipResources data={formData} setData={setFormData} errors={errors} />;
             case "Add Questions":
                 return <StepQuestions data={formData} setData={setFormData} categorySettings={uvtCategories.find(c => c.slug === formData.uvt_category || String(c.id) === String(formData.uvt_category))} />;
             case "Final Step":

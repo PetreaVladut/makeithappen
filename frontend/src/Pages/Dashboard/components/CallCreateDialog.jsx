@@ -455,9 +455,6 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
                             <Typography variant="h5" sx={{ color: 'white', fontWeight: 700, lineHeight: 1.2 }}>
                                 Create Call
                             </Typography>
-                            <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.86)', lineHeight: 1.6 }}>
-                                Set up a call with the same polished creation flow used for challenges, then define who can apply and how acceptances behave.
-                            </Typography>
                             <Box sx={{ mt: 1.5, display: 'flex', flexDirection: 'column', gap: 1.25 }}>
                                 {steps.map((step, index) => (
                                     <Box

@@ -67,6 +67,7 @@ import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import UserProfileDialog from "./UserProfileDialog";
 import EditProjectWizard from "./postcard/postcardMUI/StepForm/EditProjectWizard";
+import LeadershipResourcesSummary from "./postcard/postcardMUI/StepForm/LeadershipResourcesSummary.jsx";
 import { getFacultyLabel, getSpecLabel } from "./postcard/postcardMUI/utils/uvtFacultiesData.js";
 import { authFetch } from "../../Auth/Utilities/authFetch.jsx";
 import { API_BASE, BASE_URL } from "../../Auth/Utilities/contants.js";
@@ -1418,6 +1419,12 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                     >
                         {post.description ? renderFormattedHTML(post.description) : "No description provided."}
                     </Box>
+
+                    <LeadershipResourcesSummary
+                        leadershipAcknowledged={Boolean(post.leadership_acknowledged)}
+                        initiatorResources={post.initiator_resources}
+                        universityResources={post.university_resources}
+                    />
 
                     {post.contact_persons && post.contact_persons.length > 0 && (
                         <>

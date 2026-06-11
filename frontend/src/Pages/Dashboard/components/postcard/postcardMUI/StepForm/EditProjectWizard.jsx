@@ -17,6 +17,7 @@ import InfoIcon from "@mui/icons-material/Info";
 import DescriptionIcon from "@mui/icons-material/Description";
 import HelpIcon from "@mui/icons-material/Help";
 import GroupIcon from "@mui/icons-material/Group";
+import HandymanIcon from "@mui/icons-material/Handyman";
 import PolicyIcon from "@mui/icons-material/Policy";
 import ArrowForwardIosIcon from "@mui/icons-material/ArrowForwardIos";
 import CloseIcon from "@mui/icons-material/Close"; // Used for mobile close button if needed
@@ -27,13 +28,16 @@ import StepTwo from "./StepTwo.jsx";
 import StepThree from "./StepThree.jsx";
 import StepQuestions from "./StepQuestions.jsx";
 import StepFacultyRestrictions from "./StepFacultyRestrictions.jsx";
+import StepLeadershipResources from "./StepLeadershipResources.jsx";
 import PreviewDialog from "../PreviewDialog.jsx";
 import { fetchIndustries, fetchUserInfo, updatePost, fetchUvtCategories } from "../Services/api";
 import { isValidEmail } from "../utils/validation";
+import { getCompletedLeadershipResources, hasPartialLeadershipResources, normalizeLeadershipResources } from "../utils/leadershipResources.js";
 
 const STEP_GENERAL = { label: "General Info", icon: <InfoIcon /> };
 const STEP_UVT = { label: "UVT Restrictions", icon: <PolicyIcon /> };
 const STEP_DESCRIPTION = { label: "Description", icon: <DescriptionIcon /> };
+const STEP_RESOURCES = { label: "Leadership & Resources", icon: <HandymanIcon /> };
 const STEP_QUESTIONS = { label: "Questions", icon: <HelpIcon /> };
 const STEP_TEAM = { label: "Team & Final", icon: <GroupIcon /> };
 const STEP_FINAL = { label: "Final", icon: <GroupIcon /> };
@@ -54,6 +58,9 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
         team_application_questions: [],
         milestones: [],
         contact_persons: [],
+        leadershipAcknowledged: false,
+        initiatorResources: [],
+        universityResources: [],
         uvt_restrictions: [],
         uvt_category: null,
     });
@@ -138,6 +145,8 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
             const team_application_questions = norm(project.team_application_questions);
             const milestones = toList(project.milestones).filter((m) => m && typeof m === "object" && m.date != null && m.title != null);
             const contact_persons = toList(project.contact_persons).filter((c) => c && typeof c === "object" && (c.name != null || c.email != null)).map((c) => ({ name: c.name || "", email: c.email || "" }));
+            const initiatorResources = normalizeLeadershipResources(project.initiator_resources);
+            const universityResources = normalizeLeadershipResources(project.university_resources);
             const rawUvt = project.uvt_restrictions;
             const uvt_restrictions = Array.isArray(rawUvt) ? rawUvt : (rawUvt && typeof rawUvt === "object" ? [rawUvt] : []);
             setFormData(prev => ({
@@ -152,6 +161,9 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                 team_application_questions,
                 milestones,
                 contact_persons,
+                leadershipAcknowledged: Boolean(project.leadership_acknowledged),
+                initiatorResources,
+                universityResources,
                 documents: existingDocs,
                 uvt_restrictions,
                 uvt_category: (project.uvt_category_details && project.uvt_category_details.slug) || (project.uvt_category && typeof project.uvt_category === 'object' && project.uvt_category.slug) || (typeof project.uvt_category === 'number' ? null : project.uvt_category) || null,
@@ -160,8 +172,8 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
     }, [project, formData.industries]);
 
     const steps = hasSelectedParentCall
-        ? [STEP_GENERAL, STEP_UVT, STEP_DESCRIPTION, STEP_QUESTIONS, STEP_FINAL]
-        : [STEP_GENERAL, STEP_DESCRIPTION, STEP_QUESTIONS, STEP_TEAM];
+        ? [STEP_GENERAL, STEP_UVT, STEP_DESCRIPTION, STEP_RESOURCES, STEP_QUESTIONS, STEP_FINAL]
+        : [STEP_GENERAL, STEP_DESCRIPTION, STEP_RESOURCES, STEP_QUESTIONS, STEP_TEAM];
 
     const getCurrentIndustryId = () => {
         const ind = formData.industries.find(i => i.code === formData.domain);
@@ -210,6 +222,18 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
             if (descIdx >= 0) setCurrentStep(descIdx);
             return;
         }
+        if (hasPartialLeadershipResources(formData.initiatorResources)) {
+            setErrors({ initiatorResources: "Complete or remove each initiator resource entry." });
+            const resourcesIdx = steps.findIndex((s) => s.label === "Leadership & Resources");
+            if (resourcesIdx >= 0) setCurrentStep(resourcesIdx);
+            return;
+        }
+        if (hasPartialLeadershipResources(formData.universityResources)) {
+            setErrors({ universityResources: "Complete or remove each university resource request." });
+            const resourcesIdx = steps.findIndex((s) => s.label === "Leadership & Resources");
+            if (resourcesIdx >= 0) setCurrentStep(resourcesIdx);
+            return;
+        }
         const ms = formData.milestones || [];
         if (formData.startDate && formData.endDate && ms.length > 0) {
             const firstDate = (ms[0] && ms[0].date) ? (ms[0].date || '').trim() : '';
@@ -233,6 +257,8 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
 
         try {
             const industryId = getCurrentIndustryId();
+            const initiatorResources = getCompletedLeadershipResources(formData.initiatorResources);
+            const universityResources = getCompletedLeadershipResources(formData.universityResources);
             const initialPaths = project.documents || [];
             const keptExistingPaths = (formData.documents || [])
                 .filter((d) => d.isExisting && d.path)
@@ -259,6 +285,9 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                 payload.append("team_application_questions", JSON.stringify(formData.team_application_questions || []));
                 payload.append("milestones", JSON.stringify(formData.milestones || []));
                 payload.append("contact_persons", JSON.stringify(formData.contact_persons || []));
+                payload.append("leadership_acknowledged", formData.leadershipAcknowledged ? "true" : "false");
+                payload.append("initiator_resources", JSON.stringify(initiatorResources));
+                payload.append("university_resources", JSON.stringify(universityResources));
 
                 if (formData.uvt_restrictions && formData.uvt_restrictions.length > 0) {
                     payload.append("uvt_restrictions", JSON.stringify(formData.uvt_restrictions));
@@ -286,6 +315,9 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                     team_application_questions: formData.team_application_questions || [],
                     milestones: formData.milestones || [],
                     contact_persons: formData.contact_persons || [],
+                    leadership_acknowledged: Boolean(formData.leadershipAcknowledged),
+                    initiator_resources: initiatorResources,
+                    university_resources: universityResources,
                     uvt_restrictions: formData.uvt_category ? (formData.uvt_restrictions || []) : [],
                     uvt_category: formData.uvt_category || null,
                 };
@@ -465,9 +497,12 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                         <StepTwo data={formData} setData={setFormData} errors={errors} currentUser={formData.currentUser} isEditMode={true} />
                     )}
                     {currentStep === (hasSelectedParentCall ? 3 : 2) && (
-                        <StepQuestions data={formData} setData={setFormData} isEditMode={true} categorySettings={editCategorySettings} />
+                        <StepLeadershipResources data={formData} setData={setFormData} errors={errors} />
                     )}
                     {currentStep === (hasSelectedParentCall ? 4 : 3) && (
+                        <StepQuestions data={formData} setData={setFormData} isEditMode={true} categorySettings={editCategorySettings} />
+                    )}
+                    {currentStep === (hasSelectedParentCall ? 5 : 4) && (
                         <StepThree
                             data={formData}
                             setData={setFormData}

@@ -13,6 +13,7 @@ import {
 import { CheckCircle, LocationOn, Description as DescriptionIcon, CalendarToday, Place, Person, Email } from "@mui/icons-material";
 import { getCategoryIcon } from "../utils/categoryIcons.jsx";
 import { renderFormattedHTML } from "../utils/htmlRender.jsx";
+import LeadershipResourcesSummary from "./LeadershipResourcesSummary.jsx";
 
 const industryList = [
     { code: "aia", label: "Agriculture and Food Industry" },
@@ -331,6 +332,12 @@ const PreviewAboutTab = ({ data, previewDocuments = [] }) => {
             >
                 {description ? renderFormattedHTML(description) : "No description provided."}
             </Box>
+
+            <LeadershipResourcesSummary
+                leadershipAcknowledged={Boolean(data.leadershipAcknowledged)}
+                initiatorResources={data.initiatorResources}
+                universityResources={data.universityResources}
+            />
 
             {/* Contact Person(s) */}
             {contactPersons && contactPersons.length > 0 && (
