@@ -44,6 +44,7 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
         leadershipAcknowledged: false,
         initiatorResources: [],
         universityResources: [],
+        selected_learning_outcomes: [],
         ...(initialData || {}),
     });
     const [errors, setErrors] = useState({});
@@ -223,6 +224,7 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
                         payload.append("uvt_restrictions", JSON.stringify(formData.uvt_restrictions));
                     }
                     payload.append("uvt_category", formData.uvt_category || "");
+                    payload.append("selected_learning_outcomes", JSON.stringify(formData.selected_learning_outcomes || []));
 
                     // Include posted_on_behalf_of for delegate or admin when selected
                     if (Array.isArray(formData.permissions) && formData.permissions.includes('post_on_behalf') && formData.posted_on_behalf_of) {
@@ -250,6 +252,7 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
                         university_resources: universityResources,
                         uvt_restrictions: formData.uvt_category ? (formData.uvt_restrictions || []) : [],
                         uvt_category: formData.uvt_category || null,
+                        selected_learning_outcomes: formData.selected_learning_outcomes || [],
                     };
 
                     // Include posted_on_behalf_of for delegate or admin when selected

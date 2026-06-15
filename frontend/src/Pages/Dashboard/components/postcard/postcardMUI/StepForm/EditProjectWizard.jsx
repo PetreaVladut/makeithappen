@@ -63,6 +63,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
         universityResources: [],
         uvt_restrictions: [],
         uvt_category: null,
+        selected_learning_outcomes: [],
     });
     const [errors, setErrors] = useState({});
     const [backendErrors, setBackendErrors] = useState(null);
@@ -167,6 +168,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                 documents: existingDocs,
                 uvt_restrictions,
                 uvt_category: (project.uvt_category_details && project.uvt_category_details.slug) || (project.uvt_category && typeof project.uvt_category === 'object' && project.uvt_category.slug) || (typeof project.uvt_category === 'number' ? null : project.uvt_category) || null,
+                selected_learning_outcomes: Array.isArray(project.selected_learning_outcomes) ? project.selected_learning_outcomes : [],
             }));
         }
     }, [project, formData.industries]);
@@ -295,6 +297,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                     payload.append("uvt_restrictions", JSON.stringify([]));
                 }
                 payload.append("uvt_category", formData.uvt_category || "");
+                payload.append("selected_learning_outcomes", JSON.stringify(formData.selected_learning_outcomes || []));
 
                 if (hasDocumentsToRemove) {
                     payload.append("documents_to_remove", JSON.stringify(documents_to_remove));
@@ -320,6 +323,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                     university_resources: universityResources,
                     uvt_restrictions: formData.uvt_category ? (formData.uvt_restrictions || []) : [],
                     uvt_category: formData.uvt_category || null,
+                    selected_learning_outcomes: formData.selected_learning_outcomes || [],
                 };
                 if (hasDocumentsToRemove) {
                     payload.documents_to_remove = documents_to_remove;

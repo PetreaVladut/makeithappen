@@ -31,6 +31,34 @@ def _normalize_resource_items(value):
     return normalized
 
 
+def _normalize_learning_outcome_items(value):
+    if value is None:
+        return []
+    if isinstance(value, dict) and not isinstance(value, list):
+        value = [value]
+    if not isinstance(value, list):
+        return []
+
+    normalized = []
+    seen = set()
+    for item in value:
+        uri = ''
+        label = ''
+        if isinstance(item, dict):
+            uri = str(item.get('uri') or '').strip()
+            label = str(item.get('label') or item.get('title') or '').strip()
+        elif isinstance(item, str):
+            label = item.strip()
+        if not uri and not label:
+            continue
+        key = uri or label.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        normalized.append({'uri': uri or None, 'label': label})
+    return normalized
+
+
 class CallSerializer(serializers.ModelSerializer):
     logo_url = serializers.SerializerMethodField()
     owner_name = serializers.SerializerMethodField()
@@ -42,6 +70,7 @@ class CallSerializer(serializers.ModelSerializer):
             'description',
             'logo_url',
             'learning_outcomes',
+            'learning_outcomes_pool',
             'owner',
             'owner_name',
             'restrict_end_date', 'fixed_end_date',
@@ -119,7 +148,7 @@ class PostSerializer(serializers.ModelSerializer):
             'id', 'user', 'nume', 'industrie', 'descriere',
             'data_inceput', 'data_final', 'nr_de_utilizatori',
             'nr_max_de_utilizatori', 'post_type', 'enable_disable',
-            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'leadership_acknowledged', 'initiator_resources', 'university_resources', 'partner_institution', 'uvt_restrictions', 'uvt_category', 'uvt_category_details', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name', 'actual_poster_username'
+            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'leadership_acknowledged', 'initiator_resources', 'university_resources', 'partner_institution', 'uvt_restrictions', 'uvt_category', 'uvt_category_details', 'selected_learning_outcomes', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name', 'actual_poster_username'
         )
         read_only_fields = ['user', 'created_at']
     
@@ -275,6 +304,26 @@ class PostSerializer(serializers.ModelSerializer):
             if key in data or is_create:
                 data[key] = _normalize_resource_items(data.get(key))
 
+        if 'selected_learning_outcomes' in data or is_create:
+            normalized_outcomes = _normalize_learning_outcome_items(data.get('selected_learning_outcomes'))
+            post_type = data.get('post_type') or getattr(self.instance, 'post_type', 'idea')
+            category = data.get('uvt_category') or getattr(self.instance, 'uvt_category', None)
+
+            if post_type == 'call':
+                normalized_outcomes = []
+
+            if category and normalized_outcomes:
+                pool = _normalize_learning_outcome_items(getattr(category, 'learning_outcomes_pool', None))
+                allowed_uris = {item.get('uri') for item in pool if item.get('uri')}
+                if allowed_uris:
+                    invalid = [item for item in normalized_outcomes if item.get('uri') and item.get('uri') not in allowed_uris]
+                    if invalid:
+                        raise serializers.ValidationError({
+                            'selected_learning_outcomes': 'Selected outcomes must belong to the parent call learning outcomes pool.'
+                        })
+
+            data['selected_learning_outcomes'] = normalized_outcomes
+
         post_type = data.get('post_type') or getattr(self.instance, 'post_type', 'idea')
         if is_create and post_type != 'call':
             if not data.get('leadership_acknowledged'):
@@ -362,7 +411,7 @@ class PublicPostSerializer(serializers.ModelSerializer):
         model = IdeaPost
         fields = ('id', 'user', 'nume', 'industrie', 'descriere',
                   'data_inceput', 'data_final', 'nr_de_utilizatori',
-                  'nr_max_de_utilizatori', 'post_type', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'leadership_acknowledged', 'initiator_resources', 'university_resources', 'partner_institution', 'uvt_restrictions', 'uvt_category', 'created_at', 'initiator_institution', 'posted_by_delegate', 'posted_on_behalf_of_name', 'actual_poster_name', 'actual_poster_username')
+                  'nr_max_de_utilizatori', 'post_type', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'leadership_acknowledged', 'initiator_resources', 'university_resources', 'partner_institution', 'uvt_restrictions', 'uvt_category', 'selected_learning_outcomes', 'created_at', 'initiator_institution', 'posted_by_delegate', 'posted_on_behalf_of_name', 'actual_poster_name', 'actual_poster_username')
         read_only_fields = ['user', 'created_at']
 
     def get_username(self, obj):

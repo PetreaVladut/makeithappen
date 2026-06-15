@@ -34,6 +34,7 @@ class AdminCallsTests(TestCase):
 				'slug': 'faculty-pilot-call',
 				'description': 'A focused pilot call for informatics projects.',
 				'learning_outcomes': 'Team collaboration\nIndustry exposure',
+				'learning_outcomes_pool': '[{"uri":"http://data.europa.eu/esco/skill/a","label":"Critical thinking"},{"uri":"http://data.europa.eu/esco/skill/b","label":"Data analysis"}]',
 				'owner': coordinator.id,
 				'logo': logo,
 				'submission_policy': 'multiple_multiple_acceptance',
@@ -60,6 +61,10 @@ class AdminCallsTests(TestCase):
 		self.assertEqual(created_call.name, 'Faculty Pilot Call')
 		self.assertEqual(created_call.description, 'A focused pilot call for informatics projects.')
 		self.assertEqual(created_call.learning_outcomes, 'Team collaboration\nIndustry exposure')
+		self.assertEqual(created_call.learning_outcomes_pool, [
+			{'uri': 'http://data.europa.eu/esco/skill/a', 'label': 'Critical thinking'},
+			{'uri': 'http://data.europa.eu/esco/skill/b', 'label': 'Data analysis'},
+		])
 		self.assertEqual(created_call.owner, coordinator)
 		self.assertTrue(created_call.logo.name.startswith('call_logos/'))
 		self.assertEqual(created_call.restriction_faculty, 'Facultatea de Informatică')
@@ -198,6 +203,15 @@ class ChallengeLeadershipResourceTests(TestCase):
 		self.user = User.objects.create_user(username='initiator-user', password='test-pass-123', email='initiator@example.com')
 		self.user.profile.role = 'initiator'
 		self.user.profile.save()
+		self.call = Call.objects.create(
+			name='Outcome Call',
+			slug='outcome-call',
+			owner=self.user,
+			learning_outcomes_pool=[
+				{'uri': 'http://data.europa.eu/esco/skill/a', 'label': 'Critical thinking'},
+				{'uri': 'http://data.europa.eu/esco/skill/b', 'label': 'Data analysis'},
+			],
+		)
 		self.client.force_authenticate(self.user)
 
 	def test_create_post_accepts_multipart_leadership_resource_payload(self):
@@ -216,6 +230,8 @@ class ChallengeLeadershipResourceTests(TestCase):
 				'leadership_acknowledged': 'true',
 				'initiator_resources': '[{"title":"Operational expertise","details":"Weekly leadership and access to field data."}]',
 				'university_resources': '[{"title":"Research mentor","details":"Monthly methodology reviews."}]',
+				'uvt_category': self.call.slug,
+				'selected_learning_outcomes': '[{"uri":"http://data.europa.eu/esco/skill/a","label":"Critical thinking"}]',
 				'documents': document,
 			},
 			format='multipart',
@@ -226,7 +242,32 @@ class ChallengeLeadershipResourceTests(TestCase):
 		self.assertTrue(post.leadership_acknowledged)
 		self.assertEqual(post.initiator_resources, [{'title': 'Operational expertise', 'details': 'Weekly leadership and access to field data.'}])
 		self.assertEqual(post.university_resources, [{'title': 'Research mentor', 'details': 'Monthly methodology reviews.'}])
+		self.assertEqual(post.selected_learning_outcomes, [{'uri': 'http://data.europa.eu/esco/skill/a', 'label': 'Critical thinking'}])
 		self.assertTrue(response.data['post']['leadership_acknowledged'])
+
+	def test_create_post_rejects_selected_learning_outcomes_outside_call_pool(self):
+		response = self.client.post(
+			reverse('create_post'),
+			{
+				'industrie': self.industry.id,
+				'nume': 'Invalid outcomes challenge',
+				'descriere': '<p>A detailed challenge description.</p>',
+				'data_inceput': '2030-01-10',
+				'data_final': '2030-02-10',
+				'nr_max_de_utilizatori': 4,
+				'milestones': [{"title": "Application deadline", "date": "2030-01-20"}],
+				'contact_persons': [{"name": "Initiator Lead", "email": "initiator@example.com"}],
+				'leadership_acknowledged': True,
+				'initiator_resources': [{"title": "Operational expertise", "details": "Weekly leadership and access to field data."}],
+				'university_resources': [{"title": "Research mentor", "details": "Monthly methodology reviews."}],
+				'uvt_category': self.call.slug,
+				'selected_learning_outcomes': [{"uri": "http://data.europa.eu/esco/skill/x", "label": "Outside pool"}],
+			},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, 400, response.data)
+		self.assertIn('selected_learning_outcomes', response.data)
 
 	def test_update_post_accepts_leadership_resource_fields(self):
 		post = IdeaPost.objects.create(

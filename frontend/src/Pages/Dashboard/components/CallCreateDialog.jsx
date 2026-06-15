@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
     Alert,
+    Autocomplete,
     Avatar,
     Box,
     Button,
+    Chip,
+    CircularProgress,
     Dialog,
     DialogActions,
     DialogContent,
@@ -25,6 +28,7 @@ import {
 import CloseIcon from '@mui/icons-material/Close';
 
 import { authFetch } from '../../Auth/Utilities/authFetch.jsx';
+import { searchEscoSkills } from '../../../utils/escoApi.js';
 import {
     UVT_FACULTY_STUDY_YEARS,
     getFacultyLabel,
@@ -37,6 +41,7 @@ const INITIAL_FORM = {
     name: '',
     description: '',
     learning_outcomes: '',
+    learning_outcomes_pool: [],
     logo: null,
     use_current_user_as_owner: true,
     owner: '',
@@ -76,6 +81,10 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
     const [coordinatorOptions, setCoordinatorOptions] = useState([]);
     const [loadingCoordinators, setLoadingCoordinators] = useState(false);
     const [logoPreview, setLogoPreview] = useState('');
+    const [escoSearchInput, setEscoSearchInput] = useState('');
+    const [escoSuggestions, setEscoSuggestions] = useState([]);
+    const [escoLoading, setEscoLoading] = useState(false);
+    const [escoSelectedOption, setEscoSelectedOption] = useState(null);
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
@@ -86,6 +95,10 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
         setForm(INITIAL_FORM);
         setSaving(false);
         setError('');
+        setEscoSearchInput('');
+        setEscoSuggestions([]);
+        setEscoLoading(false);
+        setEscoSelectedOption(null);
 
         let isActive = true;
         const loadCoordinatorOptions = async () => {
@@ -166,6 +179,44 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
         setLogoPreview(objectUrl);
         return () => URL.revokeObjectURL(objectUrl);
     }, [form.logo]);
+
+    useEffect(() => {
+        if (!open || !escoSearchInput.trim()) {
+            setEscoSuggestions([]);
+            setEscoLoading(false);
+            return undefined;
+        }
+
+        let isActive = true;
+        const controller = new AbortController();
+        const timer = setTimeout(async () => {
+            try {
+                setEscoLoading(true);
+                const normalized = await searchEscoSkills({
+                    text: escoSearchInput,
+                    language: 'en',
+                    signal: controller.signal,
+                });
+                if (isActive) {
+                    setEscoSuggestions(normalized);
+                }
+            } catch (err) {
+                if (isActive && err?.name !== 'CanceledError' && err?.name !== 'AbortError') {
+                    setEscoSuggestions([]);
+                }
+            } finally {
+                if (isActive) {
+                    setEscoLoading(false);
+                }
+            }
+        }, 300);
+
+        return () => {
+            isActive = false;
+            controller.abort();
+            clearTimeout(timer);
+        };
+    }, [open, escoSearchInput]);
 
     const facultyKeys = useMemo(() => Object.keys(UVT_FACULTY_STUDY_YEARS || {}), []);
     const hasSpecificFaculty = !!form.restriction_faculty && form.restriction_faculty !== ALL_UVT_VALUE;
@@ -314,6 +365,7 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
         payload.append('slug', slug);
         payload.append('description', form.description || '');
         payload.append('learning_outcomes', form.learning_outcomes || '');
+        payload.append('learning_outcomes_pool', JSON.stringify(form.learning_outcomes_pool || []));
         payload.append('owner', selectedCoordinatorId);
         payload.append('restrict_end_date', String(!!form.restrict_end_date));
         payload.append('fixed_end_date', form.restrict_end_date ? (form.fixed_end_date || '') : '');
@@ -499,7 +551,73 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
                                     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                                         <TextField autoFocus fullWidth label="Call name" value={form.name} onChange={(event) => handleFieldChange('name', event.target.value)} sx={shellFieldSx} />
                                         <TextField fullWidth multiline minRows={3} label="Call description" value={form.description} onChange={(event) => handleFieldChange('description', event.target.value)} sx={shellFieldSx} />
-                                        <TextField fullWidth multiline minRows={3} label="Learning outcomes (optional)" value={form.learning_outcomes} onChange={(event) => handleFieldChange('learning_outcomes', event.target.value)} helperText="List the expected skills, knowledge, or outcomes for participants." sx={shellFieldSx} />
+                                        <TextField fullWidth multiline minRows={3} label="Learning outcomes notes (optional)" value={form.learning_outcomes} onChange={(event) => handleFieldChange('learning_outcomes', event.target.value)} helperText="Optional free-text note shown on the call page." sx={shellFieldSx} />
+                                        <Autocomplete
+                                            options={escoSuggestions}
+                                            getOptionLabel={(option) => option?.label || ''}
+                                            value={escoSelectedOption}
+                                            inputValue={escoSearchInput}
+                                            onInputChange={(_, newValue) => setEscoSearchInput(newValue)}
+                                            onChange={(_, value) => {
+                                                setEscoSelectedOption(value || null);
+                                                if (!value) return;
+                                                setForm((prev) => {
+                                                    const existing = Array.isArray(prev.learning_outcomes_pool) ? prev.learning_outcomes_pool : [];
+                                                    if (existing.some((item) => item?.uri === value.uri || item?.label === value.label)) {
+                                                        return prev;
+                                                    }
+                                                    return {
+                                                        ...prev,
+                                                        learning_outcomes_pool: [...existing, { uri: value.uri || null, label: value.label || '' }],
+                                                    };
+                                                });
+                                                setEscoSelectedOption(null);
+                                                setEscoSearchInput('');
+                                            }}
+                                            loading={escoLoading}
+                                            filterOptions={(x) => x}
+                                            renderInput={(params) => (
+                                                <TextField
+                                                    {...params}
+                                                    fullWidth
+                                                    label="Add ESCO learning outcomes"
+                                                    placeholder="Search ESCO outcomes..."
+                                                    helperText="Search ESCO REST API and add outcomes to this call pool."
+                                                    sx={shellFieldSx}
+                                                    InputProps={{
+                                                        ...params.InputProps,
+                                                        endAdornment: (
+                                                            <>
+                                                                {escoLoading ? <CircularProgress color="inherit" size={18} /> : null}
+                                                                {params.InputProps.endAdornment}
+                                                            </>
+                                                        ),
+                                                    }}
+                                                />
+                                            )}
+                                        />
+                                        {Array.isArray(form.learning_outcomes_pool) && form.learning_outcomes_pool.length > 0 ? (
+                                            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                                                {form.learning_outcomes_pool.map((item, idx) => (
+                                                    <Chip
+                                                        key={`${item.uri || item.label}-${idx}`}
+                                                        label={item.label || item.uri || 'ESCO outcome'}
+                                                        onDelete={() => {
+                                                            setForm((prev) => ({
+                                                                ...prev,
+                                                                learning_outcomes_pool: (prev.learning_outcomes_pool || []).filter((_, i) => i !== idx),
+                                                            }));
+                                                        }}
+                                                        sx={{ color: 'white', borderColor: 'rgba(255,255,255,0.2)' }}
+                                                        variant="outlined"
+                                                    />
+                                                ))}
+                                            </Box>
+                                        ) : (
+                                            <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.56)' }}>
+                                                No ESCO outcomes in this call pool yet.
+                                            </Typography>
+                                        )}
                                         <Box sx={{ display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 2, alignItems: { xs: 'stretch', sm: 'center' } }}>
                                             <Button component="label" variant="outlined" sx={{ alignSelf: { xs: 'stretch', sm: 'flex-start' }, borderColor: 'rgba(255,255,255,0.2)', color: 'white' }}>
                                                 {form.logo ? 'Replace call logo' : 'Upload call logo'}

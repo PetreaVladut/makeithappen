@@ -1,6 +1,8 @@
 import React from "react";
 import {
+    Autocomplete,
     Box,
+    Chip,
     Typography,
     TextField,
     Button,
@@ -22,6 +24,8 @@ const StepQuestions = ({ data, setData, categorySettings }) => {
     const applicationMode = categorySettings?.application_mode || 'both';
     const showIndividual = !hasSelectedParentCall || applicationMode === 'both' || applicationMode === 'individual_only';
     const showTeam = !hasSelectedParentCall || applicationMode === 'both' || applicationMode === 'team_only';
+    const outcomePool = Array.isArray(categorySettings?.learning_outcomes_pool) ? categorySettings.learning_outcomes_pool : [];
+    const selectedLearningOutcomes = Array.isArray(data.selected_learning_outcomes) ? data.selected_learning_outcomes : [];
 
     const individualQuestions = data.application_questions || [];
     const teamQuestions = data.team_application_questions || [];
@@ -113,6 +117,57 @@ const StepQuestions = ({ data, setData, categorySettings }) => {
             </Box>
 
             <Box sx={{ width: "100%", maxWidth: 650, mx: "auto" }}>
+                {hasSelectedParentCall && (
+                    <Box sx={{ mb: 4 }}>
+                        <Box display="flex" alignItems="center" gap={1} mb={1.5}>
+                            <HelpOutlineIcon sx={{ color: "#C7DA2C" }} />
+                            <Typography variant="h6" color="#C7DA2C" fontWeight={600}>
+                                Learning outcomes for this challenge
+                            </Typography>
+                        </Box>
+                        {outcomePool.length > 0 ? (
+                            <>
+                                <Typography variant="body2" color="text.secondary" mb={2}>
+                                    Choose one or more outcomes from the parent call pool.
+                                </Typography>
+                                <Autocomplete
+                                    multiple
+                                    options={outcomePool}
+                                    value={selectedLearningOutcomes}
+                                    getOptionLabel={(option) => option?.label || option?.uri || ""}
+                                    isOptionEqualToValue={(option, value) => (option?.uri || option?.label) === (value?.uri || value?.label)}
+                                    onChange={(_, newValue) => {
+                                        setData({ ...data, selected_learning_outcomes: newValue || [] });
+                                    }}
+                                    filterSelectedOptions
+                                    renderInput={(params) => (
+                                        <TextField
+                                            {...params}
+                                            label="Selected learning outcomes"
+                                            placeholder="Select outcomes"
+                                            sx={inputStyles}
+                                        />
+                                    )}
+                                    renderTags={(value, getTagProps) => value.map((option, index) => (
+                                        <Chip
+                                            {...getTagProps({ index })}
+                                            key={`${option?.uri || option?.label}-${index}`}
+                                            label={option?.label || option?.uri || 'Outcome'}
+                                            sx={{ color: 'white' }}
+                                            variant="outlined"
+                                        />
+                                    ))}
+                                />
+                            </>
+                        ) : (
+                            <Typography variant="body2" color="text.secondary" mb={1}>
+                                This parent call has no ESCO learning outcomes pool configured.
+                            </Typography>
+                        )}
+                        <Divider sx={{ my: 3, borderColor: "rgba(255,255,255,0.2)" }} />
+                    </Box>
+                )}
+
                 {/* Individual Applicants Section */}
                 {showIndividual && (
                 <Box sx={{ mb: 4 }}>

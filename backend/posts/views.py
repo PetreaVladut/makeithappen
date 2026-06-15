@@ -120,6 +120,31 @@ def _as_list(value):
     return []
 
 
+def _normalize_learning_outcome_items(value):
+    items = _as_list(value) if not isinstance(value, list) else value
+    if isinstance(value, dict):
+        items = [value]
+
+    normalized = []
+    seen = set()
+    for item in items:
+        uri = ''
+        label = ''
+        if isinstance(item, dict):
+            uri = str(item.get('uri') or '').strip()
+            label = str(item.get('label') or item.get('title') or '').strip()
+        elif isinstance(item, str):
+            label = item.strip()
+        if not uri and not label:
+            continue
+        key = uri or label.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        normalized.append({'uri': uri or None, 'label': label})
+    return normalized
+
+
 def _user_has_any_academic_info(profile):
     """True if profile has at least one Academic Information detail (faculty, study type, program, specialization, year, or other_contexts)."""
     if not profile:
@@ -334,7 +359,7 @@ def create_post(request):
             return Response({"error": "The specified user does not exist."}, status=status.HTTP_404_NOT_FOUND)
             
     # Parse JSON fields when sent as strings (FormData sends everything as string)
-    for key in ('uvt_restrictions', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'initiator_resources', 'university_resources'):
+    for key in ('uvt_restrictions', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'initiator_resources', 'university_resources', 'selected_learning_outcomes'):
         if key in data and isinstance(data.get(key), str):
             try:
                 data[key] = json.loads(data[key])
@@ -701,7 +726,7 @@ def update_post(request, post_id):
         data['industrie'] = int(data['industrie'])
     if isinstance(data.get('nr_max_de_utilizatori'), str) and str(data.get('nr_max_de_utilizatori')).isdigit():
         data['nr_max_de_utilizatori'] = int(data['nr_max_de_utilizatori'])
-    for key in ('application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'initiator_resources', 'university_resources'):
+    for key in ('application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'initiator_resources', 'university_resources', 'selected_learning_outcomes'):
         if key in data and isinstance(data[key], str):
             try:
                 data[key] = json.loads(data[key])
@@ -1051,6 +1076,7 @@ def admin_calls(request):
     slug = (request.data.get('slug') or (name and name.lower().replace(' ', '-').replace('/', '-')[:100]) or '').strip().lower()
     description = (request.data.get('description') or '').strip()
     learning_outcomes = (request.data.get('learning_outcomes') or '').strip()
+    learning_outcomes_pool = _normalize_learning_outcome_items(request.data.get('learning_outcomes_pool'))
     owner = _resolve_call_owner(request.data.get('owner'), request.user)
     if owner is None:
         return Response({"error": "Invalid call coordinator."}, status=status.HTTP_400_BAD_REQUEST)
@@ -1121,6 +1147,7 @@ def admin_calls(request):
         order=max_order + 1,
         description=description,
         learning_outcomes=learning_outcomes,
+        learning_outcomes_pool=learning_outcomes_pool,
         owner=owner,
         logo=request.data.get('logo') or None,
         restrict_end_date=restrict_end_date,
@@ -1167,6 +1194,8 @@ def admin_call_detail(request, category_id):
         cat.description = (request.data.get('description') or '').strip()
     if 'learning_outcomes' in request.data:
         cat.learning_outcomes = (request.data.get('learning_outcomes') or '').strip()
+    if 'learning_outcomes_pool' in request.data:
+        cat.learning_outcomes_pool = _normalize_learning_outcome_items(request.data.get('learning_outcomes_pool'))
     if slug is not None:
         cat.slug = slug.strip().lower()
         if Call.objects.filter(slug=cat.slug).exclude(id=cat.id).exists():

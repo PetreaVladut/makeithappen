@@ -423,7 +423,7 @@ const StepOne = ({ data, setData, errors, userRole, userPermissions = [], isEdit
                                                         e.stopPropagation();
                                                         e.preventDefault();
                                                         categoryJustClosedRef.current = true;
-                                                        setData({ ...data, uvt_category: opt.slug === "none" ? null : opt.slug });
+                                                        setData({ ...data, uvt_category: opt.slug === "none" ? null : opt.slug, selected_learning_outcomes: [] });
                                                         setCategorySearch("");
                                                         setCategoryDropdownOpen(false);
                                                     }}

@@ -52,6 +52,7 @@ class IdeaPost(models.Model):
         related_name='projects',
         help_text='Call this project belongs to; null = Uncategorized'
     )
+    selected_learning_outcomes = JSONField(blank=True, null=True, default=list)  # list of {uri,label} chosen from parent call pool
     created_at = models.DateTimeField(auto_now_add=True)
     last_edited_at = models.DateTimeField(blank=True, null=True)  # Track last edit (display); rate limit 3/24h via cache
 
@@ -124,6 +125,7 @@ class Call(models.Model):
     description = models.TextField(blank=True, default='', help_text="Description of this call")
     logo = models.FileField(upload_to='call_logos/', null=True, blank=True)
     learning_outcomes = models.TextField(blank=True, default='', help_text="Optional learning outcomes for this call")
+    learning_outcomes_pool = JSONField(default=list, blank=True, help_text="List of ESCO outcomes available for projects in this call")
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
