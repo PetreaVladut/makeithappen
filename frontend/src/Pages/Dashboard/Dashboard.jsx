@@ -472,7 +472,7 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                                     flexShrink: 1, minWidth: 0, maxWidth: '45%'
                                 }}>
                                     {isRevisionBadge && <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#fff3e0', boxShadow: '0 0 8px rgba(255,243,224,0.9)' }} />}
-                                    <Typography sx={{ color: '#fff', fontSize: '0.5rem', fontWeight: 800, textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{isRevisionBadge ? 'Revision required' : statusBadge}</Typography>
+                                    <Typography sx={{ color: '#fff', fontSize: '0.5rem', fontWeight: 800, textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{isRevisionBadge ? 'Revision' : statusBadge}</Typography>
                                 </Box>
                             )}
                             {showUvtLabel && hasParentCall(post) && (
@@ -520,8 +520,8 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                                     border: isRevisionBadge ? '1px solid rgba(255, 183, 77, 0.9)' : '1px solid rgba(255,255,255,0.1)', backdropFilter: 'blur(4px)',
                                     boxShadow: isRevisionBadge ? '0 0 0 1px rgba(255,255,255,0.06), 0 6px 18px rgba(245,124,0,0.24)' : 'none'
                                 }}>
-                                    {isRevisionBadge && <Box sx={{ width: 10, height: 6, borderRadius: '50%', bgcolor: '#fff3e0', boxShadow: '0 0 8px rgba(255,243,224,0.9)' }} />}
-                                    <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>{isRevisionBadge ? 'Revision required' : statusBadge}</Typography>
+                                    {isRevisionBadge && <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#fff3e0', boxShadow: '0 0 8px rgba(255,243,224,0.9)' }} />}
+                                    <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>{isRevisionBadge ? 'Under revision' : statusBadge}</Typography>
                                 </Box>
                             )}
                             {showUvtLabel && hasParentCall(post) && (
@@ -769,9 +769,9 @@ function DashboardContent(props) {
     const canViewAnyRegistrations = permissions.includes("view_any_registrations");
     const canViewDashboardHomeStudent = permissions.includes(VIEW_DASHBOARD_HOME_STUDENT_PERMISSION);
     const canApplyToProjects = permissions.includes(APPLY_TO_PROJECTS_PERMISSION);
-    const canUseApplicationPanels = canApplyToProjects && role !== "call_owner";
+    const canUseApplicationPanels = canApplyToProjects && role !== "call_owner" && role !== "initiator";
     const canCreateTeams = permissions.includes(CREATE_TEAMS_PERMISSION);
-    const canViewTeamWorkspace = permissions.includes(VIEW_TEAM_WORKSPACE_PERMISSION);
+    const canViewTeamWorkspace = permissions.includes(VIEW_TEAM_WORKSPACE_PERMISSION) && role !== "call_owner" && role !== "initiator";
 
     useEffect(() => {
         if (!userData) {
@@ -788,7 +788,7 @@ function DashboardContent(props) {
             return;
         }
 
-        if (location.pathname === "/team" && !canViewTeamWorkspace) {
+        if (location.pathname.startsWith("/team") && !canViewTeamWorkspace) {
             navigate(canViewDashboardHomeStudent ? "/dashboard" : "/profile", { replace: true });
         }
     }, [

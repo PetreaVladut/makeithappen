@@ -346,14 +346,6 @@ class PostSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({
                     'leadership_acknowledged': 'Please acknowledge that you will lead this project.'
                 })
-            if len(data.get('initiator_resources') or []) == 0:
-                raise serializers.ValidationError({
-                    'initiator_resources': 'List at least one resource you will employ to deliver this challenge.'
-                })
-            if len(data.get('university_resources') or []) == 0:
-                raise serializers.ValidationError({
-                    'university_resources': 'List at least one resource you require from the university side.'
-                })
         
         return data
 

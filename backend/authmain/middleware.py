@@ -127,6 +127,8 @@ class ActivityLogMiddleware(MiddlewareMixin):
         # Only log if we stored request info
         if not hasattr(request, '_activity_log_info'):
             return response
+        if getattr(request, '_skip_activity_log', False):
+            return response
 
         try:
             # Determine action type based on path and method
@@ -210,6 +212,20 @@ class ActivityLogMiddleware(MiddlewareMixin):
 
         # Post operations (check after teams to avoid false positives)
         if '/posts/' in path and '/team/' not in path:
+            if '/request-revision/' in path and method in ['PUT', 'PATCH', 'POST']:
+                return 'post_revision_requested'
+            if '/accept/' in path and method == 'POST':
+                return 'post_review_approved'
+            if '/reject/' in path and method == 'POST':
+                return 'post_review_rejected'
+            if '/uvt-categories/admin/reorder/' in path and method == 'POST':
+                return 'call_reordered'
+            if '/uvt-categories/admin/' in path and method == 'POST':
+                return 'call_created'
+            if '/uvt-categories/admin/' in path and method == 'PUT':
+                return 'call_updated'
+            if '/uvt-categories/admin/' in path and method == 'DELETE':
+                return 'call_deleted'
             if method == 'POST' and 'create' in path:
                 return 'post_created'
             elif method == 'PUT' or method == 'PATCH':
@@ -254,6 +270,13 @@ class ActivityLogMiddleware(MiddlewareMixin):
             'post_created': f"{username} created a new post",
             'post_updated': f"{username} updated a post",
             'post_deleted': f"{username} deleted a post",
+            'post_review_approved': f"{username} approved a project review",
+            'post_review_rejected': f"{username} rejected a project review",
+            'post_revision_requested': f"{username} requested project revision",
+            'call_created': f"{username} created a call",
+            'call_updated': f"{username} updated a call",
+            'call_deleted': f"{username} deleted a call",
+            'call_reordered': f"{username} reordered calls",
             'application_submitted': f"{username} submitted an application",
             'application_withdrawn': f"{username} withdrew an application",
             'application_accepted': f"Application accepted for {username}",

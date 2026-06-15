@@ -2,6 +2,7 @@ import logging
 import os
 import random
 import uuid
+import csv
 
 from django.conf import settings
 from django.core.mail import EmailMessage
@@ -18,12 +19,13 @@ from rest_framework.parsers import MultiPartParser, JSONParser, FormParser
 from django.contrib.auth import get_user_model
 import requests
 
-from django.http import FileResponse
-from .models import UserProfile, Institution, ProblemReport, ProblemReportAttachment
+from django.http import FileResponse, HttpResponse
+from .models import UserProfile, Institution, ProblemReport, ProblemReportAttachment, ActivityLog
 from .access import user_has_permission
 from .permissions import IsAdmin, IsAdminOrSubAdmin
 from .email_template import make_email_html, get_email_display_name, EMAIL_CLOSING
 from applications.models import Notification
+from posts.models import IdeaPost, Call
 from .serializers import CreateUserSerializer, UserSerializer, LoginSerializer, PublicUserProfileSerializer, InstitutionSerializer
 from .utils import user_has_password, get_client_ip
 
@@ -33,6 +35,31 @@ from urllib.request import urlopen
 import json, ssl
 
 User = get_user_model()
+
+
+def _build_csv_response(filename, headers, rows):
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    response.write('\ufeff')
+    writer = csv.writer(response)
+    writer.writerow(headers)
+    for row in rows:
+        writer.writerow(row)
+    return response
+
+
+def _log_admin_export(request, action, description, request_data=None):
+    ActivityLog.objects.create(
+        user=request.user,
+        action=action,
+        description=description,
+        ip_address=get_client_ip(request),
+        user_agent=(request.META.get('HTTP_USER_AGENT') or '')[:255],
+        method=request.method,
+        path=request.path,
+        status_code=200,
+        request_data=request_data,
+    )
 
 class UploadCVView(APIView):
     permission_classes = [IsAuthenticated]
@@ -1524,6 +1551,198 @@ class ActivityLogsView(APIView):
             'count': total_count,
             'results': data,
         })
+
+
+class ExportUsersCSVView(APIView):
+    permission_classes = [IsAdminOrSubAdmin]
+
+    def get(self, request):
+        users = User.objects.all().select_related('profile').order_by('-date_joined')
+        rows = []
+        for user in users:
+            profile = getattr(user, 'profile', None)
+            rows.append([
+                user.id,
+                user.username,
+                user.email,
+                user.first_name,
+                user.last_name,
+                profile.role if profile else '',
+                bool(user.is_active),
+                user.date_joined.isoformat() if user.date_joined else '',
+                user.last_login.isoformat() if user.last_login else '',
+                profile.university if profile else '',
+                profile.faculty if profile else '',
+                profile.study_type if profile else '',
+                profile.study_program if profile else '',
+                profile.specialization if profile else '',
+                profile.study_year if profile else '',
+                profile.phone if profile else '',
+                profile.position if profile else '',
+            ])
+
+        _log_admin_export(
+            request,
+            'export_users_csv',
+            f"{request.user.username} exported users CSV ({len(rows)} rows)",
+            request_data={'rows': len(rows)},
+        )
+        return _build_csv_response(
+            'users_report.csv',
+            [
+                'id', 'username', 'email', 'first_name', 'last_name', 'role', 'is_active',
+                'date_joined', 'last_login', 'university', 'faculty', 'study_type',
+                'study_program', 'specialization', 'study_year', 'phone', 'position'
+            ],
+            rows,
+        )
+
+
+class ExportProjectsCSVView(APIView):
+    permission_classes = [IsAdminOrSubAdmin]
+
+    def get(self, request):
+        projects = IdeaPost.objects.all().select_related('user', 'posted_on_behalf_of', 'uvt_category').order_by('-created_at')
+        rows = []
+        for project in projects:
+            rows.append([
+                project.id,
+                project.nume,
+                project.post_type,
+                project.user.username if project.user else '',
+                project.posted_on_behalf_of.username if project.posted_on_behalf_of else '',
+                project.uvt_category.name if project.uvt_category else '',
+                bool(project.enable_disable),
+                bool(project.isPending),
+                project.data_inceput.isoformat() if project.data_inceput else '',
+                project.data_final.isoformat() if project.data_final else '',
+                project.nr_max_de_utilizatori,
+                project.nr_de_utilizatori,
+                project.created_at.isoformat() if project.created_at else '',
+            ])
+
+        _log_admin_export(
+            request,
+            'export_projects_csv',
+            f"{request.user.username} exported projects CSV ({len(rows)} rows)",
+            request_data={'rows': len(rows)},
+        )
+        return _build_csv_response(
+            'projects_report.csv',
+            [
+                'id', 'title', 'post_type', 'creator_username', 'posted_on_behalf_of', 'call_name',
+                'is_published', 'is_pending', 'start_date', 'end_date', 'max_participants',
+                'current_participants', 'created_at'
+            ],
+            rows,
+        )
+
+
+class ExportCallsCSVView(APIView):
+    permission_classes = [IsAdminOrSubAdmin]
+
+    def get(self, request):
+        calls = Call.objects.all().select_related('owner').order_by('order', 'name')
+        rows = []
+        for call in calls:
+            rows.append([
+                call.id,
+                call.name,
+                call.slug,
+                call.order,
+                call.owner.username if call.owner else '',
+                call.application_mode,
+                call.submission_policy,
+                bool(call.restrict_end_date),
+                call.fixed_end_date.isoformat() if call.fixed_end_date else '',
+                call.restriction_faculty or '',
+                call.restriction_study_type or '',
+                ', '.join(call.restriction_specializations or []),
+                ', '.join(call.restriction_study_years or []),
+                bool(call.team_size_restrictions),
+                call.min_team_size if call.min_team_size is not None else '',
+                call.max_team_size if call.max_team_size is not None else '',
+                call.acceptance_deadline_hours if call.acceptance_deadline_hours is not None else '',
+                call.max_confirm_acceptance_projects if call.max_confirm_acceptance_projects is not None else '',
+                call.max_applications_per_applicant if call.max_applications_per_applicant is not None else '',
+            ])
+
+        _log_admin_export(
+            request,
+            'export_calls_csv',
+            f"{request.user.username} exported calls CSV ({len(rows)} rows)",
+            request_data={'rows': len(rows)},
+        )
+        return _build_csv_response(
+            'calls_report.csv',
+            [
+                'id', 'name', 'slug', 'order', 'owner_username', 'application_mode',
+                'submission_policy', 'restrict_end_date', 'fixed_end_date', 'restriction_faculty',
+                'restriction_study_type', 'restriction_specializations', 'restriction_study_years',
+                'team_size_restrictions', 'min_team_size', 'max_team_size', 'acceptance_deadline_hours',
+                'max_confirm_acceptance_projects', 'max_applications_per_applicant'
+            ],
+            rows,
+        )
+
+
+class ExportLogsCSVView(APIView):
+    permission_classes = [IsAdminOrSubAdmin]
+
+    def get(self, request):
+        from django.utils import timezone
+        from datetime import timedelta
+
+        action = request.query_params.get('action')
+        user_id = request.query_params.get('user_id')
+        days = request.query_params.get('days')
+
+        queryset = ActivityLog.objects.all().select_related('user').order_by('-created_at')
+        if action and action != 'all':
+            queryset = queryset.filter(action=action)
+        if user_id:
+            queryset = queryset.filter(user_id=user_id)
+        if days:
+            try:
+                days_int = int(days)
+                if days_int > 0:
+                    date_threshold = timezone.now() - timedelta(days=days_int)
+                    queryset = queryset.filter(created_at__gte=date_threshold)
+            except (TypeError, ValueError):
+                pass
+
+        rows = []
+        for log in queryset[:5000]:
+            rows.append([
+                log.id,
+                log.created_at.isoformat() if log.created_at else '',
+                log.user.username if log.user else 'Anonymous',
+                log.user.email if log.user else '',
+                log.action,
+                log.get_action_display(),
+                log.description,
+                log.method,
+                log.path,
+                log.status_code,
+                str(log.ip_address) if log.ip_address else '',
+                json.dumps(log.request_data, ensure_ascii=False) if log.request_data is not None else '',
+                json.dumps(log.response_data, ensure_ascii=False) if log.response_data is not None else '',
+            ])
+
+        _log_admin_export(
+            request,
+            'export_logs_csv',
+            f"{request.user.username} exported logs CSV ({len(rows)} rows)",
+            request_data={'rows': len(rows), 'action': action, 'user_id': user_id, 'days': days},
+        )
+        return _build_csv_response(
+            'activity_logs_report.csv',
+            [
+                'id', 'created_at', 'username', 'email', 'action', 'action_display', 'description',
+                'method', 'path', 'status_code', 'ip_address', 'request_data', 'response_data'
+            ],
+            rows,
+        )
 
 
 class GetInitiatorsListView(APIView):

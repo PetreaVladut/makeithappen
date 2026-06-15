@@ -291,6 +291,22 @@ def generate_team_code(length=6):
 def is_admin_or_student(user):
     return user.profile.role in ["admin", "student"]
 
+
+def _log_post_action(request, action, description, request_data=None, response_data=None, status_code=200):
+    request._skip_activity_log = True
+    ActivityLog.objects.create(
+        user=request.user,
+        action=action,
+        description=description,
+        ip_address=get_client_ip(request),
+        user_agent=(request.META.get('HTTP_USER_AGENT') or '')[:255],
+        method=request.method,
+        path=request.path,
+        status_code=status_code,
+        request_data=request_data,
+        response_data=response_data,
+    )
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_post(request):
@@ -391,6 +407,24 @@ def create_post(request):
         # Users with moderation capability publish immediately; others go through approval.
         is_pending = not can_moderate_posts
         post = serializer.save(enable_disable=can_moderate_posts, isPending=is_pending)
+        _log_post_action(
+            request,
+            'call_created' if post.post_type == 'call' else 'post_created',
+            (
+                f"{request.user.username} created call '{post.nume}' (id={post.id})"
+                if post.post_type == 'call'
+                else f"{request.user.username} created project '{post.nume}' (id={post.id})"
+            ),
+            request_data={
+                'post_id': post.id,
+                'post_name': post.nume,
+                'post_type': post.post_type,
+                'is_pending': is_pending,
+                'is_published': bool(post.enable_disable),
+                'uvt_category_id': post.uvt_category_id,
+            },
+            status_code=201,
+        )
         profile.last_post_time = now
         profile.save()
         
@@ -882,6 +916,16 @@ def request_post_revision(request, post_id):
     send_notification(post.user, mesaj, subject="Challenge revision requested - MakeItHappen")
 
     post.refresh_from_db()
+    _log_post_action(
+        request,
+        'post_revision_requested',
+        f"{request.user.username} requested revision for project '{post.nume}' (id={post.id})",
+        request_data={
+            'post_id': post.id,
+            'post_name': post.nume,
+            'revision_note': revision_note,
+        },
+    )
     return Response(
         {
             'message': 'The challenge has been sent back to the challenger for revision.',
@@ -1101,6 +1145,12 @@ def accept_post(request, post_id):
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
     mesaj = f"Congratulations! Your project '{post.nume}' has been approved by our team. It is now visible on the dashboard and open for applications."
     send_notification(post.user, mesaj)
+    _log_post_action(
+        request,
+        'post_review_approved',
+        f"{request.user.username} approved project '{post.nume}' (id={post.id})",
+        request_data={'post_id': post.id, 'post_name': post.nume, 'result': 'approved'},
+    )
     return Response({"message": "Project accepted successfully."}, status=status.HTTP_200_OK)
 
 @api_view(['POST'])
@@ -1115,6 +1165,12 @@ def reject_post(request, post_id):
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
     mesaj = f"We regret to inform you that your project '{post.nume}' was not approved at this time. Please review your submission and consider resubmitting with the necessary revisions."
     send_notification(post.user, mesaj)
+    _log_post_action(
+        request,
+        'post_review_rejected',
+        f"{request.user.username} rejected project '{post.nume}' (id={post.id})",
+        request_data={'post_id': post.id, 'post_name': post.nume, 'result': 'rejected'},
+    )
     return Response({"message": "Project rejected successfully."}, status=status.HTTP_200_OK)
 
 
@@ -1203,7 +1259,7 @@ def admin_calls(request):
     max_applications_per_applicant = request.data.get('max_applications_per_applicant')
     max_applications_per_applicant = int(max_applications_per_applicant) if max_applications_per_applicant not in (None, '') else None
 
-    team_size_restrictions = _as_bool(request.data.get('team_size_restrictions')) and application_mode in ('both', 'team_only')
+    team_size_restrictions = _as_bool(request.data.get('team_size_restrictions')) and application_mode == 'team_only'
     min_team_size = request.data.get('min_team_size')
     max_team_size = request.data.get('max_team_size')
     min_team_size = int(min_team_size) if team_size_restrictions and min_team_size not in (None, '') else None
@@ -1239,6 +1295,19 @@ def admin_calls(request):
         min_team_size=min_team_size,
         max_team_size=max_team_size,
     )
+    _log_post_action(
+        request,
+        'call_created',
+        f"{request.user.username} created call '{cat.name}' (id={cat.id})",
+        request_data={
+            'call_id': cat.id,
+            'name': cat.name,
+            'slug': cat.slug,
+            'application_mode': cat.application_mode,
+            'submission_policy': cat.submission_policy,
+        },
+        status_code=201,
+    )
     return Response(CallSerializer(cat, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
 
@@ -1255,8 +1324,17 @@ def admin_call_detail(request, category_id):
         return Response({"error": "The Uncategorized category cannot be modified or deleted."}, status=status.HTTP_400_BAD_REQUEST)
     if request.method == 'DELETE':
         # Move posts in this category to null (Uncategorized)
+        call_name = cat.name
+        call_slug = cat.slug
         IdeaPost.objects.filter(uvt_category=cat).update(uvt_category=None)
         cat.delete()
+        _log_post_action(
+            request,
+            'call_deleted',
+            f"{request.user.username} deleted call '{call_name}' (id={category_id})",
+            request_data={'call_id': category_id, 'name': call_name, 'slug': call_slug},
+            status_code=204,
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
     # PUT
     name = request.data.get('name')
@@ -1342,7 +1420,7 @@ def admin_call_detail(request, category_id):
         cat.max_team_size = int(v) if v not in (None, '') else None
     if cat.submission_policy == 'unique_submissions':
         cat.max_confirm_acceptance_projects = None
-    if cat.application_mode not in ('both', 'team_only'):
+    if cat.application_mode != 'team_only':
         cat.team_size_restrictions = False
         cat.min_team_size = None
         cat.max_team_size = None
@@ -1372,6 +1450,22 @@ def admin_call_detail(request, category_id):
             data_inceput__lte=cat.fixed_end_date
         ).update(data_final=cat.fixed_end_date)
 
+    _log_post_action(
+        request,
+        'call_updated',
+        f"{request.user.username} updated call '{cat.name}' (id={cat.id})",
+        request_data={
+            'call_id': cat.id,
+            'name': cat.name,
+            'slug': cat.slug,
+            'application_mode': cat.application_mode,
+            'submission_policy': cat.submission_policy,
+            'team_size_restrictions': cat.team_size_restrictions,
+            'min_team_size': cat.min_team_size,
+            'max_team_size': cat.max_team_size,
+        },
+    )
+
     return Response(CallSerializer(cat, context={'include_allowed_apply_emails': True, 'request': request}).data)
 
 
@@ -1387,4 +1481,10 @@ def admin_calls_reorder(request):
     for idx, cat_id in enumerate(order_ids):
         Call.objects.filter(id=cat_id).update(order=idx)
     categories = Call.objects.all().order_by('order', 'name')
+    _log_post_action(
+        request,
+        'call_reordered',
+        f"{request.user.username} reordered calls",
+        request_data={'order': order_ids},
+    )
     return Response(CallSerializer(categories, many=True, context={'request': request}).data)

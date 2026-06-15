@@ -57,7 +57,6 @@ export default function FilterBar({
                     </Select>
                 </FormControl>
 
-                <Button variant="outlined" href={`${API_BASE}/posts/export-csv/`} target="_blank">Export CSV</Button>
                 {!isReadOnlyAdmin && selectedIds.length > 0 && (
                     <>
                         <Button color="success" variant="contained" onClick={() => handleBulkAction("accept")}>Bulk Accept</Button>

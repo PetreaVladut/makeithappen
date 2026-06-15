@@ -791,15 +791,41 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     const handleExportAcceptedParticipants = async (applicationType = 'all', statuses = null) => {
         setExportExcelLoading(true);
         try {
+            const exportPostId = post?.id ?? post?.post_id;
+            if (!exportPostId) {
+                throw new Error('Missing post id for export');
+            }
+
             const params = new URLSearchParams();
             if (applicationType !== 'all') params.set('application_type', applicationType);
             if (statuses && statuses.length && statuses.length < EXPORT_STATUS_LIST.length) params.set('status', statuses.join(','));
             const query = params.toString();
-            const url = `${API_BASE}/applications/posts/${post.id}/accepted-participants-export/${query ? '?' + query : ''}`;
-            const res = await axios.get(url, {
-                headers: { Authorization: `Bearer ${token}` },
-                responseType: 'blob',
-            });
+
+            const candidateUrls = [
+                `${API_BASE}/applications/posts/${exportPostId}/accepted-participants-export/${query ? `?${query}` : ''}`,
+                `${API_BASE}/applications/posts/${exportPostId}/accepted-participants-export${query ? `?${query}` : ''}`,
+            ];
+
+            let res = null;
+            let lastError = null;
+            for (const url of candidateUrls) {
+                try {
+                    res = await axios.get(url, {
+                        headers: { Authorization: `Bearer ${token}` },
+                        responseType: 'blob',
+                    });
+                    break;
+                } catch (error) {
+                    lastError = error;
+                    if (error?.response?.status !== 404) {
+                        throw error;
+                    }
+                }
+            }
+            if (!res) {
+                throw lastError || new Error('Export failed');
+            }
+
             const blob = new Blob([res.data], { type: res.headers['content-type'] || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
             const blobUrl = window.URL.createObjectURL(blob);
             const link = document.createElement('a');

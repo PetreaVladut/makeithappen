@@ -19,17 +19,23 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview, categorySetting
     const applicationMode = categorySettings?.application_mode || 'both';
     const individualOnly = applicationMode === 'individual_only';
     const teamOnly = applicationMode === 'team_only';
+    const isInitiator = data?.userRole === 'initiator';
+    const categoryMinTeamSize = Number(categorySettings?.min_team_size);
+    const hasCategoryMinTeamSize = Boolean(
+        categorySettings?.team_size_restrictions
+        && Number.isInteger(categoryMinTeamSize)
+        && categoryMinTeamSize > 0
+    );
+    const minimumParticipants = (isInitiator && hasCategoryMinTeamSize)
+        ? categoryMinTeamSize
+        : (teamOnly ? 2 : 1);
 
     useEffect(() => {
-        if (teamOnly) {
-            const n = Number.isInteger(data.teamSize) ? data.teamSize : 2;
-            if (n < 2) setData(prev => ({ ...prev, teamSize: 2 }));
-            return;
+        const currentTeamSize = Number.isInteger(data.teamSize) ? data.teamSize : minimumParticipants;
+        if (!Number.isInteger(data.teamSize) || currentTeamSize < minimumParticipants) {
+            setData(prev => ({ ...prev, teamSize: minimumParticipants }));
         }
-        if (!individualOnly && !Number.isInteger(data.teamSize)) {
-            setData(prev => ({ ...prev, teamSize: 1 }));
-        }
-    }, [data.teamSize, setData, individualOnly, teamOnly]);
+    }, [data.teamSize, setData, minimumParticipants]);
 
     return (
         <Box sx={{ width: "100%", maxWidth: 550, mx: "auto", px: 2, mt: 15 }}>
@@ -51,7 +57,7 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview, categorySetting
             )}
             {teamOnly && (
                 <Typography variant="body2" color="rgba(255,255,255,0.8)" textAlign="center" mb={2}>
-                    This category allows only team applications. Minimum team size is 2.
+                    This category allows only team applications. Minimum team size is {minimumParticipants}.
                 </Typography>
             )}
 
@@ -61,12 +67,12 @@ const StepThree = ({ data = {}, setData, errors = {}, onPreview, categorySetting
 
             <NumberInput
                 aria-label="Participants needed"
-                min={teamOnly ? 2 : 1}
+                min={minimumParticipants}
                 max={99}
-                value={Number.isInteger(data.teamSize) ? data.teamSize : (teamOnly ? 2 : 1)}
+                value={Number.isInteger(data.teamSize) ? data.teamSize : minimumParticipants}
                 onChange={(_, val) => {
-                    const safeValue = typeof val === "number" && !isNaN(val) ? val : (teamOnly ? 2 : 1);
-                    const clamped = teamOnly && safeValue < 2 ? 2 : Math.max(1, safeValue);
+                    const safeValue = typeof val === "number" && !isNaN(val) ? val : minimumParticipants;
+                    const clamped = Math.max(minimumParticipants, safeValue);
                     setData({ ...data, teamSize: clamped });
                 }}
             />

@@ -11,6 +11,7 @@ from .views import (
     ProblemReportListCreateView, ProblemReportDetailView,
     ProblemReportAttachmentDownloadView,
     ProblemReportUpdateStatusView, ProblemReportSendMessageView,
+    ExportUsersCSVView, ExportProjectsCSVView, ExportCallsCSVView, ExportLogsCSVView,
 )
 from rest_framework_simplejwt.views import TokenRefreshView
 
@@ -57,4 +58,10 @@ urlpatterns = [
     path('reports/<int:report_id>/attachments/<int:attachment_id>/', ProblemReportAttachmentDownloadView.as_view(), name='problem-report-attachment-download'),
     path('reports/<int:report_id>/status/', ProblemReportUpdateStatusView.as_view(), name='problem-report-update-status'),
     path('reports/<int:report_id>/send-message/', ProblemReportSendMessageView.as_view(), name='problem-report-send-message'),
+
+    # Admin CSV exports
+    path('exports/users.csv', ExportUsersCSVView.as_view(), name='export-users-csv'),
+    path('exports/projects.csv', ExportProjectsCSVView.as_view(), name='export-projects-csv'),
+    path('exports/calls.csv', ExportCallsCSVView.as_view(), name='export-calls-csv'),
+    path('exports/logs.csv', ExportLogsCSVView.as_view(), name='export-logs-csv'),
 ]
