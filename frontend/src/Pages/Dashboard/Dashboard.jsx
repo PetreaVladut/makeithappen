@@ -324,6 +324,7 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
     const end = endDate ? new Date(endDate) : null;
     if (end) end.setHours(0, 0, 0, 0);
     const isActive = end ? today <= end : true;
+    const isRevisionBadge = (statusBadge || '').toLowerCase().includes('revision');
 
     const getStatusStyle = () => {
         if (!applicationStatus) return {
@@ -463,10 +464,15 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                             )}
                             {statusBadge && (
                                 <Box sx={{
-                                    display: 'flex', alignItems: 'center', borderRadius: '20px', px: 1, py: 0.35,
-                                    bgcolor: 'rgba(15, 23, 42, 0.7)', border: '1px solid rgba(255,255,255,0.1)', backdropFilter: 'blur(4px)', flexShrink: 1, minWidth: 0, maxWidth: '45%'
+                                    display: 'flex', alignItems: 'center', gap: 0.5, borderRadius: '20px', px: 1, py: 0.35,
+                                    background: isRevisionBadge ? 'linear-gradient(135deg, rgba(245, 124, 0, 0.95), rgba(211, 47, 47, 0.9))' : 'rgba(15, 23, 42, 0.7)',
+                                    border: isRevisionBadge ? '1px solid rgba(255, 183, 77, 0.9)' : '1px solid rgba(255,255,255,0.1)',
+                                    backdropFilter: 'blur(4px)',
+                                    boxShadow: isRevisionBadge ? '0 0 0 1px rgba(255,255,255,0.06), 0 6px 18px rgba(245,124,0,0.28)' : 'none',
+                                    flexShrink: 1, minWidth: 0, maxWidth: '45%'
                                 }}>
-                                    <Typography sx={{ color: '#fff', fontSize: '0.5rem', fontWeight: 800, textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{statusBadge}</Typography>
+                                    {isRevisionBadge && <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#fff3e0', boxShadow: '0 0 8px rgba(255,243,224,0.9)' }} />}
+                                    <Typography sx={{ color: '#fff', fontSize: '0.5rem', fontWeight: 800, textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{isRevisionBadge ? 'Revision required' : statusBadge}</Typography>
                                 </Box>
                             )}
                             {showUvtLabel && hasParentCall(post) && (
@@ -510,10 +516,12 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                             {statusBadge && (
                                 <Box sx={{
                                     display: 'flex', alignItems: 'center', gap: 0.8,
-                                    bgcolor: 'rgba(15, 23, 42, 0.7)', borderRadius: '20px', px: 1.2, py: 0.4,
-                                    border: '1px solid rgba(255,255,255,0.1)', backdropFilter: 'blur(4px)'
+                                    background: isRevisionBadge ? 'linear-gradient(135deg, rgba(245, 124, 0, 0.95), rgba(211, 47, 47, 0.9))' : 'rgba(15, 23, 42, 0.7)', borderRadius: '20px', px: 1.2, py: 0.4,
+                                    border: isRevisionBadge ? '1px solid rgba(255, 183, 77, 0.9)' : '1px solid rgba(255,255,255,0.1)', backdropFilter: 'blur(4px)',
+                                    boxShadow: isRevisionBadge ? '0 0 0 1px rgba(255,255,255,0.06), 0 6px 18px rgba(245,124,0,0.24)' : 'none'
                                 }}>
-                                    <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>{statusBadge}</Typography>
+                                    {isRevisionBadge && <Box sx={{ width: 10, height: 6, borderRadius: '50%', bgcolor: '#fff3e0', boxShadow: '0 0 8px rgba(255,243,224,0.9)' }} />}
+                                    <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>{isRevisionBadge ? 'Revision required' : statusBadge}</Typography>
                                 </Box>
                             )}
                             {showUvtLabel && hasParentCall(post) && (
@@ -903,7 +911,9 @@ function DashboardContent(props) {
                 posted_by_delegate: p.posted_by_delegate,
                 posted_on_behalf_of_name: p.posted_on_behalf_of_name,
                 actual_poster_name: p.actual_poster_name,
-            }));
+                     revision_requested: Boolean(p.revision_requested),
+                     revision_note: p.revision_note || null,
+                }));
 
             const myIdeasParsed = myPostsParsed.filter((p) => p.post_type !== 'call');
             const myCallsParsed = (Array.isArray(ownedCallsData) ? ownedCallsData : []).map(mapCallToPreview);
@@ -1611,7 +1621,7 @@ function DashboardContent(props) {
                                                         {cat && (
                                                             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} useFlexGap flexWrap="wrap">
                                                                 {cat.owner_name && <Chip label={`Coordinator: ${cat.owner_name}`} color="primary" variant="outlined" />}
-                                                                {cat.learning_outcomes && <Chip label="Learning outcomes available" color="success" variant="outlined" />}
+                                                                {(cat.learning_outcomes || (Array.isArray(cat.learning_outcomes_pool) && cat.learning_outcomes_pool.length > 0)) && <Chip label="Learning outcomes available" color="success" variant="outlined" />}
                                                             </Stack>
                                                         )}
                                                         {cat?.learning_outcomes && (
@@ -1622,6 +1632,18 @@ function DashboardContent(props) {
                                                                 <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-line' }}>
                                                                     {cat.learning_outcomes}
                                                                 </Typography>
+                                                            </Box>
+                                                        )}
+                                                        {Array.isArray(cat?.learning_outcomes_pool) && cat.learning_outcomes_pool.length > 0 && (
+                                                            <Box sx={{ borderRadius: 2, px: 2, py: 1.5, bgcolor: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                                                <Typography variant="subtitle2" fontWeight={700} color="text.primary" sx={{ mb: 1 }}>
+                                                                    ESCO learning outcomes pool
+                                                                </Typography>
+                                                                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                                                                    {cat.learning_outcomes_pool.map((item, index) => (
+                                                                        <Chip key={`${item?.uri || item?.label}-${index}`} size="small" label={item?.label || item?.uri || 'Outcome'} />
+                                                                    ))}
+                                                                </Stack>
                                                             </Box>
                                                         )}
                                                     </Stack>
@@ -1724,9 +1746,11 @@ function DashboardContent(props) {
                                             if (isMyIdeas) {
                                                 statusBadge = p.enable_disable && !p.isPending
                                                     ? "Published"
-                                                    : !p.enable_disable && p.isPending
-                                                        ? "Pending"
-                                                        : "Rejected";
+                                                        : p.revision_requested
+                                                            ? "Revision requested"
+                                                            : !p.enable_disable && p.isPending
+                                                                ? "Pending"
+                                                                : "Rejected";
                                             } else if (isAppliedSection && p.application_type === "team") {
                                                 statusBadge = `Team: ${p.team_name}`;
                                             }

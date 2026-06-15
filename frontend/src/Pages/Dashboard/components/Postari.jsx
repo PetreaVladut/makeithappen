@@ -97,6 +97,17 @@ const hasParentCall = (post) => {
     return typeof post.uvt_category === 'number' && post.uvt_category > 0;
 };
 
+const parseRevisionNote = (note) => {
+    const text = (note || '').trim();
+    if (!text) return { field: '', suggestion: '' };
+    const fieldMatch = text.match(/Field:\s*(.*?)(?:\n|\r|$)/i);
+    const suggestionMatch = text.match(/Suggested change:\s*([\s\S]*)/i);
+    return {
+        field: (fieldMatch?.[1] || '').trim(),
+        suggestion: (suggestionMatch?.[1] || text).trim(),
+    };
+};
+
 const glassStyle = {
     background: 'linear-gradient(135deg, rgba(10, 15, 30, 0.95) 0%, rgba(15, 23, 42, 0.95) 100%)',
     border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -1499,7 +1510,60 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
 
                     {/* Edit and Delete: initiator (username), delegate who posted (actual_poster_username), or admin */}
                     {currentUser && (post.username === currentUser.username || post.actual_poster_username === currentUser.username || canEditAnyPost) && (
-                        <Box display="flex" justifyContent="center" gap={2} mt={4}>
+                            <Box mt={4}>
+
+                            {/* Revision requested banner — visible only to the owner/delegate */}
+                            {post.revision_requested && (post.username === currentUser.username || post.actual_poster_username === currentUser.username) && (
+                                (() => {
+                                    const revisionDetails = parseRevisionNote(post.revision_note);
+                                    return (
+                                <Box
+                                    sx={{
+                                        mb: 3,
+                                        p: 2.5,
+                                        borderRadius: 2,
+                                        bgcolor: 'rgba(33,150,243,0.12)',
+                                        border: '1px solid rgba(33,150,243,0.35)',
+                                    }}
+                                >
+                                    <Typography variant="subtitle1" fontWeight={700} sx={{ color: '#90caf9', mb: 0.5 }}>
+                                        Changes requested by the call owner
+                                    </Typography>
+                                    <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.85)', mb: post.revision_note ? 1.5 : 0 }}>
+                                        The call owner reviewed your challenge and suggested changes before it can be published.
+                                        Please review the edits below, make any additional adjustments, and resubmit.
+                                    </Typography>
+                                    {(revisionDetails.field || revisionDetails.suggestion) && (
+                                        <Box sx={{ mt: 1, p: 1.5, borderRadius: 1.5, bgcolor: 'rgba(0,0,0,0.25)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                            <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.55)', display: 'block', mb: 0.35 }}>
+                                                Required changes
+                                            </Typography>
+                                            {revisionDetails.field && (
+                                                <Typography variant="body2" sx={{ color: '#fff', mb: 0.5 }}>
+                                                    <strong style={{ color: '#90caf9' }}>Field:</strong> {revisionDetails.field}
+                                                </Typography>
+                                            )}
+                                            {revisionDetails.suggestion && (
+                                                <Typography variant="body2" sx={{ color: '#fff' }}>
+                                                    <strong style={{ color: '#ffcc80' }}>Suggested change:</strong> {revisionDetails.suggestion}
+                                                </Typography>
+                                            )}
+                                        </Box>
+                                    )}
+                                    <Button
+                                        variant="contained"
+                                        startIcon={<Edit />}
+                                        onClick={() => setEditDialogOpen(true)}
+                                        sx={{ mt: 2, textTransform: 'none', bgcolor: '#1976d2', '&:hover': { bgcolor: '#1565c0' } }}
+                                    >
+                                        Edit &amp; resubmit
+                                    </Button>
+                                </Box>
+                                    );
+                                })()
+                            )}
+
+                            <Box display="flex" justifyContent="center" gap={2}>
                             <Button
                                 variant="contained"
                                 color="primary"
@@ -1525,7 +1589,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                 Delete Project
                             </Button>
                         </Box>
-                    )}
+                            </Box>
+                        )}
 
                     {/* Edit Project Dialog */}
                     <Dialog

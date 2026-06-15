@@ -1721,6 +1721,8 @@ def _can_moderate_call_project(user, idea):
 def _registration_project_status_label(idea):
     if getattr(idea, 'enable_disable', False) and not getattr(idea, 'isPending', False):
         return 'published'
+    if getattr(idea, 'revision_requested', False):
+        return 'revision_requested'
     if getattr(idea, 'isPending', False):
         return 'pending'
     return 'rejected'

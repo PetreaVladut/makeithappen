@@ -57,6 +57,22 @@ export const updatePost = async (postId, payload, options = {}) => {
     return res.data;
 };
 
+// Call owner (or admin) edits a submitted challenge and sends it back to the challenger for revision.
+export const requestPostRevision = async (postId, payload) => {
+    const token = localStorage.getItem("accessToken");
+    const isFormData = payload instanceof FormData;
+    const url = `${API_BASE}/posts/${postId}/request-revision/`;
+
+    const res = await axios.put(url, payload, {
+        headers: {
+            Authorization: `Bearer ${token}`,
+            ...(isFormData ? {} : { "Content-Type": "application/json" }),
+        },
+    });
+
+    return res.data;
+};
+
 // Fetch list of initiators (for delegate role to post on behalf of)
 export const fetchInitiators = async () => {
     const token = localStorage.getItem("accessToken");

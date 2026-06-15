@@ -661,33 +661,13 @@ def _save_uploaded_document(f) -> str:
     return fname
 
 
-@api_view(['PUT'])
-@permission_classes([IsAuthenticated])
-def update_post(request, post_id):
-    post = get_object_or_404(IdeaPost, id=post_id)
-    profile = request.user.profile
-    is_admin = user_has_permission(request.user, 'edit_any_post')
-    is_actual_poster = post.user == request.user
-    is_initiator_on_behalf = post.posted_on_behalf_of_id and post.posted_on_behalf_of == request.user
-    if not is_admin and not is_actual_poster and not is_initiator_on_behalf:
-        return Response({"error": "You do not have permission to update this post."}, status=status.HTTP_403_FORBIDDEN)
-    
-    # Check edit rate limit for non-admins (3 edits per 24 hours) — ține minte în cache, fără câmpuri noi în DB
-    if not is_admin:
-        from django.core.cache import cache
-        now_utc = timezone.now()
-        cache_key = f"post_edits_24h_{post.id}"
-        edit_times = cache.get(cache_key) or []  # list of epoch seconds
-        cutoff = (now_utc - timedelta(hours=24)).timestamp()
-        recent = [t for t in edit_times if t >= cutoff]
-        if len(recent) >= 3:
-            oldest_in_window = min(recent)
-            hours_remaining = 24 - (now_utc.timestamp() - oldest_in_window) / 3600
-            return Response({
-                "error": f"You can edit your project at most 3 times per 24 hours. Please wait {max(0, int(hours_remaining))} hours before editing again.",
-                "hours_remaining": max(0, hours_remaining)
-            }, status=status.HTTP_429_TOO_MANY_REQUESTS)
-    
+def _apply_post_update(request, post):
+    """Apply edits from the request payload to an existing post via PostSerializer.
+
+    Handles document add/remove and field normalization. Does NOT handle rate limiting,
+    permission checks, or notifications. Returns (serializer, None) on success or
+    (None, error_response) on failure.
+    """
     # Document handling: remove requested files from disk and build new list
     documents_to_remove = _parse_documents_to_remove(request)
     current_docs = list(post.documents or [])
@@ -707,11 +687,11 @@ def update_post(request, post_id):
     for f in new_files:
         fname = getattr(f, 'name', '') or ''
         if not fname.lower().endswith('.pdf'):
-            return Response({"error": "Only .pdf files are accepted."}, status=status.HTTP_400_BAD_REQUEST)
+            return None, Response({"error": "Only .pdf files are accepted."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             current_docs.append(_save_uploaded_document(f))
         except Exception as e:
-            return Response({"error": f"Failed to save document: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return None, Response({"error": f"Failed to save document: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
     
     # Build request data for serializer (exclude document-related keys; serializer does not write documents)
     data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
@@ -766,6 +746,43 @@ def update_post(request, post_id):
     if 'uvt_restrictions' in data and not isinstance(data['uvt_restrictions'], (list, dict)):
         data['uvt_restrictions'] = []
 
+    serializer = PostSerializer(post, data=data, partial=True, context={'request': request})
+    if not serializer.is_valid():
+        return None, Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    serializer.save()
+    # Apply document list (removed + new files already handled above)
+    post.documents = current_docs
+    post.save(update_fields=['documents'])
+    return serializer, None
+
+
+@api_view(['PUT'])
+@permission_classes([IsAuthenticated])
+def update_post(request, post_id):
+    post = get_object_or_404(IdeaPost, id=post_id)
+    profile = request.user.profile
+    is_admin = user_has_permission(request.user, 'edit_any_post')
+    is_actual_poster = post.user == request.user
+    is_initiator_on_behalf = post.posted_on_behalf_of_id and post.posted_on_behalf_of == request.user
+    if not is_admin and not is_actual_poster and not is_initiator_on_behalf:
+        return Response({"error": "You do not have permission to update this post."}, status=status.HTTP_403_FORBIDDEN)
+
+    # Check edit rate limit for non-admins (3 edits per 24 hours) — ține minte în cache, fără câmpuri noi în DB
+    if not is_admin:
+        from django.core.cache import cache
+        now_utc = timezone.now()
+        cache_key = f"post_edits_24h_{post.id}"
+        edit_times = cache.get(cache_key) or []  # list of epoch seconds
+        cutoff = (now_utc - timedelta(hours=24)).timestamp()
+        recent = [t for t in edit_times if t >= cutoff]
+        if len(recent) >= 3:
+            oldest_in_window = min(recent)
+            hours_remaining = 24 - (now_utc.timestamp() - oldest_in_window) / 3600
+            return Response({
+                "error": f"You can edit your project at most 3 times per 24 hours. Please wait {max(0, int(hours_remaining))} hours before editing again.",
+                "hours_remaining": max(0, hours_remaining)
+            }, status=status.HTTP_429_TOO_MANY_REQUESTS)
+
     # Silent edit: admin can update without notifying owner or participants (e.g. fix category)
     skip_notifications = (
         request.query_params.get('skip_notifications') == 'true' or
@@ -774,48 +791,105 @@ def update_post(request, post_id):
     if skip_notifications and not is_admin:
         skip_notifications = False
 
-    serializer = PostSerializer(post, data=data, partial=True, context={'request': request})
-    if serializer.is_valid():
-        serializer.save()
-        # Apply document list (removed + new files already handled above)
-        post.documents = current_docs
-        post.save(update_fields=['documents'])
-        # Ține minte editarea în cache (3 la 24h), și last_edited_at în DB doar pentru afișare
-        if not is_admin:
-            from django.core.cache import cache
-            now_utc = timezone.now()
-            cache_key = f"post_edits_24h_{post.id}"
-            edit_times = cache.get(cache_key) or []
-            cutoff = (now_utc - timedelta(hours=24)).timestamp()
-            recent = [t for t in edit_times if t >= cutoff]
-            recent.append(now_utc.timestamp())
-            recent = sorted(recent)[-3:]
-            cache.set(cache_key, recent, timeout=60 * 60 * 25)
-            post.last_edited_at = now_utc
-            post.save(update_fields=['last_edited_at'])
-        if not skip_notifications:
-            # Notify Owner
-            mesaj = f"Your idea '{post.nume}' has been updated successfully!"
-            send_notification(post.user, mesaj, subject="Project Update - MakeItHappen")
+    serializer, error_response = _apply_post_update(request, post)
+    if error_response is not None:
+        return error_response
 
-            # Notify Accepted Individual Participants
-            accepted_apps = IdeaApplication.objects.filter(idea_post=post, status='accepted')
-            for app in accepted_apps:
-                if app.user != post.user:
-                    participant_msg = f"The project '{post.nume}' you have joined has been updated."
-                    send_notification(app.user, participant_msg, subject="Project Update - MakeItHappen")
+    # When the owner resubmits after a call owner sent the challenge back, clear the revision flag.
+    if post.revision_requested:
+        IdeaPost.objects.filter(id=post.id).update(revision_requested=False, revision_note=None)
 
-            # Notify Accepted Team Participants
-            accepted_teams = TeamApplication.objects.filter(idea_post=post, status='accepted')
-            for t_app in accepted_teams:
-                members = TeamMember.objects.filter(team=t_app.team)
-                for m in members:
-                    if m.user != post.user:
-                        participant_msg = f"The project '{post.nume}' your team has joined has been updated."
-                        send_notification(m.user, participant_msg, subject="Project Update - MakeItHappen")
+        # Notify the call owner that the challenge has been resubmitted for review
+        call_owner = getattr(getattr(post, 'uvt_category', None), 'owner', None)
+        if call_owner:
+            resubmit_msg = (
+                f"The challenger '{post.user.get_full_name() or post.user.username}' has resubmitted "
+                f"the challenge '{post.nume}' after your requested changes. Please review it in the Registrations panel."
+            )
+            send_notification(call_owner, resubmit_msg, subject="Challenge resubmitted for review - MakeItHappen")
 
-        return Response({'message': 'The post has been updated successfully!', 'post': serializer.data}, status=status.HTTP_200_OK)
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    # Ține minte editarea în cache (3 la 24h), și last_edited_at în DB doar pentru afișare
+    if not is_admin:
+        from django.core.cache import cache
+        now_utc = timezone.now()
+        cache_key = f"post_edits_24h_{post.id}"
+        edit_times = cache.get(cache_key) or []
+        cutoff = (now_utc - timedelta(hours=24)).timestamp()
+        recent = [t for t in edit_times if t >= cutoff]
+        recent.append(now_utc.timestamp())
+        recent = sorted(recent)[-3:]
+        cache.set(cache_key, recent, timeout=60 * 60 * 25)
+        post.last_edited_at = now_utc
+        post.save(update_fields=['last_edited_at'])
+    if not skip_notifications:
+        # Notify Owner
+        mesaj = f"Your idea '{post.nume}' has been updated successfully!"
+        send_notification(post.user, mesaj, subject="Project Update - MakeItHappen")
+
+        # Notify Accepted Individual Participants
+        accepted_apps = IdeaApplication.objects.filter(idea_post=post, status='accepted')
+        for app in accepted_apps:
+            if app.user != post.user:
+                participant_msg = f"The project '{post.nume}' you have joined has been updated."
+                send_notification(app.user, participant_msg, subject="Project Update - MakeItHappen")
+
+        # Notify Accepted Team Participants
+        accepted_teams = TeamApplication.objects.filter(idea_post=post, status='accepted')
+        for t_app in accepted_teams:
+            members = TeamMember.objects.filter(team=t_app.team)
+            for m in members:
+                if m.user != post.user:
+                    participant_msg = f"The project '{post.nume}' your team has joined has been updated."
+                    send_notification(m.user, participant_msg, subject="Project Update - MakeItHappen")
+
+    return Response({'message': 'The post has been updated successfully!', 'post': serializer.data}, status=status.HTTP_200_OK)
+
+
+@api_view(['PUT'])
+@permission_classes([IsAuthenticated])
+def request_post_revision(request, post_id):
+    """Call owner (or admin) edits a submitted challenge and sends it back to the challenger
+    for re-approval, optionally attaching a suggestion note. The challenge returns to a
+    pending/revision state and the challenger is notified."""
+    post = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=post_id)
+    if not _can_moderate_post(request.user, post):
+        return Response(
+            {"error": "Only administrators or the owner of the parent call can send this challenge back."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    revision_note = request.data.get('revision_note')
+    if isinstance(revision_note, (list, tuple)):
+        revision_note = revision_note[0] if revision_note else ''
+    revision_note = (revision_note or '').strip()
+
+    serializer, error_response = _apply_post_update(request, post)
+    if error_response is not None:
+        return error_response
+
+    IdeaPost.objects.filter(id=post.id).update(
+        isPending=True,
+        enable_disable=False,
+        revision_requested=True,
+        revision_note=revision_note or None,
+    )
+
+    note_suffix = f" Suggested changes: {revision_note}" if revision_note else ""
+    mesaj = (
+        f"The owner of the call reviewed your challenge '{post.nume}' and suggested some changes "
+        f"before it can be published. Please review the proposed updates and resubmit.{note_suffix}"
+    )
+    send_notification(post.user, mesaj, subject="Challenge revision requested - MakeItHappen")
+
+    post.refresh_from_db()
+    return Response(
+        {
+            'message': 'The challenge has been sent back to the challenger for revision.',
+            'post': PostSerializer(post, context={'request': request}).data,
+        },
+        status=status.HTTP_200_OK,
+    )
+
 
 @api_view(['GET'])
 def get_industries(request):
@@ -1022,7 +1096,7 @@ def accept_post(request, post_id):
     post = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=post_id)
     if not _can_moderate_post(user, post):
         return Response({"error": "Only administrators or the owner of the parent call can accept this project."}, status=status.HTTP_403_FORBIDDEN)
-    updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=True, isPending=False)
+    updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=True, isPending=False, revision_requested=False, revision_note=None)
     if updated == 0:
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
     mesaj = f"Congratulations! Your project '{post.nume}' has been approved by our team. It is now visible on the dashboard and open for applications."
@@ -1036,7 +1110,7 @@ def reject_post(request, post_id):
     post = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=post_id)
     if not _can_moderate_post(user, post):
         return Response({"error": "Only administrators or the owner of the parent call can reject this project."}, status=status.HTTP_403_FORBIDDEN)
-    updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=False, isPending=False)
+    updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=False, isPending=False, revision_requested=False, revision_note=None)
     if updated == 0:
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
     mesaj = f"We regret to inform you that your project '{post.nume}' was not approved at this time. Please review your submission and consider resubmitting with the necessary revisions."

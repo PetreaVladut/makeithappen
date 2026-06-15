@@ -53,6 +53,8 @@ class IdeaPost(models.Model):
         help_text='Call this project belongs to; null = Uncategorized'
     )
     selected_learning_outcomes = JSONField(blank=True, null=True, default=list)  # list of {uri,label} chosen from parent call pool
+    revision_requested = models.BooleanField(default=False)  # Call owner edited & sent the challenge back for re-approval
+    revision_note = models.TextField(blank=True, null=True)  # Optional suggestion note from the call owner when sending back
     created_at = models.DateTimeField(auto_now_add=True)
     last_edited_at = models.DateTimeField(blank=True, null=True)  # Track last edit (display); rate limit 3/24h via cache
 

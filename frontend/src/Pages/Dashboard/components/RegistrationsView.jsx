@@ -25,6 +25,8 @@ import {
     Autocomplete,
     TextField,
     Tooltip,
+    Divider,
+    IconButton,
 } from '@mui/material';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -34,8 +36,12 @@ import PersonIcon from '@mui/icons-material/Person';
 import GroupsIcon from '@mui/icons-material/Groups';
 import FolderIcon from '@mui/icons-material/Folder';
 import VisibilityIcon from '@mui/icons-material/Visibility';
+import CloseIcon from '@mui/icons-material/Close';
+import EditIcon from '@mui/icons-material/Edit';
 import { authFetch } from '../../Auth/Utilities/authFetch';
 import ApplicantsInfoPanel from './AdminDashboard/ApplicantsInfoPanel';
+import EditProjectWizard from './postcard/postcardMUI/StepForm/EditProjectWizard.jsx';
+import LeadershipResourcesSummary from './postcard/postcardMUI/StepForm/LeadershipResourcesSummary.jsx';
 
 const STATUS_OPTIONS = ['pending', 'accepted', 'confirmed', 'rejected', 'withdrawn'];
 
@@ -73,6 +79,15 @@ const getCallProjectStatusMeta = (project) => {
             border: 'rgba(244,67,54,0.35)',
         };
     }
+    if (status === 'revision_requested') {
+        return {
+            key: 'revision_requested',
+            label: 'Revision required',
+            color: '#fff3e0',
+            background: 'linear-gradient(135deg, rgba(245,124,0,0.95), rgba(211,47,47,0.9))',
+            border: 'rgba(255,183,77,0.9)',
+        };
+    }
     return {
         key: 'pending',
         label: 'Pending review',
@@ -98,6 +113,17 @@ const getViewAsRoleLabel = (role) => {
     return 'Coordinator';
 };
 
+const parseRevisionNote = (note) => {
+    const text = (note || '').trim();
+    if (!text) return { field: '', suggestion: '' };
+    const fieldMatch = text.match(/Field:\s*(.*?)(?:\n|\r|$)/i);
+    const suggestionMatch = text.match(/Suggested change:\s*([\s\S]*)/i);
+    return {
+        field: (fieldMatch?.[1] || '').trim(),
+        suggestion: (suggestionMatch?.[1] || text).trim(),
+    };
+};
+
 function RegistrationsProjectPanel({ projectId, projectName, onRefresh, glassDesign }) {
     return (
         <Box sx={{ py: 0.5 }}>
@@ -119,6 +145,8 @@ export default function RegistrationsView({ permissions = [] }) {
     const [exportType, setExportType] = useState('all');
     const [exportLoading, setExportLoading] = useState(false);
     const [moderationLoadingKey, setModerationLoadingKey] = useState(null);
+    const [detailsProject, setDetailsProject] = useState(null);
+    const [editProject, setEditProject] = useState(null);
 
     const [initiators, setInitiators] = useState([]);
     const [viewAsUser, setViewAsUser] = useState(null);
@@ -601,7 +629,10 @@ export default function RegistrationsView({ permissions = [] }) {
                                                                             color: statusMeta.color,
                                                                             bgcolor: statusMeta.background,
                                                                             border: `1px solid ${statusMeta.border}`,
-                                                                            fontWeight: 600,
+                                                                            fontWeight: 800,
+                                                                            textTransform: 'uppercase',
+                                                                            letterSpacing: 0.4,
+                                                                            boxShadow: statusMeta.key === 'revision_requested' ? '0 0 0 1px rgba(255,255,255,0.06), 0 6px 16px rgba(245,124,0,0.24)' : 'none',
                                                                         }}
                                                                     />
                                                                 </Stack>
@@ -614,33 +645,54 @@ export default function RegistrationsView({ permissions = [] }) {
                                                                     <Typography variant="caption" sx={{ color: textSecondary }}>
                                                                         {project.data_inceput} to {project.data_final} • Team {project.nr_de_utilizatori || 0}/{project.nr_max_de_utilizatori || 0}
                                                                     </Typography>
-                                                                    {project.can_moderate_post ? (
-                                                                        <Stack direction="row" spacing={1}>
-                                                                            <Button
-                                                                                size="small"
-                                                                                variant="contained"
-                                                                                onClick={() => handleChallengeModeration(project.id, 'accept')}
-                                                                                disabled={statusMeta.key === 'published' || publishBusy || moderationLoadingKey != null}
-                                                                                sx={{ textTransform: 'none', minWidth: 96 }}
-                                                                            >
-                                                                                {publishBusy ? 'Publishing…' : 'Publish'}
-                                                                            </Button>
-                                                                            <Button
-                                                                                size="small"
-                                                                                variant="outlined"
-                                                                                color="error"
-                                                                                onClick={() => handleChallengeModeration(project.id, 'reject')}
-                                                                                disabled={statusMeta.key === 'rejected' || rejectBusy || moderationLoadingKey != null}
-                                                                                sx={{ textTransform: 'none', minWidth: 88 }}
-                                                                            >
-                                                                                {rejectBusy ? 'Rejecting…' : 'Reject'}
-                                                                            </Button>
-                                                                        </Stack>
-                                                                    ) : (
-                                                                        <Typography variant="caption" sx={{ color: textSecondary }}>
-                                                                            Read-only
-                                                                        </Typography>
-                                                                    )}
+                                                                    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                                                                        <Button
+                                                                            size="small"
+                                                                            variant="text"
+                                                                            startIcon={<VisibilityIcon sx={{ fontSize: 18 }} />}
+                                                                            onClick={() => setDetailsProject(project)}
+                                                                            sx={{ textTransform: 'none', color: '#90caf9' }}
+                                                                        >
+                                                                            Details
+                                                                        </Button>
+                                                                        {project.can_moderate_post ? (
+                                                                            <>
+                                                                                <Button
+                                                                                    size="small"
+                                                                                    variant="outlined"
+                                                                                    startIcon={<EditIcon sx={{ fontSize: 18 }} />}
+                                                                                    onClick={() => setEditProject(project)}
+                                                                                    disabled={moderationLoadingKey != null}
+                                                                                    sx={{ textTransform: 'none', color: '#fff', borderColor: 'rgba(255,255,255,0.3)' }}
+                                                                                >
+                                                                                    Edit &amp; send back
+                                                                                </Button>
+                                                                                <Button
+                                                                                    size="small"
+                                                                                    variant="contained"
+                                                                                    onClick={() => handleChallengeModeration(project.id, 'accept')}
+                                                                                    disabled={statusMeta.key === 'published' || publishBusy || moderationLoadingKey != null}
+                                                                                    sx={{ textTransform: 'none', minWidth: 96 }}
+                                                                                >
+                                                                                    {publishBusy ? 'Publishing…' : 'Accept'}
+                                                                                </Button>
+                                                                                <Button
+                                                                                    size="small"
+                                                                                    variant="outlined"
+                                                                                    color="error"
+                                                                                    onClick={() => handleChallengeModeration(project.id, 'reject')}
+                                                                                    disabled={statusMeta.key === 'rejected' || rejectBusy || moderationLoadingKey != null}
+                                                                                    sx={{ textTransform: 'none', minWidth: 88 }}
+                                                                                >
+                                                                                    {rejectBusy ? 'Rejecting…' : 'Reject'}
+                                                                                </Button>
+                                                                            </>
+                                                                        ) : (
+                                                                            <Typography variant="caption" sx={{ color: textSecondary, alignSelf: 'center' }}>
+                                                                                Read-only
+                                                                            </Typography>
+                                                                        )}
+                                                                    </Stack>
                                                                 </Stack>
                                                             </Stack>
                                                         </CardContent>
@@ -829,6 +881,196 @@ export default function RegistrationsView({ permissions = [] }) {
                         <Button variant="contained" onClick={handleExport} startIcon={<FileDownloadIcon />} sx={{ textTransform: 'none', borderRadius: 2, px: 2.5, boxShadow: '0 4px 14px rgba(33, 150, 243, 0.35)', '&:hover': { boxShadow: '0 6px 20px rgba(33, 150, 243, 0.4)' } }}>Export</Button>
                     )}
                 </DialogActions>
+            </Dialog>
+
+            <Dialog
+                open={Boolean(detailsProject)}
+                onClose={() => setDetailsProject(null)}
+                maxWidth="md"
+                fullWidth
+                PaperProps={{
+                    sx: {
+                        borderRadius: 3,
+                        background: panelGradient,
+                        backdropFilter: 'blur(20px)',
+                        boxShadow: panelShadow,
+                        border: panelBorder,
+                        color: textPrimary,
+                    },
+                }}
+                slotProps={{ backdrop: { sx: { backdropFilter: 'blur(6px)', bgcolor: 'rgba(0,0,0,0.4)' } } }}
+            >
+                {detailsProject && (() => {
+                    const statusMeta = getCallProjectStatusMeta(detailsProject);
+                    return (
+                        <>
+                            <DialogTitle sx={{ px: 3, pt: 2.5, pb: 1.5, borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                                <Stack direction="row" alignItems="flex-start" justifyContent="space-between" gap={1}>
+                                    <Box sx={{ minWidth: 0 }}>
+                                        <Typography variant="h6" fontWeight={700} sx={{ color: textPrimary }}>
+                                            {detailsProject.nume || `Challenge #${detailsProject.id}`}
+                                        </Typography>
+                                        <Typography variant="caption" sx={{ color: textSecondary }}>
+                                            Submitted by {getCallProjectOwnerLabel(detailsProject)}
+                                        </Typography>
+                                    </Box>
+                                    <Stack direction="row" alignItems="center" gap={1}>
+                                        <Chip
+                                            label={statusMeta.label}
+                                            size="small"
+                                            sx={{ color: statusMeta.color, bgcolor: statusMeta.background, border: `1px solid ${statusMeta.border}`, fontWeight: 600 }}
+                                        />
+                                        <IconButton size="small" onClick={() => setDetailsProject(null)} sx={{ color: textSecondary }}>
+                                            <CloseIcon fontSize="small" />
+                                        </IconButton>
+                                    </Stack>
+                                </Stack>
+                            </DialogTitle>
+                            <DialogContent sx={{ px: 3, py: 2.5 }}>
+                                {detailsProject.revision_requested && (() => {
+                                    const revisionDetails = parseRevisionNote(detailsProject.revision_note);
+                                    if (!revisionDetails.field && !revisionDetails.suggestion) return null;
+                                    return (
+                                        <Paper sx={{ p: 1.5, mb: 2, borderRadius: 2, bgcolor: 'rgba(33,150,243,0.12)', border: '1px solid rgba(33,150,243,0.3)' }}>
+                                            <Typography variant="caption" sx={{ color: '#90caf9', fontWeight: 700, display: 'block', mb: 0.35 }}>
+                                                Required changes sent to challenger
+                                            </Typography>
+                                            {revisionDetails.field && (
+                                                <Typography variant="body2" sx={{ color: textPrimary, mb: 0.5 }}>
+                                                    <strong style={{ color: '#90caf9' }}>Field:</strong> {revisionDetails.field}
+                                                </Typography>
+                                            )}
+                                            {revisionDetails.suggestion && (
+                                                <Typography variant="body2" sx={{ color: textPrimary }}>
+                                                    <strong style={{ color: '#ffcc80' }}>Suggested change:</strong> {revisionDetails.suggestion}
+                                                </Typography>
+                                            )}
+                                        </Paper>
+                                    );
+                                })()}
+
+                                <Stack direction="row" spacing={2} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
+                                    <Typography variant="body2" sx={{ color: textSecondary }}>
+                                        <strong style={{ color: textPrimary }}>Dates:</strong> {detailsProject.data_inceput} → {detailsProject.data_final}
+                                    </Typography>
+                                    <Typography variant="body2" sx={{ color: textSecondary }}>
+                                        <strong style={{ color: textPrimary }}>Team:</strong> {detailsProject.nr_de_utilizatori || 0}/{detailsProject.nr_max_de_utilizatori || 0}
+                                    </Typography>
+                                    {detailsProject.partner_institution && (
+                                        <Typography variant="body2" sx={{ color: textSecondary }}>
+                                            <strong style={{ color: textPrimary }}>Partner:</strong> {detailsProject.partner_institution}
+                                        </Typography>
+                                    )}
+                                </Stack>
+
+                                <Typography variant="subtitle2" fontWeight={700} sx={{ color: textPrimary, mb: 0.75 }}>Description</Typography>
+                                <Box
+                                    sx={{ color: 'rgba(255,255,255,0.85)', mb: 2.5, '& p': { my: 0.5 }, '& a': { color: '#90caf9' } }}
+                                    dangerouslySetInnerHTML={{ __html: detailsProject.descriere || '<em>No description provided.</em>' }}
+                                />
+
+                                {Array.isArray(detailsProject.milestones) && detailsProject.milestones.length > 0 && (
+                                    <Box sx={{ mb: 2.5 }}>
+                                        <Typography variant="subtitle2" fontWeight={700} sx={{ color: textPrimary, mb: 0.75 }}>Milestones</Typography>
+                                        <Stack spacing={0.75}>
+                                            {detailsProject.milestones.map((m, idx) => (
+                                                <Typography key={idx} variant="body2" sx={{ color: textSecondary }}>
+                                                    • {m?.title} {m?.date ? `(${m.date})` : ''}
+                                                </Typography>
+                                            ))}
+                                        </Stack>
+                                    </Box>
+                                )}
+
+                                {Array.isArray(detailsProject.contact_persons) && detailsProject.contact_persons.length > 0 && (
+                                    <Box sx={{ mb: 2.5 }}>
+                                        <Typography variant="subtitle2" fontWeight={700} sx={{ color: textPrimary, mb: 0.75 }}>Contact person(s)</Typography>
+                                        <Stack spacing={0.5}>
+                                            {detailsProject.contact_persons.map((cp, idx) => (
+                                                <Typography key={idx} variant="body2" sx={{ color: textSecondary }}>
+                                                    • {cp?.name} — {cp?.email}
+                                                </Typography>
+                                            ))}
+                                        </Stack>
+                                    </Box>
+                                )}
+
+                                <Divider sx={{ my: 2, borderColor: 'rgba(255,255,255,0.08)' }} />
+
+                                {/* Resources & leadership acknowledgement — visible only to the call owner / admins */}
+                                <LeadershipResourcesSummary
+                                    leadershipAcknowledged={Boolean(detailsProject.leadership_acknowledged)}
+                                    initiatorResources={detailsProject.initiator_resources}
+                                    universityResources={detailsProject.university_resources}
+                                />
+
+                                {Array.isArray(detailsProject.documents) && detailsProject.documents.length > 0 && (
+                                    <Box sx={{ mt: 1 }}>
+                                        <Typography variant="subtitle2" fontWeight={700} sx={{ color: textPrimary, mb: 0.75 }}>Documents</Typography>
+                                        <Stack spacing={0.5}>
+                                            {detailsProject.documents.map((doc, idx) => (
+                                                <Button
+                                                    key={idx}
+                                                    href={`/media/${doc}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    startIcon={<FileDownloadIcon />}
+                                                    sx={{ justifyContent: 'flex-start', textTransform: 'none', color: '#90caf9' }}
+                                                >
+                                                    {String(doc).split('/').pop()}
+                                                </Button>
+                                            ))}
+                                        </Stack>
+                                    </Box>
+                                )}
+                            </DialogContent>
+                            <DialogActions sx={{ px: 3, py: 2, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+                                {detailsProject.can_moderate_post && (
+                                    <Button
+                                        variant="outlined"
+                                        startIcon={<EditIcon />}
+                                        onClick={() => { const p = detailsProject; setDetailsProject(null); setEditProject(p); }}
+                                        sx={{ textTransform: 'none', color: '#fff', borderColor: 'rgba(255,255,255,0.3)', mr: 'auto' }}
+                                    >
+                                        Edit &amp; send back
+                                    </Button>
+                                )}
+                                <Button onClick={() => setDetailsProject(null)} sx={{ color: textSecondary, textTransform: 'none' }}>
+                                    Close
+                                </Button>
+                            </DialogActions>
+                        </>
+                    );
+                })()}
+            </Dialog>
+
+            <Dialog
+                open={Boolean(editProject)}
+                onClose={() => setEditProject(null)}
+                maxWidth="lg"
+                fullWidth
+                PaperProps={{
+                    sx: {
+                        borderRadius: 3,
+                        overflow: 'hidden',
+                        height: '90vh',
+                        background: panelGradient,
+                        border: panelBorder,
+                        boxShadow: panelShadow,
+                    },
+                }}
+                slotProps={{ backdrop: { sx: { backdropFilter: 'blur(6px)', bgcolor: 'rgba(0,0,0,0.4)' } } }}
+            >
+                {editProject && (
+                    <Box sx={{ height: '100%', overflow: 'hidden' }}>
+                        <EditProjectWizard
+                            project={editProject}
+                            revisionMode
+                            onClose={() => setEditProject(null)}
+                            onUpdateSuccess={() => { setEditProject(null); fetchRegistrations(setRefreshLoading); }}
+                        />
+                    </Box>
+                )}
             </Dialog>
         </Box>
     );

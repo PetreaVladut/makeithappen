@@ -4,7 +4,7 @@ from .models import IdeaPost
 from .views import create_post, get_posts, delete_post, update_post, get_industries, get_user_posts, create_team, \
     join_team, delete_team, kick_member, transfer_founder, get_team_members, accept_post, reject_post, get_public_posts, \
     leave_team, get_uvt_collective_posts, send_post_delete_code, confirm_delete_post, \
-    list_calls, admin_calls, admin_call_detail, admin_calls_reorder
+    list_calls, admin_calls, admin_call_detail, admin_calls_reorder, request_post_revision
 
 urlpatterns = [
     path('posts/create/', create_post, name='create_post'),
@@ -26,6 +26,7 @@ urlpatterns = [
     path("posts/team/about/", get_team_members, name="about-team"),
     path("posts/<int:post_id>/accept/", accept_post, name="accept-post"),
     path("posts/<int:post_id>/reject/", reject_post, name="reject-post"),
+    path("posts/<int:post_id>/request-revision/", request_post_revision, name="request-post-revision"),
     path('posts/uvt-categories/', list_calls, name='list_calls'),
     path('posts/uvt-categories/admin/', admin_calls, name='admin_calls'),
     path('posts/uvt-categories/admin/reorder/', admin_calls_reorder, name='admin_calls_reorder'),

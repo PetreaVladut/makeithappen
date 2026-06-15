@@ -10,7 +10,13 @@ import {
     ListItemButton,
     ListItemIcon,
     ListItemText,
-    Paper
+    Paper,
+    Dialog,
+    DialogTitle,
+    DialogContent,
+    DialogActions,
+    TextField,
+    MenuItem
 } from "@mui/material";
 import SaveIcon from "@mui/icons-material/Save";
 import InfoIcon from "@mui/icons-material/Info";
@@ -30,7 +36,7 @@ import StepQuestions from "./StepQuestions.jsx";
 import StepFacultyRestrictions from "./StepFacultyRestrictions.jsx";
 import StepLeadershipResources from "./StepLeadershipResources.jsx";
 import PreviewDialog from "../PreviewDialog.jsx";
-import { fetchIndustries, fetchUserInfo, updatePost, fetchUvtCategories } from "../Services/api";
+import { fetchIndustries, fetchUserInfo, updatePost, fetchUvtCategories, requestPostRevision } from "../Services/api";
 import { isValidEmail } from "../utils/validation";
 import { getCompletedLeadershipResources, hasPartialLeadershipResources, normalizeLeadershipResources } from "../utils/leadershipResources.js";
 
@@ -42,7 +48,33 @@ const STEP_QUESTIONS = { label: "Questions", icon: <HelpIcon /> };
 const STEP_TEAM = { label: "Team & Final", icon: <GroupIcon /> };
 const STEP_FINAL = { label: "Final", icon: <GroupIcon /> };
 
-const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = false }) => {
+const REVISION_FIELD_OPTIONS = [
+    "Project name",
+    "Industry / domain",
+    "Start and end dates",
+    "Team size",
+    "Description",
+    "Milestones",
+    "Contact persons",
+    "Leadership acknowledgement",
+    "Initiator resources",
+    "University resources",
+    "Application questions",
+    "Team application questions",
+    "UVT restrictions",
+    "Selected learning outcomes",
+    "Documents",
+    "Other",
+];
+
+const buildRevisionNote = (fieldName, suggestion, customField = "") => {
+    const selectedField = (fieldName || '').trim();
+    const field = (selectedField === "Other" ? customField : selectedField).trim();
+    const change = (suggestion || '').trim();
+    return `Field: ${field}\nSuggested change: ${change}`;
+};
+
+const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = false, revisionMode = false }) => {
     const [currentStep, setCurrentStep] = useState(0);
     const [formData, setFormData] = useState({
         industries: [],
@@ -71,6 +103,10 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
     const [isPreviewOpen, setIsPreviewOpen] = useState(false);
     const [previewData, setPreviewData] = useState(null);
     const [uvtCategories, setUvtCategories] = useState([]);
+    const [noteDialogOpen, setNoteDialogOpen] = useState(false);
+    const [revisionField, setRevisionField] = useState("");
+    const [revisionFieldOther, setRevisionFieldOther] = useState("");
+    const [revisionSuggestion, setRevisionSuggestion] = useState("");
     const previewDocUrlsRef = useRef([]);
     const stepContentRef = useRef(null);
 
@@ -330,7 +366,18 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                 }
             }
 
-            const updated = await updatePost(project.id, payload, { skipNotifications: silentEdit || undefined });
+            let updated;
+            if (revisionMode) {
+                const formattedRevisionNote = buildRevisionNote(revisionField, revisionSuggestion, revisionFieldOther);
+                if (payload instanceof FormData) {
+                    payload.append("revision_note", formattedRevisionNote);
+                } else {
+                    payload = { ...payload, revision_note: formattedRevisionNote };
+                }
+                updated = await requestPostRevision(project.id, payload);
+            } else {
+                updated = await updatePost(project.id, payload, { skipNotifications: silentEdit || undefined });
+            }
             if (onUpdateSuccess) {
                 onUpdateSuccess(updated);
             }
@@ -544,17 +591,89 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                     </Button>
                     <Button
                         variant="contained"
-                        onClick={handleSave}
+                        onClick={revisionMode ? () => setNoteDialogOpen(true) : handleSave}
                         fullWidth={isMobile}
                         sx={{ ...getSaveButtonStyle(), ...(isMobile ? { minHeight: 48 } : {}) }}
                         startIcon={isSaving ? <CircularProgress size={20} color="inherit" /> : <SaveIcon />}
                         disabled={isSaving}
                     >
-                        {isSaving ? "Saving..." : "Save Changes"}
+                        {isSaving
+                            ? (revisionMode ? "Sending..." : "Saving...")
+                            : (revisionMode ? "Send back to challenger" : "Save Changes")}
                     </Button>
                 </Box>
 
             </Box>
+
+            <Dialog
+                open={noteDialogOpen}
+                onClose={() => { if (!isSaving) setNoteDialogOpen(false); }}
+                maxWidth="sm"
+                fullWidth
+            >
+                <DialogTitle>Send challenge back for revision</DialogTitle>
+                <DialogContent>
+                    <Typography variant="body2" sx={{ mb: 2 }}>
+                        Your edits will be applied and the challenge will be returned to the challenger
+                        for re-approval. Add the field you want changed and the exact suggested change.
+                    </Typography>
+                    <TextField
+                        autoFocus
+                        fullWidth
+                        select
+                        label="Wizard field to revise"
+                        helperText="Select the field the challenger needs to update."
+                        value={revisionField}
+                        onChange={(e) => {
+                            const nextValue = e.target.value;
+                            setRevisionField(nextValue);
+                            if (nextValue !== "Other") {
+                                setRevisionFieldOther("");
+                            }
+                        }}
+                        disabled={isSaving}
+                        sx={{ mb: 2 }}
+                    >
+                        {REVISION_FIELD_OPTIONS.map((option) => (
+                            <MenuItem key={option} value={option}>{option}</MenuItem>
+                        ))}
+                    </TextField>
+                    {revisionField === "Other" && (
+                        <TextField
+                            fullWidth
+                            label="Custom field"
+                            placeholder="e.g. Beneficiary profile"
+                            value={revisionFieldOther}
+                            onChange={(e) => setRevisionFieldOther(e.target.value)}
+                            disabled={isSaving}
+                            sx={{ mb: 2 }}
+                        />
+                    )}
+                    <TextField
+                        fullWidth
+                        multiline
+                        minRows={3}
+                        label="Suggested change"
+                        placeholder="e.g. Clarify the expected outcome and add the delivery deadline."
+                        value={revisionSuggestion}
+                        onChange={(e) => setRevisionSuggestion(e.target.value)}
+                        disabled={isSaving}
+                    />
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setNoteDialogOpen(false)} disabled={isSaving}>
+                        Cancel
+                    </Button>
+                    <Button
+                        variant="contained"
+                        onClick={async () => { setNoteDialogOpen(false); await handleSave(); }}
+                        disabled={isSaving || !(revisionField.trim() && revisionSuggestion.trim() && (revisionField !== "Other" || revisionFieldOther.trim()))}
+                        startIcon={isSaving ? <CircularProgress size={18} color="inherit" /> : null}
+                    >
+                        {isSaving ? "Sending..." : "Send back"}
+                    </Button>
+                </DialogActions>
+            </Dialog>
 
             <PreviewDialog
                 open={isPreviewOpen}

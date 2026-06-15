@@ -11,6 +11,22 @@ from authmain.access import user_has_permission
 from posts.models import IdeaPost, Industry, Team, TeamMember, Call
 
 
+def _viewer_can_see_resources(user, post):
+    """Resources and leadership acknowledgement are visible only to the call owner of the
+    parent call, the challenge owner (or its delegate), and moderators/admins."""
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
+    if user_has_permission(user, 'moderate_posts'):
+        return True
+    user_id = getattr(user, 'id', None)
+    if getattr(post, 'user_id', None) == user_id:
+        return True
+    if getattr(post, 'posted_on_behalf_of_id', None) == user_id:
+        return True
+    category = getattr(post, 'uvt_category', None)
+    return bool(category and getattr(category, 'owner_id', None) == user_id)
+
+
 def _normalize_resource_items(value):
     if value is None:
         return []
@@ -148,7 +164,7 @@ class PostSerializer(serializers.ModelSerializer):
             'id', 'user', 'nume', 'industrie', 'descriere',
             'data_inceput', 'data_final', 'nr_de_utilizatori',
             'nr_max_de_utilizatori', 'post_type', 'enable_disable',
-            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'leadership_acknowledged', 'initiator_resources', 'university_resources', 'partner_institution', 'uvt_restrictions', 'uvt_category', 'uvt_category_details', 'selected_learning_outcomes', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name', 'actual_poster_username'
+            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'leadership_acknowledged', 'initiator_resources', 'university_resources', 'partner_institution', 'uvt_restrictions', 'uvt_category', 'uvt_category_details', 'selected_learning_outcomes', 'revision_requested', 'revision_note', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name', 'actual_poster_username'
         )
         read_only_fields = ['user', 'created_at']
     
@@ -413,6 +429,16 @@ class PublicPostSerializer(serializers.ModelSerializer):
                   'data_inceput', 'data_final', 'nr_de_utilizatori',
                   'nr_max_de_utilizatori', 'post_type', 'username', 'numePrenume', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'leadership_acknowledged', 'initiator_resources', 'university_resources', 'partner_institution', 'uvt_restrictions', 'uvt_category', 'selected_learning_outcomes', 'created_at', 'initiator_institution', 'posted_by_delegate', 'posted_on_behalf_of_name', 'actual_poster_name', 'actual_poster_username')
         read_only_fields = ['user', 'created_at']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get('request')
+        user = getattr(request, 'user', None) if request else None
+        if not _viewer_can_see_resources(user, instance):
+            data.pop('leadership_acknowledged', None)
+            data.pop('initiator_resources', None)
+            data.pop('university_resources', None)
+        return data
 
     def get_username(self, obj):
         # Return the represented user's username if delegated, otherwise the actual poster
