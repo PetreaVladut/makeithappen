@@ -13,3 +13,8 @@
 
 # frontend build output
 frontend/dist/
+
+# environment files
+.env
+.env.*
+!.env.example
