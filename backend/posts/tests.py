@@ -321,3 +321,106 @@ class ChallengeLeadershipResourceTests(TestCase):
 		self.assertTrue(response.data[0]['leadership_acknowledged'])
 		self.assertEqual(response.data[0]['initiator_resources'], [{'title': 'Sector network', 'details': 'Access to partner organisations.'}])
 		self.assertEqual(response.data[0]['university_resources'], [{'title': 'Student team support', 'details': 'A multidisciplinary student team.'}])
+
+class AdminCallCRUDTests(TestCase):
+	"""Additional tests for call create/update/delete edge cases."""
+
+	def setUp(self):
+		ensure_role_groups()
+		self.client = APIClient()
+		self.user = User.objects.create_user(username='call-crud-owner', password='test-pass-123')
+		self.user.profile.role = 'call_owner'
+		self.user.profile.save()
+		self.other_user = User.objects.create_user(username='other-crud-owner', password='test-pass-123')
+		self.other_user.profile.role = 'call_owner'
+		self.other_user.profile.save()
+		self.client.force_authenticate(self.user)
+
+	def test_call_owner_can_delete_owned_call(self):
+		"""DELETE /admin/calls/<id>/ returns 204 and the call is removed."""
+		call = Call.objects.create(name='Deletable Call', slug='deletable-call', owner=self.user)
+
+		response = self.client.delete(reverse('admin_call_detail', args=[call.id]))
+
+		self.assertEqual(response.status_code, 204, response.data)
+		self.assertFalse(Call.objects.filter(id=call.id).exists())
+
+	def test_call_owner_cannot_delete_someone_elses_call(self):
+		"""DELETE on another owner's call must return 403."""
+		other_call = Call.objects.create(name='Not Mine Delete', slug='not-mine-delete', owner=self.other_user)
+
+		response = self.client.delete(reverse('admin_call_detail', args=[other_call.id]))
+
+		self.assertEqual(response.status_code, 403, response.data)
+		self.assertTrue(Call.objects.filter(id=other_call.id).exists())
+
+	def test_create_call_rejects_duplicate_slug(self):
+		"""Posting a call whose slug already exists must return 400."""
+		Call.objects.create(name='Existing Call', slug='existing-slug', owner=self.user)
+
+		response = self.client.post(
+			reverse('admin_calls'),
+			{'name': 'Duplicate Call', 'slug': 'existing-slug'},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, 400, response.data)
+		self.assertIn('already exists', response.data['error'])
+
+	def test_create_call_team_size_restriction_requires_both_bounds(self):
+		"""Enabling team_size_restrictions without max_team_size must return 400."""
+		response = self.client.post(
+			reverse('admin_calls'),
+			{
+				'name': 'Bad Team Call',
+				'slug': 'bad-team-call',
+				'application_mode': 'team_only',
+				'team_size_restrictions': True,
+				'min_team_size': 2,
+			},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, 400, response.data)
+
+	def test_create_call_stores_restriction_study_years_as_strings(self):
+		"""Integer study years sent as a JSON list must be stored as strings."""
+		response = self.client.post(
+			reverse('admin_calls'),
+			{
+				'name': 'Year Call',
+				'slug': 'year-call',
+				'restriction_faculty': 'Facultatea de Informatică',
+				'restriction_study_years': ['1', '2', '3'],
+			},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, 201, response.data)
+		call = Call.objects.get(slug='year-call')
+		self.assertEqual(call.restriction_study_years, ['1', '2', '3'])
+
+	def test_create_call_min_team_size_must_be_less_than_max(self):
+		"""min_team_size >= max_team_size must be rejected with 400."""
+		response = self.client.post(
+			reverse('admin_calls'),
+			{
+				'name': 'Equal Size Call',
+				'slug': 'equal-size-call',
+				'application_mode': 'team_only',
+				'team_size_restrictions': True,
+				'min_team_size': 4,
+				'max_team_size': 4,
+			},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, 400, response.data)
+
+	def test_unauthenticated_cannot_access_admin_calls(self):
+		"""Unauthenticated requests to admin_calls must return 401 or 403."""
+		self.client.force_authenticate(user=None)
+
+		response = self.client.get(reverse('admin_calls'))
+
+		self.assertIn(response.status_code, [401, 403])

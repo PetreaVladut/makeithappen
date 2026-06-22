@@ -3,8 +3,9 @@ from django.core.mail import EmailMessage
 from django.conf import settings
 from authmain.email_template import make_email_html, get_email_display_name, EMAIL_CLOSING
 from datetime import timedelta, datetime
-from posts.models import IdeaPost, TeamMember
-from applications.models import Notification, IdeaApplication, TeamApplication, ApplicationHistory
+from posts.models import IdeaPost, TeamMember, Call
+from applications.models import Notification, IdeaApplication, TeamApplication, ApplicationHistory, CallFormDispatch
+import os
 
 def send_milestone_reminders():
     # Calculate tomorrow's date
@@ -83,6 +84,102 @@ def send_milestone_reminders():
                 print(f"[Scheduler] Error processing post {post.id}: {e}")
     
     print(f"[Scheduler] Check complete. Created {count} notifications, sent {email_count} emails.")
+
+
+def dispatch_due_call_forms():
+    """Send call form invitations when release datetime is reached."""
+    now_dt = timezone.now()
+    due_calls = Call.objects.filter(
+        call_form_template__isnull=False,
+        call_form_release_at__isnull=False,
+        call_form_release_at__lte=now_dt,
+        call_form_dispatched_at__isnull=True,
+    ).select_related('call_form_template')
+
+    if not due_calls.exists():
+        return
+
+    frontend_public_url = (os.getenv('FRONTEND_PUBLIC_URL') or 'https://makeithappen.e-uvt.ro').rstrip('/')
+    sent_count = 0
+    dispatch_count = 0
+
+    for call in due_calls:
+        recipients = {}
+        projects = IdeaPost.objects.filter(uvt_category=call).select_related('user', 'posted_on_behalf_of')
+
+        for project in projects:
+            initiator = project.posted_on_behalf_of or project.user
+            if initiator and initiator.email:
+                recipients[initiator.id] = {'user': initiator, 'role': 'initiator'}
+
+            ind_apps = IdeaApplication.objects.filter(idea_post=project, status__in=['accepted', 'confirmed']).select_related('user')
+            for app in ind_apps:
+                if app.user and app.user.email:
+                    recipients[app.user.id] = {'user': app.user, 'role': 'participant'}
+
+            team_apps = TeamApplication.objects.filter(idea_post=project, status__in=['accepted', 'confirmed']).select_related('team')
+            for team_app in team_apps:
+                for member in TeamMember.objects.filter(team=team_app.team).select_related('user'):
+                    user = member.user
+                    if user and user.email:
+                        recipients[user.id] = {'user': user, 'role': 'participant'}
+
+        template = call.call_form_template
+        for item in recipients.values():
+            user = item['user']
+            role = item['role']
+            dispatch, created = CallFormDispatch.objects.get_or_create(
+                call=call,
+                recipient=user,
+                defaults={
+                    'template': template,
+                    'recipient_role': role,
+                },
+            )
+            if created:
+                dispatch_count += 1
+            if dispatch.sent_at:
+                continue
+            dispatch.template = template
+            dispatch.recipient_role = role
+            dispatch.sent_at = now_dt
+            dispatch.save(update_fields=['template', 'recipient_role', 'sent_at', 'updated_at'])
+
+            form_url = f"{frontend_public_url}/forms/access/{dispatch.token}"
+            message = (
+                f"A feedback form was released for call '{call.name}'. "
+                f"Please submit your response here: {form_url}"
+            )
+            Notification.objects.create(user=user, message=message)
+
+            try:
+                reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
+                extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+                name = get_email_display_name(user)
+                body = make_email_html(
+                    f"Hello {name},\n\n"
+                    f"A feedback form was released for the call '{call.name}'.\n"
+                    f"Open the form here: {form_url}\n\n"
+                    f"{EMAIL_CLOSING}",
+                    footer_text=f"Call form - {call.name}",
+                )
+                email = EmailMessage(
+                    subject=f"Form released for call: {call.name}",
+                    body=body,
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    to=[user.email],
+                    headers=extra,
+                )
+                email.content_subtype = 'html'
+                email.send(fail_silently=True)
+                sent_count += 1
+            except Exception as e:
+                print(f"[Scheduler] Error sending call form email to {user.username}: {e}")
+
+        call.call_form_dispatched_at = now_dt
+        call.save(update_fields=['call_form_dispatched_at'])
+
+    print(f"[Scheduler] Call forms dispatch complete. Invitations: {dispatch_count}, emails: {sent_count}.")
 
 
 def _notify_expired_acceptance_individual(user, project_name):

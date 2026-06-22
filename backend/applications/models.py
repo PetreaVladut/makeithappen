@@ -3,6 +3,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.contrib.auth.models import User
+import uuid
 from posts.models import IdeaPost, Team
 
 
@@ -165,3 +166,51 @@ class ProjectFeedback(models.Model):
 
     def __str__(self):
         return f"Feedback by {self.user.username} for {self.idea_post.nume}"
+
+
+class FormTemplate(models.Model):
+    """Reusable dynamic form template configured by admin/call owner."""
+
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True, default='')
+    # List of questions: [{id,label,type,required,options}]
+    schema = models.JSONField(default=list, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='created_form_templates')
+    updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='updated_form_templates')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['title', '-created_at']
+
+    def __str__(self):
+        return self.title
+
+
+class CallFormDispatch(models.Model):
+    """One sent form invitation per recipient for a call."""
+
+    RECIPIENT_ROLE_CHOICES = [
+        ('participant', 'Participant'),
+        ('initiator', 'Initiator'),
+    ]
+
+    call = models.ForeignKey('posts.Call', on_delete=models.CASCADE, related_name='form_dispatches')
+    template = models.ForeignKey(FormTemplate, on_delete=models.SET_NULL, null=True, blank=True, related_name='dispatches')
+    recipient = models.ForeignKey(User, on_delete=models.CASCADE, related_name='call_form_dispatches')
+    recipient_role = models.CharField(max_length=20, choices=RECIPIENT_ROLE_CHOICES)
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    answers = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['call', 'recipient'], name='unique_call_form_dispatch_per_recipient'),
+        ]
+
+    def __str__(self):
+        return f"{self.call_id} -> {self.recipient_id} ({self.recipient_role})"

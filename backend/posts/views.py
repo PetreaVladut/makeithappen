@@ -9,6 +9,7 @@ from django.contrib.auth.models import User
 from django.db.models import Max
 from django.shortcuts import render, get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.core.mail import EmailMessage
 from authmain.email_template import make_email_html, get_email_display_name, EMAIL_CLOSING
 from rest_framework import status
@@ -143,6 +144,32 @@ def _normalize_learning_outcome_items(value):
         seen.add(key)
         normalized.append({'uri': uri or None, 'label': label})
     return normalized
+
+
+def _resolve_form_template(raw_template_id):
+    if raw_template_id in (None, ''):
+        return None
+    try:
+        template_id = int(raw_template_id)
+    except (TypeError, ValueError):
+        return 'invalid'
+    from applications.models import FormTemplate
+    return FormTemplate.objects.filter(id=template_id).first()
+
+
+def _parse_release_datetime(raw_value):
+    if raw_value in (None, ''):
+        return None
+    if hasattr(raw_value, 'tzinfo'):
+        dt = raw_value
+    else:
+        parsed = parse_datetime(str(raw_value))
+        if parsed is None:
+            return 'invalid'
+        dt = parsed
+    if timezone.is_naive(dt):
+        dt = timezone.make_aware(dt, timezone.get_current_timezone())
+    return dt
 
 
 def _user_has_any_academic_info(profile):
@@ -1213,7 +1240,7 @@ def admin_calls(request):
     if not name or not slug:
         return Response({"error": "Name is required."}, status=status.HTTP_400_BAD_REQUEST)
     if Call.objects.filter(slug=slug).exists():
-        return Response({"error": "A category with this slug already exists."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"error": "A call with this name already exists."}, status=status.HTTP_400_BAD_REQUEST)
 
     restriction_faculty = (request.data.get('restriction_faculty') or '').strip() or None
     has_specific_faculty = bool(restriction_faculty and restriction_faculty.upper() != 'ALL_UVT')
@@ -1221,12 +1248,14 @@ def admin_calls(request):
     if not has_specific_faculty:
         restriction_study_type = None
 
-    raw_specializations = _as_list(request.data.get('restriction_specializations'))
+    _spec_items = request.data.getlist('restriction_specializations') if hasattr(request.data, 'getlist') else []
+    raw_specializations = _spec_items if len(_spec_items) > 1 else _as_list(request.data.get('restriction_specializations'))
     restriction_specializations = []
     if has_specific_faculty and isinstance(raw_specializations, list):
         restriction_specializations = [str(value).strip() for value in raw_specializations if str(value).strip()]
 
-    raw_study_years = _as_list(request.data.get('restriction_study_years'))
+    _years_items = request.data.getlist('restriction_study_years') if hasattr(request.data, 'getlist') else []
+    raw_study_years = _years_items if len(_years_items) > 1 else _as_list(request.data.get('restriction_study_years'))
     restriction_study_years = []
     if has_specific_faculty and isinstance(raw_study_years, list):
         restriction_study_years = [str(value).strip() for value in raw_study_years if str(value).strip()]
@@ -1270,6 +1299,17 @@ def admin_calls(request):
         if min_team_size >= max_team_size:
             return Response({"error": "Minimum team size must be strictly less than maximum team size."}, status=status.HTTP_400_BAD_REQUEST)
 
+    call_form_template = _resolve_form_template(request.data.get('call_form_template'))
+    if call_form_template == 'invalid':
+        return Response({"error": "Invalid form template."}, status=status.HTTP_400_BAD_REQUEST)
+    call_form_release_at = _parse_release_datetime(request.data.get('call_form_release_at'))
+    if call_form_release_at == 'invalid':
+        return Response({"error": "Invalid form release date."}, status=status.HTTP_400_BAD_REQUEST)
+    if call_form_template and not call_form_release_at:
+        return Response({"error": "Form release date is required when a form template is selected."}, status=status.HTTP_400_BAD_REQUEST)
+    if call_form_release_at and not call_form_template:
+        return Response({"error": "Form template is required when release date is provided."}, status=status.HTTP_400_BAD_REQUEST)
+
     max_order = Call.objects.aggregate(Max('order'))['order__max'] or 0
     cat = Call.objects.create(
         name=name,
@@ -1294,6 +1334,9 @@ def admin_calls(request):
         team_size_restrictions=team_size_restrictions,
         min_team_size=min_team_size,
         max_team_size=max_team_size,
+        call_form_template=call_form_template,
+        call_form_release_at=call_form_release_at,
+        call_form_dispatched_at=None,
     )
     _log_post_action(
         request,
@@ -1351,7 +1394,7 @@ def admin_call_detail(request, category_id):
     if slug is not None:
         cat.slug = slug.strip().lower()
         if Call.objects.filter(slug=cat.slug).exclude(id=cat.id).exists():
-            return Response({"error": "A category with this slug already exists."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "A call with this name already exists."}, status=status.HTTP_400_BAD_REQUEST)
     if order is not None:
         cat.order = int(order)
     if 'owner' in request.data:
@@ -1382,10 +1425,12 @@ def admin_call_detail(request, category_id):
     if 'restriction_study_type' in request.data:
         cat.restriction_study_type = (request.data['restriction_study_type'] or '').strip() or None
     if 'restriction_specializations' in request.data:
-        v = _as_list(request.data['restriction_specializations'])
+        _spec_items = request.data.getlist('restriction_specializations') if hasattr(request.data, 'getlist') else []
+        v = _spec_items if len(_spec_items) > 1 else _as_list(request.data['restriction_specializations'])
         cat.restriction_specializations = list(v) if isinstance(v, list) else []
     if 'restriction_study_years' in request.data:
-        v = _as_list(request.data['restriction_study_years'])
+        _years_items = request.data.getlist('restriction_study_years') if hasattr(request.data, 'getlist') else []
+        v = _years_items if len(_years_items) > 1 else _as_list(request.data['restriction_study_years'])
         cat.restriction_study_years = [str(x) for x in v] if isinstance(v, list) else []
     if 'application_mode' in request.data:
         mode = request.data.get('application_mode')
@@ -1418,6 +1463,25 @@ def admin_call_detail(request, category_id):
     if 'max_team_size' in request.data:
         v = request.data['max_team_size']
         cat.max_team_size = int(v) if v not in (None, '') else None
+    if 'call_form_template' in request.data:
+        tpl = _resolve_form_template(request.data.get('call_form_template'))
+        if tpl == 'invalid':
+            return Response({"error": "Invalid form template."}, status=status.HTTP_400_BAD_REQUEST)
+        cat.call_form_template = tpl
+        if tpl is None:
+            cat.call_form_release_at = None
+            cat.call_form_dispatched_at = None
+    if 'call_form_release_at' in request.data:
+        release_at = _parse_release_datetime(request.data.get('call_form_release_at'))
+        if release_at == 'invalid':
+            return Response({"error": "Invalid form release date."}, status=status.HTTP_400_BAD_REQUEST)
+        cat.call_form_release_at = release_at
+        if release_at is None:
+            cat.call_form_dispatched_at = None
+    if cat.call_form_template and not cat.call_form_release_at:
+        return Response({"error": "Form release date is required when a form template is selected."}, status=status.HTTP_400_BAD_REQUEST)
+    if cat.call_form_release_at and not cat.call_form_template:
+        return Response({"error": "Form template is required when release date is provided."}, status=status.HTTP_400_BAD_REQUEST)
     if cat.submission_policy == 'unique_submissions':
         cat.max_confirm_acceptance_projects = None
     if cat.application_mode != 'team_only':

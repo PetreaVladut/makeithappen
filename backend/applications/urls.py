@@ -15,6 +15,13 @@ from .views import (
     initiator_registrations_export,
     list_initiators,
     project_feedback,
+    form_templates,
+    form_template_detail,
+    call_forms_overview,
+    call_form_results,
+    call_form_results_ecsv,
+    call_form_results_stats,
+    form_access_by_token,
 )
 
 urlpatterns = [
@@ -60,4 +67,13 @@ urlpatterns = [
     path('initiator-registrations/', initiator_registrations, name='initiator_registrations'),
     path('initiator-registrations-export/', initiator_registrations_export, name='initiator_registrations_export'),
     path('initiators-list/', list_initiators, name='list_initiators'),
+
+    # Call forms
+    path('form-templates/', form_templates, name='form_templates'),
+    path('form-templates/<int:template_id>/', form_template_detail, name='form_template_detail'),
+    path('call-forms/', call_forms_overview, name='call_forms_overview'),
+    path('call-forms/<int:call_id>/results/', call_form_results, name='call_form_results'),
+    path('call-forms/<int:call_id>/results.ecsv', call_form_results_ecsv, name='call_form_results_ecsv'),
+    path('call-forms/<int:call_id>/results.stats.csv', call_form_results_stats, name='call_form_results_stats'),
+    path('forms/access/<uuid:token>/', form_access_by_token, name='form_access_by_token'),
 ]

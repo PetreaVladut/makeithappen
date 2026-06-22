@@ -47,6 +47,8 @@ import InstitutionsManagement from './InstitutionsManagement';
 import ReportsManagement from './ReportsManagement';
 import BusinessIcon from '@mui/icons-material/Business';
 import BugReportOutlinedIcon from '@mui/icons-material/BugReportOutlined';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import FormTemplatesManagement from './FormTemplatesManagement';
 
 export default function AdminDashboard() {
     const navigate = useNavigate();
@@ -731,6 +733,7 @@ export default function AdminDashboard() {
                     <Tab icon={<BusinessIcon />} iconPosition="start" label="Institutions" />
                     <Tab icon={<BarChart />} iconPosition="start" label="Logs" />
                     <Tab icon={<BugReportOutlinedIcon />} iconPosition="start" label="Reports" />
+                    <Tab icon={<DescriptionOutlinedIcon />} iconPosition="start" label="Forms" />
                 </Tabs>
             </AppBar>
 
@@ -1303,6 +1306,8 @@ export default function AdminDashboard() {
                     <LogsView />
                 ) : activeTab === 5 ? (
                     <ReportsManagement isReadOnlyAdmin={isReadOnlyAdmin} />
+                ) : activeTab === 6 ? (
+                    <FormTemplatesManagement isReadOnlyAdmin={isReadOnlyAdmin} />
                 ) : (
                     <>
                         <ChartSection

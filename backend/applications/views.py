@@ -1,17 +1,20 @@
 from django.core.mail import send_mail
 from datetime import datetime, timedelta
 from django.utils.timezone import now
+from django.utils import timezone
 from django.shortcuts import render
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
-from .models import IdeaPost, IdeaApplication, TeamApplication, TeamApplicationLeftMember, Notification, ApplicationHistory, ProjectFeedback
+from .models import IdeaPost, IdeaApplication, TeamApplication, TeamApplicationLeftMember, Notification, ApplicationHistory, ProjectFeedback, FormTemplate, CallFormDispatch
 from .serializers import IdeaApplicationSerializer, TeamApplicationSerializer, NotificationSerializer, ProjectFeedbackSerializer
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
 from django.db.models import Q
 from io import BytesIO
+import csv
+import json
 from backend import settings
 from posts.views import send_notification, user_eligible_for_uvt_post, _normalize_faculty_for_match, _uvt_restrictions_list, _post_allowed_faculties, _user_faculties_normalized
 from posts.models import Call, TeamMember, Team
@@ -2081,3 +2084,350 @@ def collective_projects_export(request):
     response = HttpResponse(buffer.getvalue(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     response['Content-Disposition'] = 'attachment; filename="collective_projects_participants.xlsx"'
     return response
+
+
+def _can_manage_forms(user):
+    return user_has_any_permission(user, {'manage_calls', 'create_calls'})
+
+
+def _can_view_form_results_for_call(user, call):
+    if user_has_permission(user, 'manage_calls'):
+        return True
+    return bool(call and getattr(call, 'owner_id', None) == getattr(user, 'id', None))
+
+
+def _normalize_template_schema(raw_schema):
+    if isinstance(raw_schema, str):
+        try:
+            raw_schema = json.loads(raw_schema)
+        except (TypeError, ValueError):
+            return None
+    if not isinstance(raw_schema, list):
+        return None
+
+    out = []
+    seen = set()
+    for idx, item in enumerate(raw_schema):
+        if not isinstance(item, dict):
+            continue
+        qid = str(item.get('id') or f'q_{idx + 1}').strip()
+        label = str(item.get('label') or '').strip()
+        qtype = str(item.get('type') or 'text').strip().lower()
+        required = bool(item.get('required', False))
+        options = item.get('options') if isinstance(item.get('options'), list) else []
+        options = [str(opt).strip() for opt in options if str(opt).strip()]
+        if not label or qid in seen:
+            continue
+        seen.add(qid)
+        if qtype not in {'text', 'textarea', 'single_choice', 'multiple_choice', 'number', 'rating', 'boolean'}:
+            qtype = 'text'
+        out.append({
+            'id': qid,
+            'label': label,
+            'type': qtype,
+            'required': required,
+            'options': options,
+        })
+    return out
+
+
+def _serialize_form_template(template):
+    return {
+        'id': template.id,
+        'title': template.title,
+        'description': template.description,
+        'schema': template.schema,
+        'created_at': template.created_at,
+        'updated_at': template.updated_at,
+    }
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def form_templates(request):
+    if not _can_manage_forms(request.user):
+        return Response({'error': 'You do not have permission to manage form templates.'}, status=403)
+
+    if request.method == 'GET':
+        templates = FormTemplate.objects.all().order_by('title', '-updated_at')
+        return Response([_serialize_form_template(template) for template in templates])
+
+    title = (request.data.get('title') or '').strip()
+    description = (request.data.get('description') or '').strip()
+    schema = _normalize_template_schema(request.data.get('schema'))
+
+    if not title:
+        return Response({'error': 'Template title is required.'}, status=400)
+    if schema is None:
+        return Response({'error': 'Template schema must be a list of questions.'}, status=400)
+    if not schema:
+        return Response({'error': 'Template schema must contain at least one valid question.'}, status=400)
+
+    template = FormTemplate.objects.create(
+        title=title,
+        description=description,
+        schema=schema,
+        created_by=request.user,
+        updated_by=request.user,
+    )
+    return Response(_serialize_form_template(template), status=201)
+
+
+@api_view(['PUT', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def form_template_detail(request, template_id):
+    if not _can_manage_forms(request.user):
+        return Response({'error': 'You do not have permission to manage form templates.'}, status=403)
+
+    template = get_object_or_404(FormTemplate, id=template_id)
+    if request.method == 'DELETE':
+        template.delete()
+        return Response(status=204)
+
+    if 'title' in request.data:
+        title = str(request.data.get('title') or '').strip()
+        if not title:
+            return Response({'error': 'Template title is required.'}, status=400)
+        template.title = title
+    if 'description' in request.data:
+        template.description = str(request.data.get('description') or '').strip()
+    if 'schema' in request.data:
+        schema = _normalize_template_schema(request.data.get('schema'))
+        if schema is None:
+            return Response({'error': 'Template schema must be a list of questions.'}, status=400)
+        if not schema:
+            return Response({'error': 'Template schema must contain at least one valid question.'}, status=400)
+        template.schema = schema
+
+    template.updated_by = request.user
+    template.save()
+    return Response(_serialize_form_template(template))
+
+
+def _call_form_summary(call):
+    dispatches = CallFormDispatch.objects.filter(call=call)
+    total_sent = dispatches.exclude(sent_at__isnull=True).count()
+    total_submitted = dispatches.exclude(submitted_at__isnull=True).count()
+    return {
+        'call_id': call.id,
+        'call_name': call.name,
+        'call_slug': call.slug,
+        'template_id': call.call_form_template_id,
+        'template_title': call.call_form_template.title if call.call_form_template else None,
+        'release_at': call.call_form_release_at,
+        'dispatched_at': call.call_form_dispatched_at,
+        'sent_count': total_sent,
+        'submitted_count': total_submitted,
+    }
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def call_forms_overview(request):
+    if not user_has_any_permission(request.user, {'view_admin_calls', 'create_calls', 'manage_calls'}):
+        return Response({'error': 'You do not have permission to view call forms.'}, status=403)
+
+    calls = Call.objects.filter(call_form_template__isnull=False).select_related('call_form_template', 'owner').order_by('order', 'name')
+    if not user_has_permission(request.user, 'manage_calls'):
+        calls = calls.filter(owner=request.user)
+    return Response([_call_form_summary(call) for call in calls])
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def call_form_results(request, call_id):
+    call = get_object_or_404(Call.objects.select_related('call_form_template'), id=call_id)
+    if not _can_view_form_results_for_call(request.user, call):
+        return Response({'error': 'You do not have permission to view these form results.'}, status=403)
+    if not call.call_form_template:
+        return Response({'error': 'No form template configured for this call.'}, status=400)
+
+    dispatches = CallFormDispatch.objects.filter(call=call).select_related('recipient').order_by('-submitted_at', '-sent_at')
+    rows = []
+    for dispatch in dispatches:
+        rows.append({
+            'dispatch_id': dispatch.id,
+            'recipient_id': dispatch.recipient_id,
+            'recipient_username': dispatch.recipient.username,
+            'recipient_email': dispatch.recipient.email,
+            'recipient_role': dispatch.recipient_role,
+            'sent_at': dispatch.sent_at,
+            'submitted_at': dispatch.submitted_at,
+            'answers': dispatch.answers or {},
+        })
+
+    return Response({
+        'call': _call_form_summary(call),
+        'template': _serialize_form_template(call.call_form_template),
+        'results': rows,
+    })
+
+
+def _build_form_results_ecsv(call, template, dispatches):
+    questions = template.schema if isinstance(template.schema, list) else []
+    question_ids = [str(q.get('id')) for q in questions if isinstance(q, dict) and q.get('id')]
+    question_labels = {str(q.get('id')): str(q.get('label') or q.get('id')) for q in questions if isinstance(q, dict) and q.get('id')}
+
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="call_{call.id}_form_results.ecsv"'
+    writer = csv.writer(response)
+    writer.writerow(['recipient_username', 'recipient_email', 'recipient_role', 'sent_at', 'submitted_at'] + [question_labels[qid] for qid in question_ids])
+
+    for dispatch in dispatches:
+        answers = dispatch.answers or {}
+        row = [
+            dispatch.recipient.username,
+            dispatch.recipient.email,
+            dispatch.recipient_role,
+            dispatch.sent_at.isoformat() if dispatch.sent_at else '',
+            dispatch.submitted_at.isoformat() if dispatch.submitted_at else '',
+        ]
+        for qid in question_ids:
+            value = answers.get(qid, '')
+            if isinstance(value, list):
+                value = '|'.join(str(v) for v in value)
+            elif isinstance(value, dict):
+                value = json.dumps(value, ensure_ascii=False)
+            row.append(value)
+        writer.writerow(row)
+    return response
+
+
+def _build_form_results_stats(call, template, dispatches):
+    questions = template.schema if isinstance(template.schema, list) else []
+    counters = {}
+    numeric = {}
+    for question in questions:
+        if not isinstance(question, dict):
+            continue
+        qid = str(question.get('id') or '').strip()
+        if not qid:
+            continue
+        counters[qid] = {}
+        numeric[qid] = []
+
+    for dispatch in dispatches:
+        answers = dispatch.answers or {}
+        for qid in counters.keys():
+            if qid not in answers:
+                continue
+            value = answers.get(qid)
+            if isinstance(value, list):
+                for item in value:
+                    key = str(item)
+                    counters[qid][key] = counters[qid].get(key, 0) + 1
+            elif isinstance(value, bool):
+                key = 'Yes' if value else 'No'
+                counters[qid][key] = counters[qid].get(key, 0) + 1
+            else:
+                key = str(value)
+                counters[qid][key] = counters[qid].get(key, 0) + 1
+            try:
+                numeric[qid].append(float(value))
+            except (TypeError, ValueError):
+                pass
+
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="call_{call.id}_form_stats.csv"'
+    writer = csv.writer(response)
+    writer.writerow(['question_id', 'question_label', 'metric', 'value'])
+
+    for question in questions:
+        if not isinstance(question, dict):
+            continue
+        qid = str(question.get('id') or '').strip()
+        if not qid:
+            continue
+        qlabel = str(question.get('label') or qid)
+        options_counts = counters.get(qid, {})
+        for key, count in sorted(options_counts.items(), key=lambda item: (-item[1], item[0])):
+            writer.writerow([qid, qlabel, f'count:{key}', count])
+        values = numeric.get(qid, [])
+        if values:
+            avg = sum(values) / len(values)
+            writer.writerow([qid, qlabel, 'numeric_avg', f'{avg:.4f}'])
+            writer.writerow([qid, qlabel, 'numeric_count', len(values)])
+
+    return response
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def call_form_results_ecsv(request, call_id):
+    call = get_object_or_404(Call.objects.select_related('call_form_template'), id=call_id)
+    if not _can_view_form_results_for_call(request.user, call):
+        return Response({'error': 'You do not have permission to export these results.'}, status=403)
+    if not call.call_form_template:
+        return Response({'error': 'No form template configured for this call.'}, status=400)
+    dispatches = CallFormDispatch.objects.filter(call=call, submitted_at__isnull=False).select_related('recipient').order_by('-submitted_at')
+    return _build_form_results_ecsv(call, call.call_form_template, dispatches)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def call_form_results_stats(request, call_id):
+    call = get_object_or_404(Call.objects.select_related('call_form_template'), id=call_id)
+    if not _can_view_form_results_for_call(request.user, call):
+        return Response({'error': 'You do not have permission to export these results.'}, status=403)
+    if not call.call_form_template:
+        return Response({'error': 'No form template configured for this call.'}, status=400)
+    dispatches = CallFormDispatch.objects.filter(call=call, submitted_at__isnull=False).select_related('recipient').order_by('-submitted_at')
+    return _build_form_results_stats(call, call.call_form_template, dispatches)
+
+
+@api_view(['GET', 'POST'])
+def form_access_by_token(request, token):
+    dispatch = get_object_or_404(
+        CallFormDispatch.objects.select_related('call', 'template', 'recipient'),
+        token=token,
+    )
+    if dispatch.template is None:
+        return Response({'error': 'This form invitation is no longer valid.'}, status=410)
+
+    if request.method == 'GET':
+        return Response({
+            'call': {
+                'id': dispatch.call_id,
+                'name': dispatch.call.name,
+            },
+            'recipient': {
+                'username': dispatch.recipient.username,
+                'email': dispatch.recipient.email,
+                'role': dispatch.recipient_role,
+            },
+            'template': _serialize_form_template(dispatch.template),
+            'sent_at': dispatch.sent_at,
+            'submitted_at': dispatch.submitted_at,
+            'already_submitted': bool(dispatch.submitted_at),
+            'answers': dispatch.answers or {},
+        })
+
+    if dispatch.submitted_at:
+        return Response({'error': 'This form was already submitted.'}, status=400)
+
+    answers = request.data.get('answers')
+    if isinstance(answers, str):
+        try:
+            answers = json.loads(answers)
+        except (TypeError, ValueError):
+            answers = None
+    if not isinstance(answers, dict):
+        return Response({'error': 'Answers must be an object keyed by question id.'}, status=400)
+
+    required_missing = []
+    schema = dispatch.template.schema if isinstance(dispatch.template.schema, list) else []
+    for question in schema:
+        if not isinstance(question, dict):
+            continue
+        qid = str(question.get('id') or '').strip()
+        if not qid:
+            continue
+        if question.get('required') and (qid not in answers or answers.get(qid) in (None, '', [])):
+            required_missing.append(qid)
+    if required_missing:
+        return Response({'error': 'Missing required answers.', 'missing_question_ids': required_missing}, status=400)
+
+    dispatch.answers = answers
+    dispatch.submitted_at = timezone.now()
+    dispatch.save(update_fields=['answers', 'submitted_at', 'updated_at'])
+    return Response({'message': 'Form submitted successfully.'})

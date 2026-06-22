@@ -495,7 +495,7 @@ const StepOne = ({ data, setData, errors, userRole, userPermissions = [], isEdit
                             variant="caption"
                             sx={{ color: "rgba(255,255,255,0.5)", pl: 1, mt: 0.5, display: "block" }}
                         >
-                            You are posting this idea on behalf of another initiator. Email notifications will be sent to them.
+                            OPTIONAL Field: You are posting this idea on behalf of another initiator. Email notifications will be sent to them.
                         </Typography>
                     </Box>
                 )}

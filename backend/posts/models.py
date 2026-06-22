@@ -61,6 +61,12 @@ class IdeaPost(models.Model):
 
     def clean(self):
         today = now().date()
+        # Coerce string dates to date objects when clean() is called before Django field conversion (e.g. via objects.create())
+        from django.utils.dateparse import parse_date
+        if isinstance(self.data_inceput, str):
+            self.data_inceput = parse_date(self.data_inceput)
+        if isinstance(self.data_final, str):
+            self.data_final = parse_date(self.data_final)
         # Start date cannot be in the past when creating; when updating, allow keeping existing date, reject if changed to past
         if self.data_inceput < today:
             if not self.pk:
@@ -206,6 +212,17 @@ class Call(models.Model):
         blank=True,
         help_text="Maximum number of members in a team to apply (required if team_size_restrictions is True; must be > min_team_size)"
     )
+
+    # Optional participant/initiator feedback form dispatched by email at release date.
+    call_form_template = models.ForeignKey(
+        'applications.FormTemplate',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='calls',
+    )
+    call_form_release_at = models.DateTimeField(null=True, blank=True)
+    call_form_dispatched_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['order', 'name']

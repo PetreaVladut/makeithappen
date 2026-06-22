@@ -9,6 +9,7 @@ def start_scheduler():
         withdraw_expired_acceptances,
         send_acceptance_reminder_24h,
         get_seconds_until_next_acceptance_deadline,
+        dispatch_due_call_forms,
     )
 
     # Run once on startup
@@ -27,6 +28,11 @@ def start_scheduler():
         send_acceptance_reminder_24h()
     except Exception as e:
         print(f"[Scheduler] Error during startup check (24h reminders): {e}")
+    print("[Scheduler] Running startup check for call form dispatch...")
+    try:
+        dispatch_due_call_forms()
+    except Exception as e:
+        print(f"[Scheduler] Error during startup check (call forms): {e}")
 
     # Loop: sleep until next acceptance deadline (real-time) or 1 hour max, then run both tasks
     max_interval = 3600  # never sleep more than 1 hour (for milestone reminders)
@@ -54,6 +60,10 @@ def start_scheduler():
             send_milestone_reminders()
         except Exception as e:
             print(f"[Scheduler] Error executing milestone reminders: {e}")
+        try:
+            dispatch_due_call_forms()
+        except Exception as e:
+            print(f"[Scheduler] Error executing call forms dispatch: {e}")
 
 class PostsConfig(AppConfig):
     default_auto_field = 'django.db.models.BigAutoField'

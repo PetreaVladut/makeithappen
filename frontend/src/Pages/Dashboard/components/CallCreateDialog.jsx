@@ -62,6 +62,8 @@ const INITIAL_FORM = {
     enable_team_size_restrictions: false,
     min_team_size: '',
     max_team_size: '',
+    call_form_template: '',
+    call_form_release_at: '',
 };
 
 const buildSlug = (name) => (
@@ -85,6 +87,8 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
     const [escoSuggestions, setEscoSuggestions] = useState([]);
     const [escoLoading, setEscoLoading] = useState(false);
     const [escoSelectedOption, setEscoSelectedOption] = useState(null);
+    const [formTemplateOptions, setFormTemplateOptions] = useState([]);
+    const [loadingFormTemplates, setLoadingFormTemplates] = useState(false);
     const theme = useTheme();
     const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
 
@@ -151,14 +155,25 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
                     owner: meData?.id ? String(meData.id) : '',
                     use_current_user_as_owner: !!meData?.id,
                 }));
+
+                setLoadingFormTemplates(true);
+                const templatesResponse = await authFetch('/applications/form-templates/', { method: 'GET' });
+                const templatesData = await templatesResponse.json().catch(() => ([]));
+                if (templatesResponse.ok && Array.isArray(templatesData)) {
+                    setFormTemplateOptions(templatesData);
+                } else {
+                    setFormTemplateOptions([]);
+                }
             } catch {
                 if (isActive) {
                     setCoordinatorOptions([]);
                     setCurrentUser(null);
+                    setFormTemplateOptions([]);
                 }
             } finally {
                 if (isActive) {
                     setLoadingCoordinators(false);
+                    setLoadingFormTemplates(false);
                 }
             }
         };
@@ -226,6 +241,7 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
         { label: 'Basics', hint: 'Call identity and timeline' },
         { label: 'Workflow', hint: 'Applications and acceptance rules' },
         { label: 'Restrictions', hint: 'UVT access filters' },
+        { label: 'Form', hint: 'Template and release date' },
     ], []);
 
     const shellFieldSx = {
@@ -359,6 +375,16 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
                 return;
             }
         }
+        if (form.call_form_template && !form.call_form_release_at) {
+            setError('Form release date is required when a form template is selected.');
+            setSaving(false);
+            return;
+        }
+        if (!form.call_form_template && form.call_form_release_at) {
+            setError('Form template is required when a release date is provided.');
+            setSaving(false);
+            return;
+        }
 
         const payload = new FormData();
         payload.append('name', name);
@@ -381,6 +407,8 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
         payload.append('restriction_study_type', hasSpecificFaculty ? (form.restriction_study_type || '') : '');
         payload.append('restriction_specializations', JSON.stringify(hasSpecificFaculty ? (form.restriction_specializations || []) : []));
         payload.append('restriction_study_years', JSON.stringify(hasSpecificFaculty ? (form.restriction_study_years || []).map(String) : []));
+        payload.append('call_form_template', form.call_form_template || '');
+        payload.append('call_form_release_at', form.call_form_release_at || '');
         if (form.logo instanceof File) {
             payload.append('logo', form.logo);
         }
@@ -786,6 +814,44 @@ export default function CallCreateDialog({ open, onClose, onCreated }) {
                                                 </FormControl>
                                             </>
                                         )}
+                                    </Box>
+                                </Box>
+
+                                <Box sx={{ p: 2.5, borderRadius: 3, bgcolor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                    <Typography variant="subtitle1" sx={{ color: 'white', fontWeight: 700, mb: 0.5 }}>
+                                        Form
+                                    </Typography>
+                                    <Typography variant="body2" sx={{ color: 'rgba(255,255,255,0.62)', mb: 2 }}>
+                                        Select an optional form template and the release date when invitations are emailed to participants and initiators.
+                                    </Typography>
+                                    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                                        <FormControl fullWidth size="small" sx={shellFieldSx}>
+                                            <InputLabel>Form template</InputLabel>
+                                            <Select
+                                                label="Form template"
+                                                value={form.call_form_template}
+                                                onChange={(event) => handleFieldChange('call_form_template', event.target.value)}
+                                                MenuProps={shellSelectMenuProps}
+                                                disabled={loadingFormTemplates}
+                                            >
+                                                <MenuItem value="">No form</MenuItem>
+                                                {formTemplateOptions.map((template) => (
+                                                    <MenuItem key={template.id} value={String(template.id)}>
+                                                        {template.title}
+                                                    </MenuItem>
+                                                ))}
+                                            </Select>
+                                        </FormControl>
+                                        <TextField
+                                            fullWidth
+                                            type="datetime-local"
+                                            label="Form release date"
+                                            value={form.call_form_release_at}
+                                            onChange={(event) => handleFieldChange('call_form_release_at', event.target.value)}
+                                            InputLabelProps={{ shrink: true }}
+                                            disabled={!form.call_form_template}
+                                            sx={shellFieldSx}
+                                        />
                                     </Box>
                                 </Box>
                             </Box>

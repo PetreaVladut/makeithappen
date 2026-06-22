@@ -78,6 +78,7 @@ def _normalize_learning_outcome_items(value):
 class CallSerializer(serializers.ModelSerializer):
     logo_url = serializers.SerializerMethodField()
     owner_name = serializers.SerializerMethodField()
+    call_form_template_details = serializers.SerializerMethodField()
 
     class Meta:
         model = Call
@@ -102,6 +103,10 @@ class CallSerializer(serializers.ModelSerializer):
             'team_size_restrictions',
             'min_team_size',
             'max_team_size',
+            'call_form_template',
+            'call_form_release_at',
+            'call_form_dispatched_at',
+            'call_form_template_details',
         ]
 
     def get_logo_url(self, instance):
@@ -121,6 +126,17 @@ class CallSerializer(serializers.ModelSerializer):
             return None
         full_name = f"{(owner.first_name or '').strip()} {(owner.last_name or '').strip()}".strip()
         return full_name or owner.username
+
+    def get_call_form_template_details(self, instance):
+        template = getattr(instance, 'call_form_template', None)
+        if not template:
+            return None
+        return {
+            'id': template.id,
+            'title': template.title,
+            'description': template.description,
+            'schema': template.schema,
+        }
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
