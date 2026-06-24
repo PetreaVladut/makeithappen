@@ -45,6 +45,7 @@ import JoinTeam from "./components/Team/JoinTeam.jsx";
 import TeamPage from "./components/Team/TeamPage.jsx";
 import TeamAbout from "./components/Team/TeamAbout.jsx";
 import RegistrationsView from "./components/RegistrationsView.jsx";
+import ActionCenterSidePanel from "./components/ActionCenterSidePanel.jsx";
 import RoleSelectionDialog from "./components/RoleSelectionDialog.jsx";
 import { API_BASE } from "../Auth/Utilities/contants.js";
 
@@ -717,6 +718,7 @@ function DashboardContent(props) {
     const [challengeTopicFilter, setChallengeTopicFilter] = useState('');
     const [openApplicableOnly, setOpenApplicableOnly] = useState(false);
     const [filtersExpanded, setFiltersExpanded] = useState(false);
+    const isActionCenterPath = location.pathname === "/action-center" || location.pathname === "/registrations";
 
     useEffect(() => {
         if (selectedPost) {
@@ -1067,6 +1069,8 @@ function DashboardContent(props) {
                 return "My Ideas";
             case "/my-calls":
                 return "My Calls";
+            case "/action-center":
+                return "Action center";
             case "/registrations":
                 return "Registrations";
             case "/profile":
@@ -1264,7 +1268,7 @@ function DashboardContent(props) {
                     <Stack
                         spacing={{ xs: 1.25, md: 2 }}
                         sx={{
-                            alignItems: location.pathname === "/registrations" ? "stretch" : "center",
+                            alignItems: isActionCenterPath ? "stretch" : "center",
                             mx: { xs: 1.5, sm: 2, md: 3 },
                             pb: { xs: 3, md: 5 },
                             mt: {
@@ -1279,6 +1283,7 @@ function DashboardContent(props) {
                             reportDialogOpen={reportDialogOpen}
                             onCloseReportDialog={() => setReportDialogOpen(false)}
                             onOpenReportDialog={() => setReportDialogOpen(true)}
+                            showUtilityControls={!isActionCenterPath}
                         />
 
                         {(location.pathname === "/my-ideas" || location.pathname === "/my-calls") && (
@@ -1418,9 +1423,18 @@ function DashboardContent(props) {
                         )}
 
                         <Box sx={{ width: "100%" }}>
-                            {location.pathname === "/registrations" ? (
-                                <Box sx={{ ml: { xs: 0, md: 2 }, width: '100%' }}>
+                            {isActionCenterPath ? (
+                                <Box
+                                    sx={{
+                                        width: '100%',
+                                        display: 'grid',
+                                        alignItems: 'start',
+                                        gap: 2,
+                                        gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 360px' },
+                                    }}
+                                >
                                     <RegistrationsView permissions={permissions} />
+                                    <ActionCenterSidePanel calendarMilestones={calendarMilestones} />
                                 </Box>
                             ) : location.pathname === "/profile" ? (
                                 <Box sx={{ ml: { xs: 0, md: 8 } }}>

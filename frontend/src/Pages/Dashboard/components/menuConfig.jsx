@@ -45,8 +45,7 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false, permissions
 
 
     const initiator = [
-        { text: "My Ideas", icon: EmojiObjectsIcon, path: "/my-ideas" },
-        { text: "Registrations", icon: AssignmentIcon, path: "/registrations" },
+        { text: "Action center", icon: DashboardIcon, path: "/action-center" },
     ];
 
     const initiatorNoRegistrations = [
@@ -55,7 +54,7 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false, permissions
 
     const callOwner = [
         ...(canCreateCall ? [{ text: "My Calls", icon: CampaignIcon, path: "/my-calls" }] : []),
-        ...(canViewRegistrations ? [{ text: "Registrations", icon: AssignmentIcon, path: "/registrations" }] : []),
+        ...(canViewRegistrations ? [{ text: "Action center", icon: DashboardIcon, path: "/action-center" }] : []),
         ...(canAccessAdminPanel ? [{ text: "Advanced Dashboard", icon: InsightsIcon, path: "/dashboard/admin" }] : []),
     ];
 

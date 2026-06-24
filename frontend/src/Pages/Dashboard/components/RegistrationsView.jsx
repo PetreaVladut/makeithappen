@@ -27,6 +27,8 @@ import {
     Tooltip,
     Divider,
     IconButton,
+    ToggleButton,
+    ToggleButtonGroup,
 } from '@mui/material';
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -44,6 +46,7 @@ import EditProjectWizard from './postcard/postcardMUI/StepForm/EditProjectWizard
 import LeadershipResourcesSummary from './postcard/postcardMUI/StepForm/LeadershipResourcesSummary.jsx';
 
 const STATUS_OPTIONS = ['pending', 'accepted', 'confirmed', 'rejected', 'withdrawn'];
+const CHALLENGE_STATUS_OPTIONS = ['all', 'published', 'pending', 'revision_requested', 'rejected'];
 
 const panelGradient = 'linear-gradient(160deg, rgba(28, 40, 58, 0.98) 0%, rgba(22, 32, 48, 0.98) 100%)';
 const panelBorder = '1px solid rgba(255,255,255,0.08)';
@@ -124,6 +127,29 @@ const parseRevisionNote = (note) => {
     };
 };
 
+const getChallengeStatusKey = (project) => {
+    if (!project) return 'published';
+
+    const normalizedStatus = (project.status_label || project.status || '').toLowerCase().trim();
+    if (normalizedStatus.includes('revision') || project.revision_requested) {
+        return 'revision_requested';
+    }
+
+    if (normalizedStatus === 'rejected' || (!project.enable_disable && !project.isPending)) {
+        return 'rejected';
+    }
+
+    if (normalizedStatus === 'pending' || normalizedStatus === 'pending review' || project.isPending) {
+        return 'pending';
+    }
+
+    if (normalizedStatus === 'published' || (project.enable_disable && !project.isPending)) {
+        return 'published';
+    }
+
+    return 'published';
+};
+
 function RegistrationsProjectPanel({ projectId, projectName, onRefresh, glassDesign }) {
     return (
         <Box sx={{ py: 0.5 }}>
@@ -147,6 +173,7 @@ export default function RegistrationsView({ permissions = [] }) {
     const [moderationLoadingKey, setModerationLoadingKey] = useState(null);
     const [detailsProject, setDetailsProject] = useState(null);
     const [editProject, setEditProject] = useState(null);
+    const [challengeStatusFilter, setChallengeStatusFilter] = useState('all');
 
     const [initiators, setInitiators] = useState([]);
     const [viewAsUser, setViewAsUser] = useState(null);
@@ -312,6 +339,83 @@ export default function RegistrationsView({ permissions = [] }) {
         }
     }, [fetchRegistrations]);
 
+    const totalTeams = data.total_team_applications ?? 0;
+    const totalIndividuals = data.total_individual_applications ?? 0;
+    const totalPeopleInTeams = stats.uniqueTeamPeople;
+    const ownedCalls = data.owned_calls || [];
+
+    const challengeStatusShowcase = useMemo(() => {
+        const allChallenges = [
+            ...ownedCalls.flatMap((call) => Array.isArray(call.projects) ? call.projects : []),
+            ...(data.projects || []),
+        ];
+
+        return allChallenges.reduce((acc, project) => {
+            const key = getChallengeStatusKey(project);
+            acc[key] = (acc[key] || 0) + 1;
+            acc.total += 1;
+            return acc;
+        }, {
+            total: 0,
+            published: 0,
+            pending: 0,
+            revision_requested: 0,
+            rejected: 0,
+        });
+    }, [ownedCalls, data.projects]);
+
+    const sortedFilteredOwnedCalls = useMemo(() => {
+        const challengeOrder = { revision_requested: 4, pending: 3, published: 2, rejected: 1 };
+
+        return ownedCalls
+            .map((call) => {
+                const projects = Array.isArray(call.projects) ? [...call.projects] : [];
+
+                const filtered = challengeStatusFilter === 'all'
+                    ? projects
+                    : projects.filter((project) => getChallengeStatusKey(project) === challengeStatusFilter);
+
+                filtered.sort((left, right) => {
+                    const leftStatus = getChallengeStatusKey(left);
+                    const rightStatus = getChallengeStatusKey(right);
+                    const statusDelta = (challengeOrder[rightStatus] || 0) - (challengeOrder[leftStatus] || 0);
+                    if (statusDelta !== 0) return statusDelta;
+
+                    const leftDate = left?.created_at ? new Date(left.created_at).getTime() : 0;
+                    const rightDate = right?.created_at ? new Date(right.created_at).getTime() : 0;
+                    return rightDate - leftDate;
+                });
+
+                return {
+                    ...call,
+                    projects: filtered,
+                };
+            })
+            .filter((call) => challengeStatusFilter === 'all' || (call.projects && call.projects.length > 0));
+    }, [ownedCalls, challengeStatusFilter]);
+
+    const sortedFilteredManagedProjects = useMemo(() => {
+        const challengeOrder = { revision_requested: 4, pending: 3, published: 2, rejected: 1 };
+        const source = Array.isArray(data.projects) ? [...data.projects] : [];
+
+        const filtered = challengeStatusFilter === 'all'
+            ? source
+            : source.filter((project) => getChallengeStatusKey(project) === challengeStatusFilter);
+
+        filtered.sort((left, right) => {
+            const leftStatus = getChallengeStatusKey(left);
+            const rightStatus = getChallengeStatusKey(right);
+            const statusDelta = (challengeOrder[rightStatus] || 0) - (challengeOrder[leftStatus] || 0);
+            if (statusDelta !== 0) return statusDelta;
+
+            const leftDate = left?.created_at ? new Date(left.created_at).getTime() : 0;
+            const rightDate = right?.created_at ? new Date(right.created_at).getTime() : 0;
+            return rightDate - leftDate;
+        });
+
+        return filtered;
+    }, [data.projects, challengeStatusFilter]);
+
     if (loading) {
         return (
             <Box display="flex" justifyContent="center" alignItems="center" minHeight={320}>
@@ -319,11 +423,6 @@ export default function RegistrationsView({ permissions = [] }) {
             </Box>
         );
     }
-
-    const totalTeams = data.total_team_applications ?? 0;
-    const totalIndividuals = data.total_individual_applications ?? 0;
-    const totalPeopleInTeams = stats.uniqueTeamPeople;
-    const ownedCalls = data.owned_calls || [];
 
     return (
         <Box sx={{ width: '100%', px: { xs: 1.5, sm: 2 }, py: 2 }}>
@@ -353,22 +452,6 @@ export default function RegistrationsView({ permissions = [] }) {
                         </Box>
                     </Stack>
                     <Stack direction="row" spacing={1}>
-                        <Button
-                            variant="outlined"
-                            size="small"
-                            startIcon={refreshLoading ? <CircularProgress size={16} sx={{ color: 'inherit' }} /> : <RefreshOutlinedIcon />}
-                            onClick={() => onProjectParticipantsChange(undefined)}
-                            sx={{
-                                textTransform: 'none',
-                                borderRadius: 2,
-                                color: textSecondary,
-                                borderColor: 'rgba(255,255,255,0.3)',
-                                '&:hover': { borderColor: 'rgba(255,255,255,0.6)', bgcolor: 'rgba(255,255,255,0.06)' },
-                            }}
-                            disabled={refreshLoading}
-                        >
-                            {refreshLoading ? 'Refreshing…' : 'Refresh'}
-                        </Button>
                         <Button
                             variant="contained"
                             startIcon={<FileDownloadIcon />}
@@ -450,6 +533,59 @@ export default function RegistrationsView({ permissions = [] }) {
                         </Stack>
                     </Box>
                 )}
+
+                <Box
+                    sx={{
+                        mb: 2,
+                        p: { xs: 1, sm: 1.5 },
+                        borderRadius: 2,
+                        border: '1px solid rgba(255,255,255,0.12)',
+                        bgcolor: 'rgba(255,255,255,0.03)',
+                    }}
+                >
+                    <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} justifyContent="space-between" alignItems={{ xs: 'flex-start', md: 'center' }}>
+                        <Stack spacing={0.5}>
+                            <Typography variant="body2" sx={{ color: textPrimary, fontWeight: 600 }}>
+                                Challenge status showcase
+                            </Typography>
+                            <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+                                <Chip label={`All ${challengeStatusShowcase.total}`} size="small" sx={{ bgcolor: 'rgba(255,255,255,0.12)', color: textPrimary }} />
+                                <Chip label={`Published ${challengeStatusShowcase.published}`} size="small" sx={{ bgcolor: 'rgba(76,175,80,0.2)', color: '#81c784' }} />
+                                <Chip label={`Pending ${challengeStatusShowcase.pending}`} size="small" sx={{ bgcolor: 'rgba(255,152,0,0.2)', color: '#ffcc80' }} />
+                                <Chip label={`Revision ${challengeStatusShowcase.revision_requested}`} size="small" sx={{ bgcolor: 'rgba(255,193,7,0.2)', color: '#ffe082' }} />
+                                <Chip label={`Rejected ${challengeStatusShowcase.rejected}`} size="small" sx={{ bgcolor: 'rgba(244,67,54,0.2)', color: '#ef9a9a' }} />
+                            </Stack>
+                        </Stack>
+
+                        <ToggleButtonGroup
+                            value={challengeStatusFilter}
+                            exclusive
+                            onChange={(_, value) => value && setChallengeStatusFilter(value)}
+                            size="small"
+                            sx={{
+                                '& .MuiToggleButton-root': {
+                                    textTransform: 'none',
+                                    color: textSecondary,
+                                    borderColor: 'rgba(255,255,255,0.18)',
+                                },
+                                '& .MuiToggleButton-root.Mui-selected': {
+                                    color: textPrimary,
+                                    bgcolor: 'rgba(33,150,243,0.28)',
+                                },
+                            }}
+                        >
+                            {CHALLENGE_STATUS_OPTIONS.map((option) => (
+                                <ToggleButton key={option} value={option}>
+                                    {option === 'all'
+                                        ? 'All'
+                                        : option === 'revision_requested'
+                                            ? 'Revision'
+                                            : option.charAt(0).toUpperCase() + option.slice(1)}
+                                </ToggleButton>
+                            ))}
+                        </ToggleButtonGroup>
+                    </Stack>
+                </Box>
 
                 <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
                     {/* Individual applicants */}
@@ -537,13 +673,13 @@ export default function RegistrationsView({ permissions = [] }) {
                 </Stack>
             </Paper>
 
-            {ownedCalls.length > 0 && (
+            {sortedFilteredOwnedCalls.length > 0 && (
                 <>
                     <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1.5, display: 'block', color: textSecondary }}>
                         Calls you own
                     </Typography>
                     <Stack spacing={1.5} sx={{ mb: 3 }}>
-                        {ownedCalls.map((call) => (
+                        {sortedFilteredOwnedCalls.map((call) => (
                             <Accordion
                                 key={`call-${call.id}`}
                                 disableGutters
@@ -715,7 +851,7 @@ export default function RegistrationsView({ permissions = [] }) {
             <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1.5, display: 'block', color: textSecondary }}>
                 Published projects you manage
             </Typography>
-            {(data.projects || []).length === 0 ? (
+            {sortedFilteredManagedProjects.length === 0 ? (
                 <Paper
                     elevation={0}
                     sx={{
@@ -731,7 +867,7 @@ export default function RegistrationsView({ permissions = [] }) {
                 </Paper>
             ) : (
                 <Stack spacing={1.5}>
-                    {(data.projects || []).map((p) => (
+                    {sortedFilteredManagedProjects.map((p) => (
                         <Accordion
                             key={p.id}
                             disableGutters

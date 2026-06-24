@@ -90,6 +90,16 @@ const AppRoutes = () => (
       }
     />
     <Route
+      path="/action-center"
+      element={
+        <PrivateRoute>
+          <NotificationProvider>
+            <Dashboard />
+          </NotificationProvider>
+        </PrivateRoute>
+      }
+    />
+    <Route
       path="/my-ideas"
       element={
         <PrivateRoute>
