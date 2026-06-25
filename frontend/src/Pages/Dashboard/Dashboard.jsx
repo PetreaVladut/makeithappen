@@ -771,7 +771,7 @@ function DashboardContent(props) {
     const canViewAnyRegistrations = permissions.includes("view_any_registrations");
     const canViewDashboardHomeStudent = permissions.includes(VIEW_DASHBOARD_HOME_STUDENT_PERMISSION);
     const canApplyToProjects = permissions.includes(APPLY_TO_PROJECTS_PERMISSION);
-    const canUseApplicationPanels = canApplyToProjects && role !== "call_owner" && role !== "initiator";
+    const canUseApplicationPanels = canApplyToProjects && !["call_owner", "initiator", "admin", "sub_admin"].includes(role);
     const canCreateTeams = permissions.includes(CREATE_TEAMS_PERMISSION);
     const canViewTeamWorkspace = permissions.includes(VIEW_TEAM_WORKSPACE_PERMISSION) && role !== "call_owner" && role !== "initiator";
 

@@ -19,7 +19,7 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false, permissions
     const canViewDashboardHomeStudent = permissions.includes(VIEW_DASHBOARD_HOME_STUDENT_PERMISSION);
     const canApplyToProjects = permissions.includes(APPLY_TO_PROJECTS_PERMISSION);
     const canViewTeamWorkspace = permissions.includes(VIEW_TEAM_WORKSPACE_PERMISSION) && role !== 'initiator' && role !== 'call_owner';
-    const canUseApplicationPanels = canApplyToProjects && role !== 'initiator';
+    const canUseApplicationPanels = canApplyToProjects && !['initiator', 'admin', 'sub_admin'].includes(role);
     const base = canViewDashboardHomeStudent ? [
         { text: "Home", icon: HomeIcon, path: "/dashboard" },
     ] : [];
@@ -65,7 +65,7 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false, permissions
     ];
 
     if (role === "admin" || role === "sub_admin") {
-        return [...base, ...uvtMenu, ...adminOnly, ...student, ...initiator];
+        return [...base, ...uvtMenu, ...adminOnly, ...initiator];
     }
 
     if (role === "student") {
