@@ -11,10 +11,11 @@ from .models import IdeaPost, IdeaApplication, TeamApplication, TeamApplicationL
 from .serializers import IdeaApplicationSerializer, TeamApplicationSerializer, NotificationSerializer, ProjectFeedbackSerializer
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
-from django.db.models import Q
+from django.db.models import Q, Count
 from io import BytesIO
 import csv
 import json
+from collections import defaultdict
 from backend import settings
 from posts.views import send_notification, user_eligible_for_uvt_post, _normalize_faculty_for_match, _uvt_restrictions_list, _post_allowed_faculties, _user_faculties_normalized
 from posts.models import Call, TeamMember, Team
@@ -1657,11 +1658,26 @@ def _get_all_participants_for_idea(idea, include_academic):
     rows = []
     for app in IdeaApplication.objects.filter(idea_post=idea).select_related('user', 'user__profile'):
         rows.append(_participant_row(app.user, include_academic, 'individual', None, app.status, idea=idea))
-    for team_app in TeamApplication.objects.filter(idea_post=idea).select_related('team'):
-        members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
-        for m in members:
-            rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
-        for left in TeamApplicationLeftMember.objects.filter(idea_post=idea, team=team_app.team).select_related('user', 'user__profile'):
+    team_apps = list(TeamApplication.objects.filter(idea_post=idea).select_related('team'))
+    team_ids = [app.team_id for app in team_apps]
+    members_by_team_id = defaultdict(list)
+    left_by_team_id = defaultdict(list)
+    if team_ids:
+        members = TeamMember.objects.filter(team_id__in=team_ids).select_related('user', 'user__profile')
+        for member in members:
+            members_by_team_id[member.team_id].append(member)
+
+        left_members = TeamApplicationLeftMember.objects.filter(
+            idea_post=idea,
+            team_id__in=team_ids,
+        ).select_related('user', 'user__profile')
+        for left in left_members:
+            left_by_team_id[left.team_id].append(left)
+
+    for team_app in team_apps:
+        for member in members_by_team_id.get(team_app.team_id, []):
+            rows.append(_participant_row(member.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
+        for left in left_by_team_id.get(team_app.team_id, []):
             rows.append(_participant_row(left.user, include_academic, 'team', team_app.team.name, 'Left team', idea=idea))
     return rows
 
@@ -1683,11 +1699,26 @@ def _get_filtered_participants_for_idea(idea, include_academic, application_type
         qs = TeamApplication.objects.filter(idea_post=idea).select_related('team')
         if statuses:
             qs = qs.filter(status__in=statuses)
-        for team_app in qs:
-            members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
-            for m in members:
-                rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
-            for left in TeamApplicationLeftMember.objects.filter(idea_post=idea, team=team_app.team).select_related('user', 'user__profile'):
+        team_apps = list(qs)
+        team_ids = [app.team_id for app in team_apps]
+        members_by_team_id = defaultdict(list)
+        left_by_team_id = defaultdict(list)
+        if team_ids:
+            members = TeamMember.objects.filter(team_id__in=team_ids).select_related('user', 'user__profile')
+            for member in members:
+                members_by_team_id[member.team_id].append(member)
+
+            left_members = TeamApplicationLeftMember.objects.filter(
+                idea_post=idea,
+                team_id__in=team_ids,
+            ).select_related('user', 'user__profile')
+            for left in left_members:
+                left_by_team_id[left.team_id].append(left)
+
+        for team_app in team_apps:
+            for member in members_by_team_id.get(team_app.team_id, []):
+                rows.append(_participant_row(member.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
+            for left in left_by_team_id.get(team_app.team_id, []):
                 rows.append(_participant_row(left.user, include_academic, 'team', team_app.team.name, 'Left team', idea=idea))
     return rows
 
@@ -1697,11 +1728,28 @@ def _get_accepted_participants_for_idea(idea, include_academic):
     rows = []
     for app in IdeaApplication.objects.filter(idea_post=idea, status__in=['accepted', 'confirmed']).select_related('user', 'user__profile'):
         rows.append(_participant_row(app.user, include_academic, 'individual', None, app.status, idea=idea))
-    for team_app in TeamApplication.objects.filter(idea_post=idea, status__in=['accepted', 'confirmed']).select_related('team'):
-        members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
-        for m in members:
-            rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
-        for left in TeamApplicationLeftMember.objects.filter(idea_post=idea, team=team_app.team).select_related('user', 'user__profile'):
+    team_apps = list(
+        TeamApplication.objects.filter(idea_post=idea, status__in=['accepted', 'confirmed']).select_related('team')
+    )
+    team_ids = [app.team_id for app in team_apps]
+    members_by_team_id = defaultdict(list)
+    left_by_team_id = defaultdict(list)
+    if team_ids:
+        members = TeamMember.objects.filter(team_id__in=team_ids).select_related('user', 'user__profile')
+        for member in members:
+            members_by_team_id[member.team_id].append(member)
+
+        left_members = TeamApplicationLeftMember.objects.filter(
+            idea_post=idea,
+            team_id__in=team_ids,
+        ).select_related('user', 'user__profile')
+        for left in left_members:
+            left_by_team_id[left.team_id].append(left)
+
+    for team_app in team_apps:
+        for member in members_by_team_id.get(team_app.team_id, []):
+            rows.append(_participant_row(member.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
+        for left in left_by_team_id.get(team_app.team_id, []):
             rows.append(_participant_row(left.user, include_academic, 'team', team_app.team.name, 'Left team', idea=idea))
     return rows
 
@@ -1814,20 +1862,71 @@ def initiator_registrations(request):
         target_user = AuthUser.objects.filter(id=view_as_id).first()
 
     projects_qs = _initiator_published_posts(request, target_user=target_user)
+    projects_list = list(projects_qs)
+    project_ids = [idea.id for idea in projects_list]
+
+    if not project_ids:
+        return Response({
+            'projects': [],
+            'registrations': [],
+            'owned_calls': _owned_calls_snapshot(request, target_user=target_user),
+            'total_individual_applications': 0,
+            'total_team_applications': 0,
+        })
+
+    include_academic_by_project_id = {idea.id: _idea_has_parent_call(idea) for idea in projects_list}
+
+    individual_counts = defaultdict(lambda: defaultdict(int))
+    team_counts = defaultdict(lambda: defaultdict(int))
+    for row in IdeaApplication.objects.filter(idea_post_id__in=project_ids).values('idea_post_id', 'status').annotate(total=Count('id')):
+        individual_counts[row['idea_post_id']][row['status']] = row['total']
+    for row in TeamApplication.objects.filter(idea_post_id__in=project_ids).values('idea_post_id', 'status').annotate(total=Count('id')):
+        team_counts[row['idea_post_id']][row['status']] = row['total']
+
+    individual_apps = list(
+        IdeaApplication.objects.filter(idea_post_id__in=project_ids).select_related('idea_post', 'user', 'user__profile')
+    )
+    team_apps = list(
+        TeamApplication.objects.filter(idea_post_id__in=project_ids).select_related('idea_post', 'team')
+    )
+    team_ids = [app.team_id for app in team_apps]
+
+    members_by_team_id = defaultdict(list)
+    if team_ids:
+        for member in TeamMember.objects.filter(team_id__in=team_ids).select_related('user', 'user__profile'):
+            members_by_team_id[member.team_id].append(member)
+
+    left_by_project_team = defaultdict(list)
+    if team_ids:
+        left_members = TeamApplicationLeftMember.objects.filter(
+            idea_post_id__in=project_ids,
+            team_id__in=team_ids,
+        ).select_related('user', 'user__profile')
+        for left in left_members:
+            left_by_project_team[(left.idea_post_id, left.team_id)].append(left)
+
+    individual_by_project_id = defaultdict(list)
+    for app in individual_apps:
+        individual_by_project_id[app.idea_post_id].append(app)
+
+    team_by_project_id = defaultdict(list)
+    for app in team_apps:
+        team_by_project_id[app.idea_post_id].append(app)
+
     projects = []
     all_registrations = []
 
-    for idea in projects_qs:
-        ind_pending = IdeaApplication.objects.filter(idea_post=idea, status='pending').count()
-        ind_accepted = IdeaApplication.objects.filter(idea_post=idea, status='accepted').count()
-        ind_confirmed = IdeaApplication.objects.filter(idea_post=idea, status='confirmed').count()
-        ind_rejected = IdeaApplication.objects.filter(idea_post=idea, status='rejected').count()
-        ind_withdrawn = IdeaApplication.objects.filter(idea_post=idea, status='withdrawn').count()
-        team_pending = TeamApplication.objects.filter(idea_post=idea, status='pending').count()
-        team_accepted = TeamApplication.objects.filter(idea_post=idea, status='accepted').count()
-        team_confirmed = TeamApplication.objects.filter(idea_post=idea, status='confirmed').count()
-        team_rejected = TeamApplication.objects.filter(idea_post=idea, status='rejected').count()
-        team_withdrawn = TeamApplication.objects.filter(idea_post=idea, status='withdrawn').count()
+    for idea in projects_list:
+        ind_pending = individual_counts[idea.id].get('pending', 0)
+        ind_accepted = individual_counts[idea.id].get('accepted', 0)
+        ind_confirmed = individual_counts[idea.id].get('confirmed', 0)
+        ind_rejected = individual_counts[idea.id].get('rejected', 0)
+        ind_withdrawn = individual_counts[idea.id].get('withdrawn', 0)
+        team_pending = team_counts[idea.id].get('pending', 0)
+        team_accepted = team_counts[idea.id].get('accepted', 0)
+        team_confirmed = team_counts[idea.id].get('confirmed', 0)
+        team_rejected = team_counts[idea.id].get('rejected', 0)
+        team_withdrawn = team_counts[idea.id].get('withdrawn', 0)
 
         projects.append({
             'id': idea.id,
@@ -1851,24 +1950,23 @@ def initiator_registrations(request):
             'total_withdrawn': ind_withdrawn + team_withdrawn,
         })
 
-        include_academic = _idea_has_parent_call(idea)
-        for app in IdeaApplication.objects.filter(idea_post=idea).select_related('user', 'user__profile'):
+        include_academic = include_academic_by_project_id.get(idea.id, False)
+        for app in individual_by_project_id.get(idea.id, []):
             row = _participant_row(app.user, include_academic, 'individual', None, app.status, idea=idea)
             row['project_id'] = idea.id
             row['project_name'] = idea.nume or ''
             row['user_id'] = app.user_id
             row['team_id'] = None
             all_registrations.append(row)
-        for team_app in TeamApplication.objects.filter(idea_post=idea).select_related('team'):
-            members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
-            for m in members:
-                row = _participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea)
+        for team_app in team_by_project_id.get(idea.id, []):
+            for member in members_by_team_id.get(team_app.team_id, []):
+                row = _participant_row(member.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea)
                 row['project_id'] = idea.id
                 row['project_name'] = idea.nume or ''
-                row['user_id'] = m.user_id
+                row['user_id'] = member.user_id
                 row['team_id'] = team_app.team_id
                 all_registrations.append(row)
-            for left in TeamApplicationLeftMember.objects.filter(idea_post=idea, team=team_app.team).select_related('user', 'user__profile'):
+            for left in left_by_project_team.get((idea.id, team_app.team_id), []):
                 row = _participant_row(left.user, include_academic, 'team', team_app.team.name, 'Left team', idea=idea)
                 row['project_id'] = idea.id
                 row['project_name'] = idea.nume or ''
@@ -1876,8 +1974,8 @@ def initiator_registrations(request):
                 row['team_id'] = left.team_id
                 all_registrations.append(row)
 
-    total_individual_applications = IdeaApplication.objects.filter(idea_post__in=projects_qs).count()
-    total_team_applications = TeamApplication.objects.filter(idea_post__in=projects_qs).count()
+    total_individual_applications = len(individual_apps)
+    total_team_applications = len(team_apps)
 
     return Response({
         'projects': projects,

@@ -62,6 +62,13 @@ class IdeaApplication(models.Model):
     accepted_at = models.DateTimeField(null=True, blank=True, help_text='When the company accepted the application (deadline for confirm starts here)')
     reminder_24h_sent_at = models.DateTimeField(null=True, blank=True, help_text='When the 24h-before-deadline reminder email was sent')
 
+    class Meta:
+        indexes = [
+            models.Index(fields=['idea_post', 'status'], name='idea_app_post_status_idx'),
+            models.Index(fields=['user', 'status'], name='idea_app_user_status_idx'),
+            models.Index(fields=['idea_post', 'applied_at'], name='idea_app_post_applied_idx'),
+        ]
+
     def __str__(self):
         return f"{self.user.username} applied to {self.idea_post.nume}"
 
@@ -85,6 +92,11 @@ class TeamApplication(models.Model):
 
     class Meta:
         unique_together = ('team', 'idea_post')  # O echipă poate aplica o singură dată la aceeași idee
+        indexes = [
+            models.Index(fields=['idea_post', 'status'], name='team_app_post_status_idx'),
+            models.Index(fields=['team', 'status'], name='team_app_team_status_idx'),
+            models.Index(fields=['idea_post', 'applied_at'], name='team_app_post_applied_idx'),
+        ]
 
     def __str__(self):
         return f"Team {self.team.name} applied to {self.idea_post.nume}"
@@ -99,6 +111,9 @@ class TeamApplicationLeftMember(models.Model):
     class Meta:
         ordering = ['-left_at']
         unique_together = ('idea_post', 'team', 'user')
+        indexes = [
+            models.Index(fields=['idea_post', 'team'], name='team_left_idea_team_idx'),
+        ]
         verbose_name = 'Team application left member'
         verbose_name_plural = 'Team application left members'
 
