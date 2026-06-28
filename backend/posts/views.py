@@ -1,6 +1,7 @@
 import json
 import os
 import random
+import re
 import string
 import unicodedata
 from datetime import timedelta
@@ -170,6 +171,75 @@ def _parse_release_datetime(raw_value):
     if timezone.is_naive(dt):
         dt = timezone.make_aware(dt, timezone.get_current_timezone())
     return dt
+
+
+def _extract_revision_mentions(comment):
+    if not isinstance(comment, str):
+        return []
+    return list(dict.fromkeys(match.group(0) for match in re.finditer(r'@[A-Za-z0-9._-]+', comment)))
+
+
+def _format_revision_documents(paths):
+    out = []
+    for path in paths or []:
+        if not path:
+            continue
+        out.append(os.path.basename(str(path)))
+    return out
+
+
+def _build_revision_snapshot(post):
+    industry_label = ''
+    try:
+        industry_label = post.industrie.label or ''
+    except Exception:
+        industry_label = ''
+
+    return {
+        'nume': {'label': 'Project name', 'value': post.nume or ''},
+        'industrie': {'label': 'Industry / domain', 'value': industry_label},
+        'dates': {
+            'label': 'Start and end dates',
+            'value': {
+                'start': str(post.data_inceput or ''),
+                'end': str(post.data_final or ''),
+            },
+        },
+        'nr_max_de_utilizatori': {'label': 'Team size', 'value': post.nr_max_de_utilizatori or 0},
+        'descriere': {'label': 'Description', 'value': post.descriere or ''},
+        'milestones': {'label': 'Milestones', 'value': post.milestones or []},
+        'contact_persons': {'label': 'Contact persons', 'value': post.contact_persons or []},
+        'leadership_acknowledged': {'label': 'Leadership acknowledgement', 'value': bool(post.leadership_acknowledged)},
+        'initiator_resources': {'label': 'Initiator resources', 'value': post.initiator_resources or []},
+        'university_resources': {'label': 'University resources', 'value': post.university_resources or []},
+        'application_questions': {'label': 'Application questions', 'value': post.application_questions or []},
+        'team_application_questions': {'label': 'Team application questions', 'value': post.team_application_questions or []},
+        'uvt_restrictions': {'label': 'UVT restrictions', 'value': post.uvt_restrictions or []},
+        'selected_learning_outcomes': {'label': 'Selected learning outcomes', 'value': post.selected_learning_outcomes or []},
+        'documents': {'label': 'Documents', 'value': _format_revision_documents(post.documents)},
+        'partner_institution': {'label': 'Partner institution', 'value': post.partner_institution or ''},
+    }
+
+
+def _revision_values_equal(before_value, after_value):
+    return json.dumps(before_value, sort_keys=True, ensure_ascii=False) == json.dumps(after_value, sort_keys=True, ensure_ascii=False)
+
+
+def _build_revision_change_list(before_snapshot, after_snapshot):
+    changes = []
+    for field_key, before_entry in before_snapshot.items():
+        after_entry = after_snapshot.get(field_key)
+        if not after_entry:
+            continue
+        if _revision_values_equal(before_entry.get('value'), after_entry.get('value')):
+            continue
+        changes.append({
+            'field': field_key,
+            'label': after_entry.get('label') or before_entry.get('label') or field_key,
+            'before': before_entry.get('value'),
+            'after': after_entry.get('value'),
+        })
+    return changes
 
 
 def _user_has_any_academic_info(profile):
@@ -814,6 +884,7 @@ def _apply_post_update(request, post):
     # Apply document list (removed + new files already handled above)
     post.documents = current_docs
     post.save(update_fields=['documents'])
+    post.refresh_from_db()
     return serializer, None
 
 
@@ -858,7 +929,7 @@ def update_post(request, post_id):
 
     # When the owner resubmits after a call owner sent the challenge back, clear the revision flag.
     if post.revision_requested:
-        IdeaPost.objects.filter(id=post.id).update(revision_requested=False, revision_note=None)
+        IdeaPost.objects.filter(id=post.id).update(revision_requested=False, revision_note=None, revision_metadata=None)
 
         # Notify the call owner that the challenge has been resubmitted for review
         call_owner = getattr(getattr(post, 'uvt_category', None), 'owner', None)
@@ -924,15 +995,32 @@ def request_post_revision(request, post_id):
         revision_note = revision_note[0] if revision_note else ''
     revision_note = (revision_note or '').strip()
 
+    before_snapshot = _build_revision_snapshot(post)
+
     serializer, error_response = _apply_post_update(request, post)
     if error_response is not None:
         return error_response
+
+    after_snapshot = _build_revision_snapshot(post)
+    revision_changes = _build_revision_change_list(before_snapshot, after_snapshot)
+    revision_metadata = {
+        'comment': revision_note,
+        'mentions': _extract_revision_mentions(revision_note),
+        'changes': revision_changes,
+        'requested_at': timezone.now().isoformat(),
+        'requested_by': {
+            'id': request.user.id,
+            'username': request.user.username,
+            'full_name': request.user.get_full_name().strip() or request.user.username,
+        },
+    }
 
     IdeaPost.objects.filter(id=post.id).update(
         isPending=True,
         enable_disable=False,
         revision_requested=True,
         revision_note=revision_note or None,
+        revision_metadata=revision_metadata,
     )
 
     note_suffix = f" Suggested changes: {revision_note}" if revision_note else ""
@@ -1167,7 +1255,7 @@ def accept_post(request, post_id):
     post = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=post_id)
     if not _can_moderate_post(user, post):
         return Response({"error": "Only administrators or the owner of the parent call can accept this project."}, status=status.HTTP_403_FORBIDDEN)
-    updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=True, isPending=False, revision_requested=False, revision_note=None)
+    updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=True, isPending=False, revision_requested=False, revision_note=None, revision_metadata=None)
     if updated == 0:
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
     mesaj = f"Congratulations! Your project '{post.nume}' has been approved by our team. It is now visible on the dashboard and open for applications."
@@ -1187,7 +1275,7 @@ def reject_post(request, post_id):
     post = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=post_id)
     if not _can_moderate_post(user, post):
         return Response({"error": "Only administrators or the owner of the parent call can reject this project."}, status=status.HTTP_403_FORBIDDEN)
-    updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=False, isPending=False, revision_requested=False, revision_note=None)
+    updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=False, isPending=False, revision_requested=False, revision_note=None, revision_metadata=None)
     if updated == 0:
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
     mesaj = f"We regret to inform you that your project '{post.nume}' was not approved at this time. Please review your submission and consider resubmitting with the necessary revisions."

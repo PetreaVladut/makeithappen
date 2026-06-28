@@ -48,32 +48,6 @@ const STEP_QUESTIONS = { label: "Questions", icon: <HelpIcon /> };
 const STEP_TEAM = { label: "Team & Final", icon: <GroupIcon /> };
 const STEP_FINAL = { label: "Final", icon: <GroupIcon /> };
 
-const REVISION_FIELD_OPTIONS = [
-    "Project name",
-    "Industry / domain",
-    "Start and end dates",
-    "Team size",
-    "Description",
-    "Milestones",
-    "Contact persons",
-    "Leadership acknowledgement",
-    "Initiator resources",
-    "University resources",
-    "Application questions",
-    "Team application questions",
-    "UVT restrictions",
-    "Selected learning outcomes",
-    "Documents",
-    "Other",
-];
-
-const buildRevisionNote = (fieldName, suggestion, customField = "") => {
-    const selectedField = (fieldName || '').trim();
-    const field = (selectedField === "Other" ? customField : selectedField).trim();
-    const change = (suggestion || '').trim();
-    return `Field: ${field}\nSuggested change: ${change}`;
-};
-
 const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = false, revisionMode = false }) => {
     const [currentStep, setCurrentStep] = useState(0);
     const [formData, setFormData] = useState({
@@ -104,8 +78,6 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
     const [previewData, setPreviewData] = useState(null);
     const [uvtCategories, setUvtCategories] = useState([]);
     const [noteDialogOpen, setNoteDialogOpen] = useState(false);
-    const [revisionField, setRevisionField] = useState("");
-    const [revisionFieldOther, setRevisionFieldOther] = useState("");
     const [revisionSuggestion, setRevisionSuggestion] = useState("");
     const previewDocUrlsRef = useRef([]);
     const stepContentRef = useRef(null);
@@ -368,7 +340,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
 
             let updated;
             if (revisionMode) {
-                const formattedRevisionNote = buildRevisionNote(revisionField, revisionSuggestion, revisionFieldOther);
+                const formattedRevisionNote = revisionSuggestion.trim();
                 if (payload instanceof FormData) {
                     payload.append("revision_note", formattedRevisionNote);
                 } else {
@@ -615,46 +587,16 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                 <DialogContent>
                     <Typography variant="body2" sx={{ mb: 2 }}>
                         Your edits will be applied and the challenge will be returned to the challenger
-                        for re-approval. Add the field you want changed and the exact suggested change.
+                        for re-approval. Add the comment you want them to see alongside the highlighted edits.
                     </Typography>
                     <TextField
                         autoFocus
                         fullWidth
-                        select
-                        label="Wizard field to revise"
-                        helperText="Select the field the challenger needs to update."
-                        value={revisionField}
-                        onChange={(e) => {
-                            const nextValue = e.target.value;
-                            setRevisionField(nextValue);
-                            if (nextValue !== "Other") {
-                                setRevisionFieldOther("");
-                            }
-                        }}
-                        disabled={isSaving}
-                        sx={{ mb: 2 }}
-                    >
-                        {REVISION_FIELD_OPTIONS.map((option) => (
-                            <MenuItem key={option} value={option}>{option}</MenuItem>
-                        ))}
-                    </TextField>
-                    {revisionField === "Other" && (
-                        <TextField
-                            fullWidth
-                            label="Custom field"
-                            placeholder="e.g. Beneficiary profile"
-                            value={revisionFieldOther}
-                            onChange={(e) => setRevisionFieldOther(e.target.value)}
-                            disabled={isSaving}
-                            sx={{ mb: 2 }}
-                        />
-                    )}
-                    <TextField
-                        fullWidth
                         multiline
-                        minRows={3}
-                        label="Suggested change"
-                        placeholder="e.g. Clarify the expected outcome and add the delivery deadline."
+                        minRows={4}
+                        label="Comment and mentions"
+                        helperText="Use @username mentions if you want to call attention to a specific reviewer or initiator detail."
+                        placeholder="e.g. @initiator-user I tightened the description and deadlines. Please keep these edits and update the contact section before resubmitting."
                         value={revisionSuggestion}
                         onChange={(e) => setRevisionSuggestion(e.target.value)}
                         disabled={isSaving}
@@ -667,7 +609,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                     <Button
                         variant="contained"
                         onClick={async () => { setNoteDialogOpen(false); await handleSave(); }}
-                        disabled={isSaving || !(revisionField.trim() && revisionSuggestion.trim() && (revisionField !== "Other" || revisionFieldOther.trim()))}
+                        disabled={isSaving || !revisionSuggestion.trim()}
                         startIcon={isSaving ? <CircularProgress size={18} color="inherit" /> : null}
                     >
                         {isSaving ? "Sending..." : "Send back"}

@@ -180,7 +180,7 @@ class PostSerializer(serializers.ModelSerializer):
             'id', 'user', 'nume', 'industrie', 'descriere',
             'data_inceput', 'data_final', 'nr_de_utilizatori',
             'nr_max_de_utilizatori', 'post_type', 'enable_disable',
-            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'leadership_acknowledged', 'initiator_resources', 'university_resources', 'partner_institution', 'uvt_restrictions', 'uvt_category', 'uvt_category_details', 'selected_learning_outcomes', 'revision_requested', 'revision_note', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name', 'actual_poster_username'
+            'username', 'numePrenume', 'isPending', 'documents', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'leadership_acknowledged', 'initiator_resources', 'university_resources', 'partner_institution', 'uvt_restrictions', 'uvt_category', 'uvt_category_details', 'selected_learning_outcomes', 'revision_requested', 'revision_note', 'revision_metadata', 'created_at', 'initiator_institution', 'posted_on_behalf_of', 'posted_on_behalf_of_name', 'posted_by_delegate', 'actual_poster_name', 'actual_poster_username'
         )
         read_only_fields = ['user', 'created_at']
     

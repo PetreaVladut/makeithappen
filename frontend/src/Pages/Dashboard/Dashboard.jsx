@@ -492,15 +492,14 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                 ) : (
                     <>
                         <Box sx={{
-                            position: 'absolute',
-                            top: { xs: 8, sm: 12 },
-                            right: { xs: 8, sm: 12 },
+                            width: '100%',
                             display: 'flex',
                             flexDirection: 'column',
-                            alignItems: 'flex-end',
+                            alignItems: { xs: 'center', sm: 'flex-end' },
                             justifyContent: 'flex-start',
                             gap: 0.5,
-                            zIndex: 2
+                            flexShrink: 0,
+                            minHeight: statusBadge && !hideActiveStatus ? 64 : 32
                         }}>
                             {!hideActiveStatus && (
                                 <Box sx={{
@@ -544,7 +543,7 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                             overflow: 'hidden',
                             fontSize: { xs: '1.1rem', sm: '1.25rem' },
                             lineHeight: 1.35,
-                            mt: { xs: showUvtLabel ? 3.5 : 2, sm: 1.5, md: 2 },
+                            mt: 0.5,
                             mb: { xs: 0.5, sm: 1 },
                             width: '100%',
                             minHeight: '2.8em',
@@ -913,8 +912,9 @@ function DashboardContent(props) {
                 posted_by_delegate: p.posted_by_delegate,
                 posted_on_behalf_of_name: p.posted_on_behalf_of_name,
                 actual_poster_name: p.actual_poster_name,
-                     revision_requested: Boolean(p.revision_requested),
-                     revision_note: p.revision_note || null,
+                 revision_requested: Boolean(p.revision_requested),
+                 revision_note: p.revision_note || null,
+                 revision_metadata: p.revision_metadata || null,
                 }));
 
             const myIdeasParsed = myPostsParsed.filter((p) => p.post_type !== 'call');
@@ -1882,20 +1882,23 @@ function DashboardContent(props) {
                 <Dialog
                     open
                     onClose={() => setSelectedPost(null)}
-                    maxWidth="md"
+                    maxWidth="lg"
                     fullWidth
                     PaperProps={{
                         sx: {
-                            background: 'linear-gradient(135deg, rgba(10, 15, 30, 1) 0%, rgba(15, 23, 42, 1) 100%)',
-                            borderRadius: 3,
-                            height: { xs: "90vh", sm: "600px" },
-                            maxWidth: { xs: "95vw", sm: "900px" },
+                            background: 'linear-gradient(145deg, rgba(10, 18, 34, 0.98) 0%, rgba(13, 23, 42, 0.98) 55%, rgba(8, 14, 28, 0.98) 100%)',
+                            borderRadius: { xs: 2.5, sm: 3 },
+                            border: '1px solid rgba(255,255,255,0.1)',
+                            boxShadow: '0 28px 64px rgba(0,0,0,0.55), 0 0 0 1px rgba(86,200,255,0.14)',
+                            height: { xs: "92vh", sm: "88vh" },
+                            maxWidth: { xs: "96vw", sm: "1200px" },
+                            overflow: 'hidden',
                         }
                     }}
                     BackdropProps={{
                         sx: {
-                            backgroundColor: 'rgba(0, 0, 0, 0.7)',
-                            backdropFilter: 'blur(4px)',
+                            backgroundColor: 'rgba(3, 8, 20, 0.75)',
+                            backdropFilter: 'blur(8px)',
                         }
                     }}
                 >
@@ -1910,13 +1913,14 @@ function DashboardContent(props) {
                             position: "relative",
                             textAlign: "center",
                             overflowX: "hidden",
-                            background: 'transparent',
+                            background: 'linear-gradient(180deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0) 24%)',
                         }}
                     >
                         <TopBarButtons
                             activeTab={activeTab}
                             setActiveTab={setActiveTab}
                             onClose={() => setSelectedPost(null)}
+                            title={selectedPost?.title || selectedPost?.name || `Challenge #${selectedPost?.id || ''}`}
                             activeColor="primary"
                             isOwner={userData && selectedPost && userData.username === selectedPost.username}
                             isAdmin={canManageAnyRegistrations}
@@ -1930,8 +1934,9 @@ function DashboardContent(props) {
                                 display: "flex",
                                 flexDirection: "column",
                                 alignItems: "center",
-                                p: { xs: 2, sm: 4 },
+                                p: { xs: 1.5, sm: 3 },
                                 textAlign: "center",
+                                background: 'radial-gradient(120% 80% at 100% -10%, rgba(86,200,255,0.12) 0%, rgba(86,200,255,0) 60%)',
                             }}
                         >
                             <Postari

@@ -318,6 +318,85 @@ class ChallengeLeadershipResourceTests(TestCase):
 
 		self.assertEqual(response.status_code, 200, response.data)
 		self.assertEqual(len(response.data), 1)
+
+
+class ChallengeRevisionFlowTests(TestCase):
+	def setUp(self):
+		ensure_role_groups()
+		self.client = APIClient()
+		self.industry = Industry.objects.create(id=3, code='rev', label='Revision Domain')
+		self.call_owner = User.objects.create_user(username='owner-review', password='test-pass-123', first_name='Call', last_name='Owner')
+		self.call_owner.profile.role = 'call_owner'
+		self.call_owner.profile.save(update_fields=['role'])
+		self.initiator = User.objects.create_user(username='initiator-review', password='test-pass-123', email='initiator-review@example.com')
+		self.initiator.profile.role = 'initiator'
+		self.initiator.profile.save(update_fields=['role'])
+		self.call = Call.objects.create(name='Revision Call', slug='revision-call', owner=self.call_owner)
+		self.post = IdeaPost.objects.create(
+			user=self.initiator,
+			nume='Original Challenge',
+			industrie=self.industry,
+			descriere='<p>Original description</p>',
+			data_inceput='2030-05-01',
+			data_final='2030-05-20',
+			nr_max_de_utilizatori=3,
+			uvt_category=self.call,
+			contact_persons=[{'name': 'Initiator Lead', 'email': 'initiator-review@example.com'}],
+		)
+
+	def test_request_post_revision_persists_structured_revision_metadata(self):
+		self.client.force_authenticate(self.call_owner)
+
+		response = self.client.put(
+			reverse('request-post-revision', args=[self.post.id]),
+			{
+				'nume': 'Original Challenge v2',
+				'descriere': '<p>Updated description with sharper scope.</p>',
+				'revision_note': 'Please review @initiator-review and keep the scope aligned with the call goals.',
+			},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, 200, response.data)
+		self.post.refresh_from_db()
+		self.assertTrue(self.post.revision_requested)
+		self.assertTrue(self.post.isPending)
+		self.assertFalse(self.post.enable_disable)
+		self.assertEqual(self.post.nume, 'Original Challenge v2')
+		self.assertEqual(self.post.descriere, '<p>Updated description with sharper scope.</p>')
+		self.assertEqual(self.post.revision_metadata['comment'], 'Please review @initiator-review and keep the scope aligned with the call goals.')
+		self.assertEqual(self.post.revision_metadata['mentions'], ['@initiator-review'])
+		change_fields = {item['field'] for item in self.post.revision_metadata['changes']}
+		self.assertIn('nume', change_fields)
+		self.assertIn('descriere', change_fields)
+		self.assertEqual(response.data['post']['revision_metadata']['mentions'], ['@initiator-review'])
+
+	def test_owner_resubmission_clears_revision_metadata(self):
+		self.post.revision_requested = True
+		self.post.revision_note = 'Please update this.'
+		self.post.revision_metadata = {
+			'comment': 'Please update this.',
+			'mentions': ['@initiator-review'],
+			'changes': [{'field': 'descriere', 'label': 'Description', 'before': '<p>Original description</p>', 'after': '<p>Updated description</p>'}],
+		}
+		self.post.isPending = True
+		self.post.enable_disable = False
+		self.post.save(update_fields=['revision_requested', 'revision_note', 'revision_metadata', 'isPending', 'enable_disable'])
+
+		self.client.force_authenticate(self.initiator)
+		response = self.client.put(
+			reverse('update_post', args=[self.post.id]),
+			{
+				'descriere': '<p>Initiator resubmitted description</p>',
+			},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, 200, response.data)
+		self.post.refresh_from_db()
+		self.assertFalse(self.post.revision_requested)
+		self.assertIsNone(self.post.revision_note)
+		self.assertIsNone(self.post.revision_metadata)
 		self.assertTrue(response.data[0]['leadership_acknowledged'])
 		self.assertEqual(response.data[0]['initiator_resources'], [{'title': 'Sector network', 'details': 'Access to partner organisations.'}])
 		self.assertEqual(response.data[0]['university_resources'], [{'title': 'Student team support', 'details': 'A multidisciplinary student team.'}])

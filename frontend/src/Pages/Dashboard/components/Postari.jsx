@@ -108,6 +108,76 @@ const parseRevisionNote = (note) => {
     };
 };
 
+const decodeHtmlEntities = (value) => {
+    if (!value) return '';
+    if (typeof document === 'undefined') return String(value);
+    const textarea = document.createElement('textarea');
+    textarea.innerHTML = String(value);
+    return textarea.value;
+};
+
+const stripRevisionHtml = (value) => decodeHtmlEntities(value).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+
+const formatRevisionValue = (value) => {
+    if (value === null || value === undefined || value === '') return 'Not set';
+    if (typeof value === 'string') {
+        const stripped = stripRevisionHtml(value);
+        return stripped || 'Not set';
+    }
+    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+    if (Array.isArray(value)) {
+        if (!value.length) return 'Not set';
+        return value.map((item) => {
+            if (typeof item === 'string') return item;
+            if (item && typeof item === 'object') return Object.values(item).filter(Boolean).join(' | ');
+            return String(item ?? '');
+        }).filter(Boolean).join(' ; ');
+    }
+    if (typeof value === 'object') {
+        return Object.entries(value).map(([key, item]) => `${key}: ${formatRevisionValue(item)}`).join(' | ');
+    }
+    return String(value);
+};
+
+const normalizeRevisionFeedback = (revisionMetadata, note) => {
+    const metadata = revisionMetadata && typeof revisionMetadata === 'object' ? revisionMetadata : null;
+    const changes = Array.isArray(metadata?.changes) ? metadata.changes.filter((entry) => entry && entry.field) : [];
+    const mentions = Array.isArray(metadata?.mentions) ? metadata.mentions.filter(Boolean) : [];
+    const comment = typeof metadata?.comment === 'string' ? metadata.comment.trim() : '';
+    if (changes.length || mentions.length || comment) {
+        return { changes, mentions, comment };
+    }
+
+    const legacy = parseRevisionNote(note);
+    if (!legacy.field && !legacy.suggestion) {
+        return { changes: [], mentions: [], comment: '' };
+    }
+    return {
+        changes: [{
+            field: 'legacy_note',
+            label: legacy.field || 'Suggested change',
+            before: null,
+            after: legacy.suggestion || note || '',
+        }],
+        mentions: [],
+        comment: '',
+    };
+};
+
+const hasRevisionChange = (revisionFeedback, keys) => (
+    Array.isArray(revisionFeedback?.changes) && revisionFeedback.changes.some((entry) => keys.includes(entry.field))
+);
+
+const getRevisionHighlightSx = (isActive) => (
+    isActive
+        ? {
+            border: '1px solid rgba(255,183,77,0.65)',
+            boxShadow: '0 0 0 1px rgba(255,183,77,0.18), 0 10px 24px rgba(245,124,0,0.12)',
+            background: 'linear-gradient(135deg, rgba(255,152,0,0.12), rgba(255,255,255,0.04))',
+        }
+        : {}
+);
+
 const glassStyle = {
     background: 'linear-gradient(135deg, rgba(10, 15, 30, 0.95) 0%, rgba(15, 23, 42, 0.95) 100%)',
     border: '1px solid rgba(255, 255, 255, 0.08)',
@@ -322,6 +392,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
     };
 
     const post = posts[0];
+    const revisionFeedback = normalizeRevisionFeedback(post?.revision_metadata, post?.revision_note);
+    const canReviewRevision = currentUser && (post.username === currentUser.username || post.actual_poster_username === currentUser.username);
     // individuals now includes both individual applicants and team members
     const isFull = individuals >= post.size;
 
@@ -1140,23 +1212,25 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
             {activeTab === "about" && (
                 <Box sx={{ mt: 4 }}>
                     {/* Header Info (Merged from Information) */}
-                    <Typography variant="h4" mb={1} fontWeight="bold">
-                        {post.title}
-                    </Typography>
-                    <Typography color="text.secondary" mb={post.initiator_institution ? 1 : 3}>
-                        Posted by: {post.numePrenume}
-                    </Typography>
-                    {post.initiator_institution && (
-                        <Typography color="primary.main" fontWeight="600" mb={3} sx={{ fontSize: '1rem', lineHeight: 1.2 }}>
-                            {post.initiator_institution}
+                    <Box sx={{ mb: 3, borderRadius: 2, px: 1, py: 0.5, ...getRevisionHighlightSx(hasRevisionChange(revisionFeedback, ['nume'])) }}>
+                        <Typography variant="h4" mb={1} fontWeight="bold">
+                            {post.title}
                         </Typography>
-                    )}
+                        <Typography color="text.secondary" mb={post.initiator_institution ? 1 : 0}>
+                            Posted by: {post.numePrenume}
+                        </Typography>
+                        {post.initiator_institution && (
+                            <Typography color="primary.main" fontWeight="600" sx={{ fontSize: '1rem', lineHeight: 1.2 }}>
+                                {post.initiator_institution}
+                            </Typography>
+                        )}
+                    </Box>
 
                     <Divider sx={{ my: 2, borderColor: "rgba(255,255,255,0.2)" }} />
 
                     <Box display="flex" flexDirection="column" gap={2} mb={3}>
                         <Box display="flex" justifyContent="center">
-                            <Paper sx={{ p: 2, ...glassStyle, display: 'flex', alignItems: 'center', gap: 1 }}>
+                            <Paper sx={{ p: 2, ...glassStyle, ...getRevisionHighlightSx(hasRevisionChange(revisionFeedback, ['industrie'])), display: 'flex', alignItems: 'center', gap: 1 }}>
                                 {getCategoryIcon(post.domain)}
                                 Category: {post.domain}
                             </Paper>
@@ -1166,7 +1240,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                             {!hasParentCall(post) && (
                                 <Paper sx={{ p: 2, ...glassStyle }}>Team Applicants: {teams}</Paper>
                             )}
-                            <Paper sx={{ p: 2, ...glassStyle }}>Needed participants: {post.size}</Paper>
+                            <Paper sx={{ p: 2, ...glassStyle, ...getRevisionHighlightSx(hasRevisionChange(revisionFeedback, ['nr_max_de_utilizatori'])) }}>Needed participants: {post.size}</Paper>
                         </Box>
                     </Box>
 
@@ -1176,7 +1250,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                         const hasRestrictions = restrictions.length > 0;
                         if (!hasRestrictions) return null;
                         return (
-                            <Box sx={{ mb: 3, p: 2, bgcolor: 'rgba(33, 150, 243, 0.1)', borderRadius: 2, border: '1px solid rgba(33, 150, 243, 0.3)', textAlign: 'left' }}>
+                            <Box sx={{ mb: 3, p: 2, bgcolor: 'rgba(33, 150, 243, 0.1)', borderRadius: 2, border: '1px solid rgba(33, 150, 243, 0.3)', textAlign: 'left', ...getRevisionHighlightSx(hasRevisionChange(revisionFeedback, ['uvt_restrictions', 'selected_learning_outcomes'])) }}>
                                 <Typography variant="subtitle1" fontWeight="bold" color="primary.light" mb={1} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                                     <School sx={{ fontSize: 20 }} />
                                     Eligibility Requirements
@@ -1401,7 +1475,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
 
                         {/* Milestones List */}
                         {milestonesList.length > 0 && (
-                            <Box sx={{ mt: 3 }}>
+                            <Box sx={{ mt: 3, ...getRevisionHighlightSx(hasRevisionChange(revisionFeedback, ['milestones'])) }}>
                                 <Typography variant="subtitle2" mb={1} textAlign="center" color="rgba(255,255,255,0.8)">
                                     <Place sx={{ mr: 0.5, verticalAlign: 'middle', fontSize: 16, color: '#ff9800' }} />
                                     Key Milestones
@@ -1451,17 +1525,20 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                             maxWidth: 650,
                             boxShadow: 1,
                             ...glassStyle,
+                            ...getRevisionHighlightSx(hasRevisionChange(revisionFeedback, ['descriere'])),
                             textAlign: 'left'
                         }}
                     >
                         {post.description ? renderFormattedHTML(post.description) : "No description provided."}
                     </Box>
 
-                    <LeadershipResourcesSummary
-                        leadershipAcknowledged={Boolean(post.leadership_acknowledged)}
-                        initiatorResources={post.initiator_resources}
-                        universityResources={post.university_resources}
-                    />
+                    <Box sx={getRevisionHighlightSx(hasRevisionChange(revisionFeedback, ['leadership_acknowledged', 'initiator_resources', 'university_resources']))}>
+                        <LeadershipResourcesSummary
+                            leadershipAcknowledged={Boolean(post.leadership_acknowledged)}
+                            initiatorResources={post.initiator_resources}
+                            universityResources={post.university_resources}
+                        />
+                    </Box>
 
                     {post.contact_persons && post.contact_persons.length > 0 && (
                         <>
@@ -1469,7 +1546,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                 <Person sx={{ fontSize: 20, color: '#2196f3' }} />
                                 Contact Person(s)
                             </Typography>
-                            <Box display="flex" flexDirection="column" alignItems="center" gap={1} mb={3} maxWidth={500} mx="auto">
+                            <Box display="flex" flexDirection="column" alignItems="center" gap={1} mb={3} maxWidth={500} mx="auto" sx={getRevisionHighlightSx(hasRevisionChange(revisionFeedback, ['contact_persons']))}>
                                 {post.contact_persons.map((cp, idx) => (
                                     <Paper
                                         key={idx}
@@ -1506,7 +1583,7 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                     <Divider sx={{ width: "60%", mx: "auto", my: 3 }} />
 
                     {post.documents?.length > 0 ? (
-                        <Box display="flex" flexWrap="wrap" gap={2} justifyContent="center" mt={2}>
+                        <Box display="flex" flexWrap="wrap" gap={2} justifyContent="center" mt={2} sx={getRevisionHighlightSx(hasRevisionChange(revisionFeedback, ['documents']))}>
                             {post.documents.map((docPath, index) => (
                                 <Button
                                     key={index}
@@ -1539,9 +1616,8 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                             <Box mt={4}>
 
                             {/* Revision requested banner — visible only to the owner/delegate */}
-                            {post.revision_requested && (post.username === currentUser.username || post.actual_poster_username === currentUser.username) && (
+                            {post.revision_requested && canReviewRevision && (
                                 (() => {
-                                    const revisionDetails = parseRevisionNote(post.revision_note);
                                     return (
                                 <Box
                                     sx={{
@@ -1559,21 +1635,45 @@ const Postari = ({ posts, activeTab, onApplySuccess, onEditSuccess, canManagePar
                                         The call owner reviewed your challenge and suggested changes before it can be published.
                                         Please review the edits below, make any additional adjustments, and resubmit.
                                     </Typography>
-                                    {(revisionDetails.field || revisionDetails.suggestion) && (
+                                    {revisionFeedback.mentions.length > 0 && (
+                                        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1.25 }}>
+                                            {revisionFeedback.mentions.map((mention) => (
+                                                <Paper key={mention} sx={{ px: 1.1, py: 0.5, borderRadius: 999, bgcolor: 'rgba(255,255,255,0.08)', color: '#fff3e0', border: '1px solid rgba(255,183,77,0.35)' }}>
+                                                    <Typography variant="caption" fontWeight={700}>{mention}</Typography>
+                                                </Paper>
+                                            ))}
+                                        </Stack>
+                                    )}
+                                    {revisionFeedback.comment && (
+                                        <Box sx={{ mt: 1.5, p: 1.5, borderRadius: 1.5, bgcolor: 'rgba(0,0,0,0.22)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                            <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.55)', display: 'block', mb: 0.35 }}>
+                                                Comment from the call owner
+                                            </Typography>
+                                            <Typography variant="body2" sx={{ color: '#fff', whiteSpace: 'pre-wrap' }}>
+                                                {revisionFeedback.comment}
+                                            </Typography>
+                                        </Box>
+                                    )}
+                                    {revisionFeedback.changes.length > 0 && (
                                         <Box sx={{ mt: 1, p: 1.5, borderRadius: 1.5, bgcolor: 'rgba(0,0,0,0.25)', border: '1px solid rgba(255,255,255,0.08)' }}>
                                             <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.55)', display: 'block', mb: 0.35 }}>
-                                                Required changes
+                                                Highlighted edits from review
                                             </Typography>
-                                            {revisionDetails.field && (
-                                                <Typography variant="body2" sx={{ color: '#fff', mb: 0.5 }}>
-                                                    <strong style={{ color: '#90caf9' }}>Field:</strong> {revisionDetails.field}
-                                                </Typography>
-                                            )}
-                                            {revisionDetails.suggestion && (
-                                                <Typography variant="body2" sx={{ color: '#fff' }}>
-                                                    <strong style={{ color: '#ffcc80' }}>Suggested change:</strong> {revisionDetails.suggestion}
-                                                </Typography>
-                                            )}
+                                            <Stack spacing={1} sx={{ mt: 1 }}>
+                                                {revisionFeedback.changes.map((change, index) => (
+                                                    <Box key={`${change.field}-${index}`} sx={{ p: 1.1, borderRadius: 1.25, bgcolor: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}>
+                                                        <Typography variant="body2" sx={{ color: '#fff', fontWeight: 700, mb: 0.5 }}>
+                                                            {change.label || change.field}
+                                                        </Typography>
+                                                        <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.65)', display: 'block' }}>
+                                                            Before: {formatRevisionValue(change.before)}
+                                                        </Typography>
+                                                        <Typography variant="caption" sx={{ color: '#ffecb3', display: 'block', mt: 0.35 }}>
+                                                            After: {formatRevisionValue(change.after)}
+                                                        </Typography>
+                                                    </Box>
+                                                ))}
+                                            </Stack>
                                         </Box>
                                     )}
                                     <Button

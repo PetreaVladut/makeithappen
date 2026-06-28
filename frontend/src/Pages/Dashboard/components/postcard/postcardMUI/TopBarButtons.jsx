@@ -1,12 +1,9 @@
-import { Box, Button, IconButton, useMediaQuery } from "@mui/material";
+import { Box, Button, IconButton, Typography } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import { useLocation } from "react-router-dom";
-import { useTheme } from "@mui/material/styles";
 
-const TopBarButtons = ({ activeTab, setActiveTab, onClose, isOwner, isAdmin, isSubAdmin, hideParticipantsTab = false }) => {
+const TopBarButtons = ({ activeTab, setActiveTab, onClose, isOwner, isAdmin, isSubAdmin, hideParticipantsTab = false, title = "Challenge" }) => {
   const { pathname } = useLocation();
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
 
   const tabs = [
     { key: "about", label: "About" },
@@ -20,123 +17,68 @@ const TopBarButtons = ({ activeTab, setActiveTab, onClose, isOwner, isAdmin, isS
     <Box
       sx={{
         width: "100%",
-        position: "relative",
-        background: "linear-gradient(to right, #C7DA2C, #33A749)",
-        px: 2,
-        py: { xs: 1, sm: 2 },
-        borderBottomLeftRadius: 10,
-        borderBottomRightRadius: 10,
-        boxShadow: "0 4px 20px rgba(0,0,0,0.2)",
+        backgroundColor: "#0a1220",
+        px: { xs: 1.25, sm: 2 },
+        py: { xs: 1, sm: 1.25 },
+        borderBottom: "1px solid rgba(255,255,255,0.1)",
       }}
     >
       <Box
         sx={{
           display: "flex",
-          flexDirection: "column",
           alignItems: "center",
+          justifyContent: "space-between",
           gap: 1,
+          flexWrap: "wrap",
         }}
       >
-        {isMobile ? (
-          <>
-            <Box
-              sx={{
-                display: "flex",
-                justifyContent: "center",
-                gap: { xs: 0.5, sm: 1.5 },
-                mb: 1,
-                flexWrap: "wrap",
-              }}
-            >
-              {tabs.slice(0, 2).map((tab) => (
-                <Button
-                  key={tab.key}
-                  onClick={() => setActiveTab(tab.key)}
-                  variant="outlined"
-                  sx={buttonStyle(tab, activeTab, true)}
-                >
-                  {tab.label}
-                </Button>
-              ))}
-            </Box>
-            <Box
-              sx={{
-                display: "flex",
-                justifyContent: "center",
-                gap: { xs: 0.5, sm: 1.5 },
-              }}
-            >
-              {tabs.slice(2).map((tab) => (
-                <Button
-                  key={tab.key}
-                  onClick={() => setActiveTab(tab.key)}
-                  variant="outlined"
-                  sx={buttonStyle(tab, activeTab, true)}
-                >
-                  {tab.label}
-                </Button>
-              ))}
-            </Box>
-          </>
-        ) : (
-          <Box sx={{ display: "flex", justifyContent: "center", gap: 2 }}>
-            {tabs.map((tab) => (
-              <Button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                variant="outlined"
-                sx={buttonStyle(tab, activeTab, false)}
-              >
-                {tab.label}
-              </Button>
-            ))}
-          </Box>
-        )}
-      </Box>
+        <Typography
+          variant="subtitle1"
+          sx={{
+            color: "#ffffff",
+            fontWeight: 700,
+            minWidth: 0,
+            flex: 1,
+            lineHeight: 1.25,
+            pr: 2,
+            textAlign: "left",
+            textOverflow: "ellipsis",
+            overflow: "hidden",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {title}
+        </Typography>
 
-      <IconButton
-        onClick={onClose}
-        sx={{
-          position: "absolute",
-          top: { xs: 4, sm: 8 },
-          right: { xs: 4, sm: 8 },
-          bgcolor: "#1e4e27",
-          color: "white",
-          width: { xs: 28, sm: 40 },
-          height: { xs: 28, sm: 40 },
-          padding: 0,
-          "& svg": {
-            fontSize: { xs: 16, sm: 24 },
-          },
-          "&:hover": {
-            bgcolor: "#b91c1c",
-          },
-          transition: "background-color 0.2s ease-in-out",
-        }}
-      >
-        <CloseIcon />
-      </IconButton>
+        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: { xs: 0.6, sm: 0.9 }, flexWrap: "wrap" }}>
+          {tabs.map((tab) => (
+            <Button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key)}
+              variant={tab.key === "members" || activeTab === tab.key ? "contained" : "outlined"}
+              color={tab.key === "members" ? "success" : "primary"}
+              size="small"
+              sx={tab.key === "members" ? {
+                fontWeight: 800,
+                px: { xs: 1.8, sm: 2.4 },
+                boxShadow: "0 0 0 1px rgba(255,255,255,0.18), 0 6px 14px rgba(61,170,74,0.35)",
+              } : undefined}
+            >
+              {tab.label}
+            </Button>
+          ))}
+
+          <IconButton
+            onClick={onClose}
+            color="primary"
+            size="small"
+          >
+            <CloseIcon />
+          </IconButton>
+        </Box>
+      </Box>
     </Box>
   );
 };
-
-const buttonStyle = (tab, activeTab, isMobile) => ({
-  borderRadius: 99,
-  minWidth: isMobile ? 100 : 130,
-  height: isMobile ? 34 : 45,
-  fontSize: isMobile ? "0.75rem" : "1rem",
-  px: isMobile ? 2 : 3,
-  fontWeight: "bold",
-  backgroundColor: activeTab === tab.key ? "#1e4e27" : "#2f4f3a",
-  color: activeTab === tab.key ? "#ffffff" : "rgba(255,255,255,0.85)",
-  border: activeTab === tab.key
-    ? "2px solid #1e4e27"
-    : "1px solid rgba(255,255,255,0.3)",
-  boxShadow: activeTab === tab.key ? 2 : "none",
-  transition: "all 0.2s ease-in-out",
-  "&:hover": {
-    backgroundColor: activeTab === tab.key ? "#1a3e20" : "#3a5c47",
-  },
-});
 
 export default TopBarButtons;
