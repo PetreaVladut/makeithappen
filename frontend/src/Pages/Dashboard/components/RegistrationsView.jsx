@@ -44,6 +44,7 @@ import { authFetch } from '../../Auth/Utilities/authFetch';
 import ApplicantsInfoPanel from './AdminDashboard/ApplicantsInfoPanel';
 import EditProjectWizard from './postcard/postcardMUI/StepForm/EditProjectWizard.jsx';
 import LeadershipResourcesSummary from './postcard/postcardMUI/StepForm/LeadershipResourcesSummary.jsx';
+import CallFormsSection from './CallFormsSection.jsx';
 
 const STATUS_OPTIONS = ['pending', 'accepted', 'confirmed', 'rejected', 'withdrawn'];
 const CHALLENGE_STATUS_OPTIONS = ['all', 'published', 'pending', 'revision_requested', 'rejected'];
@@ -1349,6 +1350,16 @@ export default function RegistrationsView({ permissions = [] }) {
                         })()
                     ))}
                 </Stack>
+            )}
+
+            {/* ── Forms & Results section (call-owner) ── */}
+            {sortedFilteredOwnedCalls.length > 0 && (
+                <>
+                    <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1.5, mt: 3, display: 'block', color: textSecondary }}>
+                        Forms &amp; Results
+                    </Typography>
+                    <CallFormsSection />
+                </>
             )}
 
             <Dialog

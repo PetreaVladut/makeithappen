@@ -2552,3 +2552,77 @@ def form_access_by_token(request, token):
     dispatch.submitted_at = timezone.now()
     dispatch.save(update_fields=['answers', 'submitted_at', 'updated_at'])
     return Response({'message': 'Form submitted successfully.'})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def call_form_resend(request, call_id):
+    """Call owner resends the form invitation to one or more recipients.
+
+    Body: { "dispatch_ids": [1, 2, ...] }
+    The call-owner may only target dispatches belonging to their own call.
+    """
+    call = get_object_or_404(Call.objects.select_related('call_form_template'), id=call_id)
+    if not _can_view_form_results_for_call(request.user, call):
+        return Response({'error': 'You do not have permission to resend forms for this call.'}, status=403)
+    if not call.call_form_template:
+        return Response({'error': 'No form template configured for this call.'}, status=400)
+
+    dispatch_ids = request.data.get('dispatch_ids')
+    if not isinstance(dispatch_ids, list) or not dispatch_ids:
+        return Response({'error': 'dispatch_ids must be a non-empty list.'}, status=400)
+
+    dispatches = CallFormDispatch.objects.filter(
+        id__in=dispatch_ids,
+        call=call,
+    ).select_related('recipient', 'template')
+
+    if not dispatches.exists():
+        return Response({'error': 'No matching dispatches found.'}, status=404)
+
+    frontend_public_url = (os.getenv('FRONTEND_PUBLIC_URL') or 'https://makeithappen.e-uvt.ro').rstrip('/')
+    now_dt = timezone.now()
+    sent_count = 0
+
+    for dispatch in dispatches:
+        user = dispatch.recipient
+        if not user or not user.email:
+            continue
+
+        dispatch.sent_at = now_dt
+        dispatch.save(update_fields=['sent_at', 'updated_at'])
+
+        form_url = f"{frontend_public_url}/forms/access/{dispatch.token}"
+        message = (
+            f"A reminder: you have a feedback form to complete for the call '{call.name}'. "
+            f"Please submit your response here: {form_url}"
+        )
+        Notification.objects.create(user=user, message=message)
+
+        try:
+            from authmain.email_template import make_email_html, get_email_display_name, EMAIL_CLOSING
+            from django.core.mail import EmailMessage as DjangoEmailMessage
+            reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
+            extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+            name = get_email_display_name(user)
+            body = make_email_html(
+                f"Hello {name},\n\n"
+                f"This is a reminder to complete the feedback form for the call '{call.name}'.\n"
+                f"Open the form here: {form_url}\n\n"
+                f"{EMAIL_CLOSING}",
+                footer_text=f"Call form reminder - {call.name}",
+            )
+            email = DjangoEmailMessage(
+                subject=f"Reminder: form for call '{call.name}'",
+                body=body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=[user.email],
+                headers=extra,
+            )
+            email.content_subtype = 'html'
+            email.send(fail_silently=True)
+            sent_count += 1
+        except Exception as e:
+            print(f"[Forms] Resend error for {user.username}: {e}")
+
+    return Response({'message': f'Resent form to {sent_count} recipient(s).', 'sent_count': sent_count})

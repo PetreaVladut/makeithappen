@@ -22,6 +22,7 @@ from .views import (
     call_form_results_ecsv,
     call_form_results_stats,
     form_access_by_token,
+    call_form_resend,
 )
 
 urlpatterns = [
@@ -75,5 +76,6 @@ urlpatterns = [
     path('call-forms/<int:call_id>/results/', call_form_results, name='call_form_results'),
     path('call-forms/<int:call_id>/results.ecsv', call_form_results_ecsv, name='call_form_results_ecsv'),
     path('call-forms/<int:call_id>/results.stats.csv', call_form_results_stats, name='call_form_results_stats'),
+    path('call-forms/<int:call_id>/resend/', call_form_resend, name='call_form_resend'),
     path('forms/access/<uuid:token>/', form_access_by_token, name='form_access_by_token'),
 ]
