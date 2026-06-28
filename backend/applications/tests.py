@@ -254,6 +254,19 @@ class RegistrationsPanelDataTests(TestCase):
 		self.assertEqual(owned_call['projects'][0]['id'], self.pending_project.id)
 		self.assertEqual(owned_call['projects'][0]['status_label'], 'pending')
 		self.assertTrue(owned_call['projects'][0]['can_moderate_post'])
+		self.assertFalse(owned_call['projects'][0]['can_edit_post'])
+
+	def test_initiator_registrations_mark_own_projects_as_editable(self):
+		self.client.force_authenticate(self.initiator)
+
+		response = self.client.get(reverse('initiator_registrations'))
+
+		self.assertEqual(response.status_code, 200, response.data)
+		self.assertEqual(len(response.data['projects']), 1)
+		project = response.data['projects'][0]
+		self.assertEqual(project['id'], self.pending_project.id)
+		self.assertTrue(project['can_edit_post'])
+		self.assertFalse(project['can_moderate_post'])
 
 	def test_admin_view_as_list_includes_call_owners(self):
 		self.client.force_authenticate(self.admin)

@@ -1769,6 +1769,17 @@ def _can_moderate_call_project(user, idea):
     return _can_manage_call_projects(user, category)
 
 
+def _can_edit_registration_project(user, idea):
+    if user_has_permission(user, 'edit_any_post'):
+        return True
+    user_id = getattr(user, 'id', None)
+    if user_id is None:
+        return False
+    if getattr(idea, 'user_id', None) == user_id:
+        return True
+    return getattr(idea, 'posted_on_behalf_of_id', None) == user_id
+
+
 def _registration_project_status_label(idea):
     if getattr(idea, 'enable_disable', False) and not getattr(idea, 'isPending', False):
         return 'published'
@@ -1789,6 +1800,7 @@ def _serialize_registration_call_projects(request, projects):
             continue
         item['status_label'] = _registration_project_status_label(idea)
         item['can_moderate_post'] = _can_moderate_call_project(request.user, idea)
+        item['can_edit_post'] = _can_edit_registration_project(request.user, idea)
     return serialized
 
 
@@ -1832,21 +1844,23 @@ def _owned_calls_snapshot(request, target_user=None):
     return snapshot
 
 
-def _initiator_published_posts(request, target_user=None):
-    """Queryset of projects the user can manage (approved/published). Initiator: own + posted_on_behalf_of; admin/sub_admin: same.
-    If target_user is provided (admin view_as), returns that user's projects instead."""
+def _initiator_managed_posts(request, target_user=None):
+    """Queryset of challenges the user can manage (published + pending/revision/rejected).
+    Initiator: own + posted_on_behalf_of; admin/sub_admin: same.
+    If target_user is provided (admin view_as), returns that user's challenges instead."""
     user = target_user or request.user
     return IdeaPost.objects.filter(
         Q(user=user) | Q(posted_on_behalf_of=user)
-    ).filter(enable_disable=True).select_related('uvt_category').order_by('id')
+    ).select_related('uvt_category').order_by('id')
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def initiator_registrations(request):
     """
-    For initiator (and admin/sub_admin): list published projects with registration stats and a flat list of all
-    registrations for filtering/sorting. Only projects the user owns or is posted_on_behalf_of.
+    For initiator (and admin/sub_admin): list managed challenges with registration stats and a flat list of all
+    registrations for filtering/sorting. Includes projects the user owns or is posted_on_behalf_of,
+    regardless of moderation status (published/pending/revision/rejected).
     Also returns calls owned by that user together with every challenge created under each call.
     Admin/sub_admin may pass ?view_as=<user_id> to see another coordinator's view.
     """
@@ -1861,8 +1875,10 @@ def initiator_registrations(request):
         from django.contrib.auth.models import User as AuthUser
         target_user = AuthUser.objects.filter(id=view_as_id).first()
 
-    projects_qs = _initiator_published_posts(request, target_user=target_user)
+    projects_qs = _initiator_managed_posts(request, target_user=target_user)
     projects_list = list(projects_qs)
+    serialized_projects = PostSerializer(projects_list, many=True, context={'request': request}).data
+    serialized_projects_by_id = {item['id']: item for item in serialized_projects}
     project_ids = [idea.id for idea in projects_list]
 
     if not project_ids:
@@ -1928,9 +1944,15 @@ def initiator_registrations(request):
         team_rejected = team_counts[idea.id].get('rejected', 0)
         team_withdrawn = team_counts[idea.id].get('withdrawn', 0)
 
-        projects.append({
-            'id': idea.id,
+        project_payload = dict(serialized_projects_by_id.get(idea.id, {}))
+        project_payload.update({
             'name': idea.nume or '',
+            'status_label': _registration_project_status_label(idea),
+            'enable_disable': bool(getattr(idea, 'enable_disable', False)),
+            'isPending': bool(getattr(idea, 'isPending', False)),
+            'revision_requested': bool(getattr(idea, 'revision_requested', False)),
+            'can_moderate_post': _can_moderate_call_project(request.user, idea),
+            'can_edit_post': _can_edit_registration_project(request.user, idea),
             'confirmed_people': idea.nr_de_utilizatori or 0,
             'max_people': idea.nr_max_de_utilizatori or 0,
             'individual_pending': ind_pending,
@@ -1949,6 +1971,7 @@ def initiator_registrations(request):
             'total_rejected': ind_rejected + team_rejected,
             'total_withdrawn': ind_withdrawn + team_withdrawn,
         })
+        projects.append(project_payload)
 
         include_academic = include_academic_by_project_id.get(idea.id, False)
         for app in individual_by_project_id.get(idea.id, []):
@@ -2021,7 +2044,7 @@ def initiator_registrations_export(request):
         from django.contrib.auth.models import User as AuthUser
         target_user = AuthUser.objects.filter(id=view_as_id).first()
 
-    projects_qs = _initiator_published_posts(request, target_user=target_user)
+    projects_qs = _initiator_managed_posts(request, target_user=target_user)
     application_type = (request.GET.get('application_type') or 'all').strip().lower()
     if application_type not in _VALID_APPLICATION_TYPES:
         application_type = 'all'
