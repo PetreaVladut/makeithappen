@@ -254,6 +254,19 @@ class RegistrationsPanelDataTests(TestCase):
 		self.assertEqual(owned_call['projects'][0]['id'], self.pending_project.id)
 		self.assertEqual(owned_call['projects'][0]['status_label'], 'pending')
 		self.assertTrue(owned_call['projects'][0]['can_moderate_post'])
+		self.assertFalse(owned_call['projects'][0]['can_edit_post'])
+
+	def test_initiator_registrations_mark_own_projects_as_editable(self):
+		self.client.force_authenticate(self.initiator)
+
+		response = self.client.get(reverse('initiator_registrations'))
+
+		self.assertEqual(response.status_code, 200, response.data)
+		self.assertEqual(len(response.data['projects']), 1)
+		project = response.data['projects'][0]
+		self.assertEqual(project['id'], self.pending_project.id)
+		self.assertTrue(project['can_edit_post'])
+		self.assertFalse(project['can_moderate_post'])
 
 	def test_admin_view_as_list_includes_call_owners(self):
 		self.client.force_authenticate(self.admin)
@@ -263,3 +276,89 @@ class RegistrationsPanelDataTests(TestCase):
 		self.assertEqual(response.status_code, 200, response.data)
 		roles_by_id = {item['id']: item['role'] for item in response.data['initiators']}
 		self.assertEqual(roles_by_id[self.call_owner.id], 'call_owner')
+
+
+class ApplicationLifecycleTests(TestCase):
+	"""Tests for individual application withdraw, acceptance guard, and post date validation."""
+
+	def setUp(self):
+		ensure_role_groups()
+		self.client = APIClient()
+		self.industry = Industry.objects.create(id=10, code='lc', label='Lifecycle')
+		self.coordinator = User.objects.create_user(username='lc-coordinator', password='test-pass-123')
+		self.coordinator.profile.role = 'initiator'
+		self.coordinator.profile.save()
+		self.student = User.objects.create_user(username='lc-student', password='test-pass-123')
+		self.student.profile.role = 'student'
+		self.student.profile.save(update_fields=['role'])
+		today = now().date()
+		self.idea = IdeaPost.objects.create(
+			user=self.coordinator,
+			nume='Lifecycle Challenge',
+			industrie=self.industry,
+			descriere='Test lifecycle',
+			data_inceput=today,
+			data_final=today + timedelta(days=10),
+			nr_max_de_utilizatori=3,
+			isPending=False,
+		)
+
+	def test_student_can_withdraw_pending_application(self):
+		"""A student with a pending application can withdraw it and status becomes 'withdrawn'."""
+		app = IdeaApplication.objects.create(user=self.student, idea_post=self.idea, status='pending')
+		self.client.force_authenticate(self.student)
+
+		response = self.client.delete(reverse('withdraw-individual-application', args=[self.idea.id]))
+
+		self.assertEqual(response.status_code, 200, response.data)
+		app.refresh_from_db()
+		self.assertEqual(app.status, 'withdrawn')
+
+	def test_student_cannot_withdraw_confirmed_application(self):
+		"""A confirmed application cannot be withdrawn — must return 400."""
+		IdeaApplication.objects.create(user=self.student, idea_post=self.idea, status='confirmed')
+		self.client.force_authenticate(self.student)
+
+		response = self.client.delete(reverse('withdraw-individual-application', args=[self.idea.id]))
+
+		self.assertEqual(response.status_code, 400, response.data)
+
+	def test_unrelated_coordinator_cannot_accept_applicant(self):
+		"""A coordinator who doesn't own the project must not be able to accept applicants."""
+		other_coordinator = User.objects.create_user(username='other-lc-coord', password='test-pass-123')
+		other_coordinator.profile.role = 'initiator'
+		other_coordinator.profile.save()
+		IdeaApplication.objects.create(user=self.student, idea_post=self.idea, status='pending')
+		self.client.force_authenticate(other_coordinator)
+
+		response = self.client.post(reverse('accept-applicant', args=[self.idea.id, self.student.id]))
+
+		self.assertEqual(response.status_code, 403, response.data)
+
+	def test_create_post_rejects_end_date_before_start_date(self):
+		"""A post with data_final < data_inceput must be rejected with a 400 referencing data_final."""
+		self.client.force_authenticate(self.coordinator)
+
+		response = self.client.post(
+			reverse('create_post'),
+			{
+				'nume': 'Bad Dates Challenge',
+				'industrie': self.industry.id,
+				'descriere': 'Testing bad date range',
+				'data_inceput': '2030-06-10',
+				'data_final': '2030-06-05',
+				'nr_max_de_utilizatori': 2,
+			},
+			format='json',
+		)
+
+		self.assertEqual(response.status_code, 400, response.data)
+		self.assertIn('data_final', response.data)
+
+	def test_withdraw_nonexistent_application_returns_404(self):
+		"""Withdrawing when the student has no application on the idea must return 404."""
+		self.client.force_authenticate(self.student)
+
+		response = self.client.delete(reverse('withdraw-individual-application', args=[self.idea.id]))
+
+		self.assertEqual(response.status_code, 404, response.data)

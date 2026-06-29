@@ -105,6 +105,7 @@ export default function UsersManagement({ isReadOnlyAdmin = false, highlightUser
     const [deleteLoading, setDeleteLoading] = useState(false);
     const [resetLoading, setResetLoading] = useState({});
     const [refreshLoading, setRefreshLoading] = useState(false);
+    const [exportLoading, setExportLoading] = useState(false);
     const [userDetailsDialog, setUserDetailsDialog] = useState({ open: false, user: null, data: null, loading: false });
     const [applicationsDialog, setApplicationsDialog] = useState({ open: false, post: null, applications: null });
     const [snackbar, setSnackbar] = useState({ open: false, message: '', severity: 'info' });
@@ -322,6 +323,32 @@ export default function UsersManagement({ isReadOnlyAdmin = false, highlightUser
         }
     };
 
+    const handleExportUsersCsv = async () => {
+        setExportLoading(true);
+        try {
+            const res = await authFetch('/auth/exports/users.csv', { method: 'GET' });
+            if (!res.ok) throw new Error('Failed to export users CSV');
+            const blob = await res.blob();
+            const contentDisposition = res.headers.get('content-disposition') || '';
+            const filenameMatch = contentDisposition.match(/filename="?([^";]+)"?/i);
+            const filename = filenameMatch?.[1] || `users_${Date.now()}.csv`;
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+            setSnackbar({ open: true, message: 'Users CSV exported.', severity: 'success' });
+        } catch (error) {
+            console.error('Error exporting users CSV:', error);
+            setSnackbar({ open: true, message: 'Failed to export users CSV', severity: 'error' });
+        } finally {
+            setExportLoading(false);
+        }
+    };
+
     const formatDate = (dateString) => {
         if (!dateString) return '—';
         return new Date(dateString).toLocaleDateString('ro-RO', {
@@ -483,6 +510,14 @@ export default function UsersManagement({ isReadOnlyAdmin = false, highlightUser
                         sx={{ ml: 'auto' }}
                     >
                         Refresh
+                    </Button>
+                    <Button
+                        variant="outlined"
+                        onClick={handleExportUsersCsv}
+                        disabled={exportLoading || loading}
+                        size="small"
+                    >
+                        {exportLoading ? 'Exporting...' : 'Export CSV'}
                     </Button>
                     <Typography variant="body2" color="text.secondary">
                         Showing {filteredUsers.length} of {users.length} users

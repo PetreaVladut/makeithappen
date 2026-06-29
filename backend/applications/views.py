@@ -1,17 +1,21 @@
 from django.core.mail import send_mail
 from datetime import datetime, timedelta
 from django.utils.timezone import now
+from django.utils import timezone
 from django.shortcuts import render
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
-from .models import IdeaPost, IdeaApplication, TeamApplication, TeamApplicationLeftMember, Notification, ApplicationHistory, ProjectFeedback
+from .models import IdeaPost, IdeaApplication, TeamApplication, TeamApplicationLeftMember, Notification, ApplicationHistory, ProjectFeedback, FormTemplate, CallFormDispatch
 from .serializers import IdeaApplicationSerializer, TeamApplicationSerializer, NotificationSerializer, ProjectFeedbackSerializer
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
-from django.db.models import Q
+from django.db.models import Q, Count
 from io import BytesIO
+import csv
+import json
+from collections import defaultdict
 from backend import settings
 from posts.views import send_notification, user_eligible_for_uvt_post, _normalize_faculty_for_match, _uvt_restrictions_list, _post_allowed_faculties, _user_faculties_normalized
 from posts.models import Call, TeamMember, Team
@@ -1654,11 +1658,26 @@ def _get_all_participants_for_idea(idea, include_academic):
     rows = []
     for app in IdeaApplication.objects.filter(idea_post=idea).select_related('user', 'user__profile'):
         rows.append(_participant_row(app.user, include_academic, 'individual', None, app.status, idea=idea))
-    for team_app in TeamApplication.objects.filter(idea_post=idea).select_related('team'):
-        members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
-        for m in members:
-            rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
-        for left in TeamApplicationLeftMember.objects.filter(idea_post=idea, team=team_app.team).select_related('user', 'user__profile'):
+    team_apps = list(TeamApplication.objects.filter(idea_post=idea).select_related('team'))
+    team_ids = [app.team_id for app in team_apps]
+    members_by_team_id = defaultdict(list)
+    left_by_team_id = defaultdict(list)
+    if team_ids:
+        members = TeamMember.objects.filter(team_id__in=team_ids).select_related('user', 'user__profile')
+        for member in members:
+            members_by_team_id[member.team_id].append(member)
+
+        left_members = TeamApplicationLeftMember.objects.filter(
+            idea_post=idea,
+            team_id__in=team_ids,
+        ).select_related('user', 'user__profile')
+        for left in left_members:
+            left_by_team_id[left.team_id].append(left)
+
+    for team_app in team_apps:
+        for member in members_by_team_id.get(team_app.team_id, []):
+            rows.append(_participant_row(member.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
+        for left in left_by_team_id.get(team_app.team_id, []):
             rows.append(_participant_row(left.user, include_academic, 'team', team_app.team.name, 'Left team', idea=idea))
     return rows
 
@@ -1680,11 +1699,26 @@ def _get_filtered_participants_for_idea(idea, include_academic, application_type
         qs = TeamApplication.objects.filter(idea_post=idea).select_related('team')
         if statuses:
             qs = qs.filter(status__in=statuses)
-        for team_app in qs:
-            members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
-            for m in members:
-                rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
-            for left in TeamApplicationLeftMember.objects.filter(idea_post=idea, team=team_app.team).select_related('user', 'user__profile'):
+        team_apps = list(qs)
+        team_ids = [app.team_id for app in team_apps]
+        members_by_team_id = defaultdict(list)
+        left_by_team_id = defaultdict(list)
+        if team_ids:
+            members = TeamMember.objects.filter(team_id__in=team_ids).select_related('user', 'user__profile')
+            for member in members:
+                members_by_team_id[member.team_id].append(member)
+
+            left_members = TeamApplicationLeftMember.objects.filter(
+                idea_post=idea,
+                team_id__in=team_ids,
+            ).select_related('user', 'user__profile')
+            for left in left_members:
+                left_by_team_id[left.team_id].append(left)
+
+        for team_app in team_apps:
+            for member in members_by_team_id.get(team_app.team_id, []):
+                rows.append(_participant_row(member.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
+            for left in left_by_team_id.get(team_app.team_id, []):
                 rows.append(_participant_row(left.user, include_academic, 'team', team_app.team.name, 'Left team', idea=idea))
     return rows
 
@@ -1694,11 +1728,28 @@ def _get_accepted_participants_for_idea(idea, include_academic):
     rows = []
     for app in IdeaApplication.objects.filter(idea_post=idea, status__in=['accepted', 'confirmed']).select_related('user', 'user__profile'):
         rows.append(_participant_row(app.user, include_academic, 'individual', None, app.status, idea=idea))
-    for team_app in TeamApplication.objects.filter(idea_post=idea, status__in=['accepted', 'confirmed']).select_related('team'):
-        members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
-        for m in members:
-            rows.append(_participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
-        for left in TeamApplicationLeftMember.objects.filter(idea_post=idea, team=team_app.team).select_related('user', 'user__profile'):
+    team_apps = list(
+        TeamApplication.objects.filter(idea_post=idea, status__in=['accepted', 'confirmed']).select_related('team')
+    )
+    team_ids = [app.team_id for app in team_apps]
+    members_by_team_id = defaultdict(list)
+    left_by_team_id = defaultdict(list)
+    if team_ids:
+        members = TeamMember.objects.filter(team_id__in=team_ids).select_related('user', 'user__profile')
+        for member in members:
+            members_by_team_id[member.team_id].append(member)
+
+        left_members = TeamApplicationLeftMember.objects.filter(
+            idea_post=idea,
+            team_id__in=team_ids,
+        ).select_related('user', 'user__profile')
+        for left in left_members:
+            left_by_team_id[left.team_id].append(left)
+
+    for team_app in team_apps:
+        for member in members_by_team_id.get(team_app.team_id, []):
+            rows.append(_participant_row(member.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea))
+        for left in left_by_team_id.get(team_app.team_id, []):
             rows.append(_participant_row(left.user, include_academic, 'team', team_app.team.name, 'Left team', idea=idea))
     return rows
 
@@ -1718,9 +1769,22 @@ def _can_moderate_call_project(user, idea):
     return _can_manage_call_projects(user, category)
 
 
+def _can_edit_registration_project(user, idea):
+    if user_has_permission(user, 'edit_any_post'):
+        return True
+    user_id = getattr(user, 'id', None)
+    if user_id is None:
+        return False
+    if getattr(idea, 'user_id', None) == user_id:
+        return True
+    return getattr(idea, 'posted_on_behalf_of_id', None) == user_id
+
+
 def _registration_project_status_label(idea):
     if getattr(idea, 'enable_disable', False) and not getattr(idea, 'isPending', False):
         return 'published'
+    if getattr(idea, 'revision_requested', False):
+        return 'revision_requested'
     if getattr(idea, 'isPending', False):
         return 'pending'
     return 'rejected'
@@ -1736,6 +1800,7 @@ def _serialize_registration_call_projects(request, projects):
             continue
         item['status_label'] = _registration_project_status_label(idea)
         item['can_moderate_post'] = _can_moderate_call_project(request.user, idea)
+        item['can_edit_post'] = _can_edit_registration_project(request.user, idea)
     return serialized
 
 
@@ -1779,21 +1844,23 @@ def _owned_calls_snapshot(request, target_user=None):
     return snapshot
 
 
-def _initiator_published_posts(request, target_user=None):
-    """Queryset of projects the user can manage (approved/published). Initiator: own + posted_on_behalf_of; admin/sub_admin: same.
-    If target_user is provided (admin view_as), returns that user's projects instead."""
+def _initiator_managed_posts(request, target_user=None):
+    """Queryset of challenges the user can manage (published + pending/revision/rejected).
+    Initiator: own + posted_on_behalf_of; admin/sub_admin: same.
+    If target_user is provided (admin view_as), returns that user's challenges instead."""
     user = target_user or request.user
     return IdeaPost.objects.filter(
         Q(user=user) | Q(posted_on_behalf_of=user)
-    ).filter(enable_disable=True).select_related('uvt_category').order_by('id')
+    ).select_related('uvt_category').order_by('id')
 
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def initiator_registrations(request):
     """
-    For initiator (and admin/sub_admin): list published projects with registration stats and a flat list of all
-    registrations for filtering/sorting. Only projects the user owns or is posted_on_behalf_of.
+    For initiator (and admin/sub_admin): list managed challenges with registration stats and a flat list of all
+    registrations for filtering/sorting. Includes projects the user owns or is posted_on_behalf_of,
+    regardless of moderation status (published/pending/revision/rejected).
     Also returns calls owned by that user together with every challenge created under each call.
     Admin/sub_admin may pass ?view_as=<user_id> to see another coordinator's view.
     """
@@ -1808,25 +1875,84 @@ def initiator_registrations(request):
         from django.contrib.auth.models import User as AuthUser
         target_user = AuthUser.objects.filter(id=view_as_id).first()
 
-    projects_qs = _initiator_published_posts(request, target_user=target_user)
+    projects_qs = _initiator_managed_posts(request, target_user=target_user)
+    projects_list = list(projects_qs)
+    serialized_projects = PostSerializer(projects_list, many=True, context={'request': request}).data
+    serialized_projects_by_id = {item['id']: item for item in serialized_projects}
+    project_ids = [idea.id for idea in projects_list]
+
+    if not project_ids:
+        return Response({
+            'projects': [],
+            'registrations': [],
+            'owned_calls': _owned_calls_snapshot(request, target_user=target_user),
+            'total_individual_applications': 0,
+            'total_team_applications': 0,
+        })
+
+    include_academic_by_project_id = {idea.id: _idea_has_parent_call(idea) for idea in projects_list}
+
+    individual_counts = defaultdict(lambda: defaultdict(int))
+    team_counts = defaultdict(lambda: defaultdict(int))
+    for row in IdeaApplication.objects.filter(idea_post_id__in=project_ids).values('idea_post_id', 'status').annotate(total=Count('id')):
+        individual_counts[row['idea_post_id']][row['status']] = row['total']
+    for row in TeamApplication.objects.filter(idea_post_id__in=project_ids).values('idea_post_id', 'status').annotate(total=Count('id')):
+        team_counts[row['idea_post_id']][row['status']] = row['total']
+
+    individual_apps = list(
+        IdeaApplication.objects.filter(idea_post_id__in=project_ids).select_related('idea_post', 'user', 'user__profile')
+    )
+    team_apps = list(
+        TeamApplication.objects.filter(idea_post_id__in=project_ids).select_related('idea_post', 'team')
+    )
+    team_ids = [app.team_id for app in team_apps]
+
+    members_by_team_id = defaultdict(list)
+    if team_ids:
+        for member in TeamMember.objects.filter(team_id__in=team_ids).select_related('user', 'user__profile'):
+            members_by_team_id[member.team_id].append(member)
+
+    left_by_project_team = defaultdict(list)
+    if team_ids:
+        left_members = TeamApplicationLeftMember.objects.filter(
+            idea_post_id__in=project_ids,
+            team_id__in=team_ids,
+        ).select_related('user', 'user__profile')
+        for left in left_members:
+            left_by_project_team[(left.idea_post_id, left.team_id)].append(left)
+
+    individual_by_project_id = defaultdict(list)
+    for app in individual_apps:
+        individual_by_project_id[app.idea_post_id].append(app)
+
+    team_by_project_id = defaultdict(list)
+    for app in team_apps:
+        team_by_project_id[app.idea_post_id].append(app)
+
     projects = []
     all_registrations = []
 
-    for idea in projects_qs:
-        ind_pending = IdeaApplication.objects.filter(idea_post=idea, status='pending').count()
-        ind_accepted = IdeaApplication.objects.filter(idea_post=idea, status='accepted').count()
-        ind_confirmed = IdeaApplication.objects.filter(idea_post=idea, status='confirmed').count()
-        ind_rejected = IdeaApplication.objects.filter(idea_post=idea, status='rejected').count()
-        ind_withdrawn = IdeaApplication.objects.filter(idea_post=idea, status='withdrawn').count()
-        team_pending = TeamApplication.objects.filter(idea_post=idea, status='pending').count()
-        team_accepted = TeamApplication.objects.filter(idea_post=idea, status='accepted').count()
-        team_confirmed = TeamApplication.objects.filter(idea_post=idea, status='confirmed').count()
-        team_rejected = TeamApplication.objects.filter(idea_post=idea, status='rejected').count()
-        team_withdrawn = TeamApplication.objects.filter(idea_post=idea, status='withdrawn').count()
+    for idea in projects_list:
+        ind_pending = individual_counts[idea.id].get('pending', 0)
+        ind_accepted = individual_counts[idea.id].get('accepted', 0)
+        ind_confirmed = individual_counts[idea.id].get('confirmed', 0)
+        ind_rejected = individual_counts[idea.id].get('rejected', 0)
+        ind_withdrawn = individual_counts[idea.id].get('withdrawn', 0)
+        team_pending = team_counts[idea.id].get('pending', 0)
+        team_accepted = team_counts[idea.id].get('accepted', 0)
+        team_confirmed = team_counts[idea.id].get('confirmed', 0)
+        team_rejected = team_counts[idea.id].get('rejected', 0)
+        team_withdrawn = team_counts[idea.id].get('withdrawn', 0)
 
-        projects.append({
-            'id': idea.id,
+        project_payload = dict(serialized_projects_by_id.get(idea.id, {}))
+        project_payload.update({
             'name': idea.nume or '',
+            'status_label': _registration_project_status_label(idea),
+            'enable_disable': bool(getattr(idea, 'enable_disable', False)),
+            'isPending': bool(getattr(idea, 'isPending', False)),
+            'revision_requested': bool(getattr(idea, 'revision_requested', False)),
+            'can_moderate_post': _can_moderate_call_project(request.user, idea),
+            'can_edit_post': _can_edit_registration_project(request.user, idea),
             'confirmed_people': idea.nr_de_utilizatori or 0,
             'max_people': idea.nr_max_de_utilizatori or 0,
             'individual_pending': ind_pending,
@@ -1845,25 +1971,25 @@ def initiator_registrations(request):
             'total_rejected': ind_rejected + team_rejected,
             'total_withdrawn': ind_withdrawn + team_withdrawn,
         })
+        projects.append(project_payload)
 
-        include_academic = _idea_has_parent_call(idea)
-        for app in IdeaApplication.objects.filter(idea_post=idea).select_related('user', 'user__profile'):
+        include_academic = include_academic_by_project_id.get(idea.id, False)
+        for app in individual_by_project_id.get(idea.id, []):
             row = _participant_row(app.user, include_academic, 'individual', None, app.status, idea=idea)
             row['project_id'] = idea.id
             row['project_name'] = idea.nume or ''
             row['user_id'] = app.user_id
             row['team_id'] = None
             all_registrations.append(row)
-        for team_app in TeamApplication.objects.filter(idea_post=idea).select_related('team'):
-            members = TeamMember.objects.filter(team=team_app.team).select_related('user', 'user__profile')
-            for m in members:
-                row = _participant_row(m.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea)
+        for team_app in team_by_project_id.get(idea.id, []):
+            for member in members_by_team_id.get(team_app.team_id, []):
+                row = _participant_row(member.user, include_academic, 'team', team_app.team.name, team_app.status, idea=idea)
                 row['project_id'] = idea.id
                 row['project_name'] = idea.nume or ''
-                row['user_id'] = m.user_id
+                row['user_id'] = member.user_id
                 row['team_id'] = team_app.team_id
                 all_registrations.append(row)
-            for left in TeamApplicationLeftMember.objects.filter(idea_post=idea, team=team_app.team).select_related('user', 'user__profile'):
+            for left in left_by_project_team.get((idea.id, team_app.team_id), []):
                 row = _participant_row(left.user, include_academic, 'team', team_app.team.name, 'Left team', idea=idea)
                 row['project_id'] = idea.id
                 row['project_name'] = idea.nume or ''
@@ -1871,8 +1997,8 @@ def initiator_registrations(request):
                 row['team_id'] = left.team_id
                 all_registrations.append(row)
 
-    total_individual_applications = IdeaApplication.objects.filter(idea_post__in=projects_qs).count()
-    total_team_applications = TeamApplication.objects.filter(idea_post__in=projects_qs).count()
+    total_individual_applications = len(individual_apps)
+    total_team_applications = len(team_apps)
 
     return Response({
         'projects': projects,
@@ -1918,7 +2044,7 @@ def initiator_registrations_export(request):
         from django.contrib.auth.models import User as AuthUser
         target_user = AuthUser.objects.filter(id=view_as_id).first()
 
-    projects_qs = _initiator_published_posts(request, target_user=target_user)
+    projects_qs = _initiator_managed_posts(request, target_user=target_user)
     application_type = (request.GET.get('application_type') or 'all').strip().lower()
     if application_type not in _VALID_APPLICATION_TYPES:
         application_type = 'all'
@@ -2079,3 +2205,424 @@ def collective_projects_export(request):
     response = HttpResponse(buffer.getvalue(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     response['Content-Disposition'] = 'attachment; filename="collective_projects_participants.xlsx"'
     return response
+
+
+def _can_manage_forms(user):
+    return user_has_any_permission(user, {'manage_calls', 'create_calls'})
+
+
+def _can_view_form_results_for_call(user, call):
+    if user_has_permission(user, 'manage_calls'):
+        return True
+    return bool(call and getattr(call, 'owner_id', None) == getattr(user, 'id', None))
+
+
+def _normalize_template_schema(raw_schema):
+    if isinstance(raw_schema, str):
+        try:
+            raw_schema = json.loads(raw_schema)
+        except (TypeError, ValueError):
+            return None
+    if not isinstance(raw_schema, list):
+        return None
+
+    out = []
+    seen = set()
+    for idx, item in enumerate(raw_schema):
+        if not isinstance(item, dict):
+            continue
+        qid = str(item.get('id') or f'q_{idx + 1}').strip()
+        label = str(item.get('label') or '').strip()
+        qtype = str(item.get('type') or 'text').strip().lower()
+        required = bool(item.get('required', False))
+        options = item.get('options') if isinstance(item.get('options'), list) else []
+        options = [str(opt).strip() for opt in options if str(opt).strip()]
+        if not label or qid in seen:
+            continue
+        seen.add(qid)
+        if qtype not in {'text', 'textarea', 'single_choice', 'multiple_choice', 'number', 'rating', 'boolean'}:
+            qtype = 'text'
+        out.append({
+            'id': qid,
+            'label': label,
+            'type': qtype,
+            'required': required,
+            'options': options,
+        })
+    return out
+
+
+def _serialize_form_template(template):
+    return {
+        'id': template.id,
+        'title': template.title,
+        'description': template.description,
+        'schema': template.schema,
+        'created_at': template.created_at,
+        'updated_at': template.updated_at,
+    }
+
+
+@api_view(['GET', 'POST'])
+@permission_classes([IsAuthenticated])
+def form_templates(request):
+    if not _can_manage_forms(request.user):
+        return Response({'error': 'You do not have permission to manage form templates.'}, status=403)
+
+    if request.method == 'GET':
+        templates = FormTemplate.objects.all().order_by('title', '-updated_at')
+        return Response([_serialize_form_template(template) for template in templates])
+
+    title = (request.data.get('title') or '').strip()
+    description = (request.data.get('description') or '').strip()
+    schema = _normalize_template_schema(request.data.get('schema'))
+
+    if not title:
+        return Response({'error': 'Template title is required.'}, status=400)
+    if schema is None:
+        return Response({'error': 'Template schema must be a list of questions.'}, status=400)
+    if not schema:
+        return Response({'error': 'Template schema must contain at least one valid question.'}, status=400)
+
+    template = FormTemplate.objects.create(
+        title=title,
+        description=description,
+        schema=schema,
+        created_by=request.user,
+        updated_by=request.user,
+    )
+    return Response(_serialize_form_template(template), status=201)
+
+
+@api_view(['PUT', 'DELETE'])
+@permission_classes([IsAuthenticated])
+def form_template_detail(request, template_id):
+    if not _can_manage_forms(request.user):
+        return Response({'error': 'You do not have permission to manage form templates.'}, status=403)
+
+    template = get_object_or_404(FormTemplate, id=template_id)
+    if request.method == 'DELETE':
+        template.delete()
+        return Response(status=204)
+
+    if 'title' in request.data:
+        title = str(request.data.get('title') or '').strip()
+        if not title:
+            return Response({'error': 'Template title is required.'}, status=400)
+        template.title = title
+    if 'description' in request.data:
+        template.description = str(request.data.get('description') or '').strip()
+    if 'schema' in request.data:
+        schema = _normalize_template_schema(request.data.get('schema'))
+        if schema is None:
+            return Response({'error': 'Template schema must be a list of questions.'}, status=400)
+        if not schema:
+            return Response({'error': 'Template schema must contain at least one valid question.'}, status=400)
+        template.schema = schema
+
+    template.updated_by = request.user
+    template.save()
+    return Response(_serialize_form_template(template))
+
+
+def _call_form_summary(call):
+    dispatches = CallFormDispatch.objects.filter(call=call)
+    total_sent = dispatches.exclude(sent_at__isnull=True).count()
+    total_submitted = dispatches.exclude(submitted_at__isnull=True).count()
+    return {
+        'call_id': call.id,
+        'call_name': call.name,
+        'call_slug': call.slug,
+        'template_id': call.call_form_template_id,
+        'template_title': call.call_form_template.title if call.call_form_template else None,
+        'release_at': call.call_form_release_at,
+        'dispatched_at': call.call_form_dispatched_at,
+        'sent_count': total_sent,
+        'submitted_count': total_submitted,
+    }
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def call_forms_overview(request):
+    if not user_has_any_permission(request.user, {'view_admin_calls', 'create_calls', 'manage_calls'}):
+        return Response({'error': 'You do not have permission to view call forms.'}, status=403)
+
+    calls = Call.objects.filter(call_form_template__isnull=False).select_related('call_form_template', 'owner').order_by('order', 'name')
+    if not user_has_permission(request.user, 'manage_calls'):
+        calls = calls.filter(owner=request.user)
+    return Response([_call_form_summary(call) for call in calls])
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def call_form_results(request, call_id):
+    call = get_object_or_404(Call.objects.select_related('call_form_template'), id=call_id)
+    if not _can_view_form_results_for_call(request.user, call):
+        return Response({'error': 'You do not have permission to view these form results.'}, status=403)
+    if not call.call_form_template:
+        return Response({'error': 'No form template configured for this call.'}, status=400)
+
+    dispatches = CallFormDispatch.objects.filter(call=call).select_related('recipient').order_by('-submitted_at', '-sent_at')
+    rows = []
+    for dispatch in dispatches:
+        rows.append({
+            'dispatch_id': dispatch.id,
+            'recipient_id': dispatch.recipient_id,
+            'recipient_username': dispatch.recipient.username,
+            'recipient_email': dispatch.recipient.email,
+            'recipient_role': dispatch.recipient_role,
+            'sent_at': dispatch.sent_at,
+            'submitted_at': dispatch.submitted_at,
+            'answers': dispatch.answers or {},
+        })
+
+    return Response({
+        'call': _call_form_summary(call),
+        'template': _serialize_form_template(call.call_form_template),
+        'results': rows,
+    })
+
+
+def _build_form_results_ecsv(call, template, dispatches):
+    questions = template.schema if isinstance(template.schema, list) else []
+    question_ids = [str(q.get('id')) for q in questions if isinstance(q, dict) and q.get('id')]
+    question_labels = {str(q.get('id')): str(q.get('label') or q.get('id')) for q in questions if isinstance(q, dict) and q.get('id')}
+
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="call_{call.id}_form_results.ecsv"'
+    writer = csv.writer(response)
+    writer.writerow(['recipient_username', 'recipient_email', 'recipient_role', 'sent_at', 'submitted_at'] + [question_labels[qid] for qid in question_ids])
+
+    for dispatch in dispatches:
+        answers = dispatch.answers or {}
+        row = [
+            dispatch.recipient.username,
+            dispatch.recipient.email,
+            dispatch.recipient_role,
+            dispatch.sent_at.isoformat() if dispatch.sent_at else '',
+            dispatch.submitted_at.isoformat() if dispatch.submitted_at else '',
+        ]
+        for qid in question_ids:
+            value = answers.get(qid, '')
+            if isinstance(value, list):
+                value = '|'.join(str(v) for v in value)
+            elif isinstance(value, dict):
+                value = json.dumps(value, ensure_ascii=False)
+            row.append(value)
+        writer.writerow(row)
+    return response
+
+
+def _build_form_results_stats(call, template, dispatches):
+    questions = template.schema if isinstance(template.schema, list) else []
+    counters = {}
+    numeric = {}
+    for question in questions:
+        if not isinstance(question, dict):
+            continue
+        qid = str(question.get('id') or '').strip()
+        if not qid:
+            continue
+        counters[qid] = {}
+        numeric[qid] = []
+
+    for dispatch in dispatches:
+        answers = dispatch.answers or {}
+        for qid in counters.keys():
+            if qid not in answers:
+                continue
+            value = answers.get(qid)
+            if isinstance(value, list):
+                for item in value:
+                    key = str(item)
+                    counters[qid][key] = counters[qid].get(key, 0) + 1
+            elif isinstance(value, bool):
+                key = 'Yes' if value else 'No'
+                counters[qid][key] = counters[qid].get(key, 0) + 1
+            else:
+                key = str(value)
+                counters[qid][key] = counters[qid].get(key, 0) + 1
+            try:
+                numeric[qid].append(float(value))
+            except (TypeError, ValueError):
+                pass
+
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="call_{call.id}_form_stats.csv"'
+    writer = csv.writer(response)
+    writer.writerow(['question_id', 'question_label', 'metric', 'value'])
+
+    for question in questions:
+        if not isinstance(question, dict):
+            continue
+        qid = str(question.get('id') or '').strip()
+        if not qid:
+            continue
+        qlabel = str(question.get('label') or qid)
+        options_counts = counters.get(qid, {})
+        for key, count in sorted(options_counts.items(), key=lambda item: (-item[1], item[0])):
+            writer.writerow([qid, qlabel, f'count:{key}', count])
+        values = numeric.get(qid, [])
+        if values:
+            avg = sum(values) / len(values)
+            writer.writerow([qid, qlabel, 'numeric_avg', f'{avg:.4f}'])
+            writer.writerow([qid, qlabel, 'numeric_count', len(values)])
+
+    return response
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def call_form_results_ecsv(request, call_id):
+    call = get_object_or_404(Call.objects.select_related('call_form_template'), id=call_id)
+    if not _can_view_form_results_for_call(request.user, call):
+        return Response({'error': 'You do not have permission to export these results.'}, status=403)
+    if not call.call_form_template:
+        return Response({'error': 'No form template configured for this call.'}, status=400)
+    dispatches = CallFormDispatch.objects.filter(call=call, submitted_at__isnull=False).select_related('recipient').order_by('-submitted_at')
+    return _build_form_results_ecsv(call, call.call_form_template, dispatches)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def call_form_results_stats(request, call_id):
+    call = get_object_or_404(Call.objects.select_related('call_form_template'), id=call_id)
+    if not _can_view_form_results_for_call(request.user, call):
+        return Response({'error': 'You do not have permission to export these results.'}, status=403)
+    if not call.call_form_template:
+        return Response({'error': 'No form template configured for this call.'}, status=400)
+    dispatches = CallFormDispatch.objects.filter(call=call, submitted_at__isnull=False).select_related('recipient').order_by('-submitted_at')
+    return _build_form_results_stats(call, call.call_form_template, dispatches)
+
+
+@api_view(['GET', 'POST'])
+def form_access_by_token(request, token):
+    dispatch = get_object_or_404(
+        CallFormDispatch.objects.select_related('call', 'template', 'recipient'),
+        token=token,
+    )
+    if dispatch.template is None:
+        return Response({'error': 'This form invitation is no longer valid.'}, status=410)
+
+    if request.method == 'GET':
+        return Response({
+            'call': {
+                'id': dispatch.call_id,
+                'name': dispatch.call.name,
+            },
+            'recipient': {
+                'username': dispatch.recipient.username,
+                'email': dispatch.recipient.email,
+                'role': dispatch.recipient_role,
+            },
+            'template': _serialize_form_template(dispatch.template),
+            'sent_at': dispatch.sent_at,
+            'submitted_at': dispatch.submitted_at,
+            'already_submitted': bool(dispatch.submitted_at),
+            'answers': dispatch.answers or {},
+        })
+
+    if dispatch.submitted_at:
+        return Response({'error': 'This form was already submitted.'}, status=400)
+
+    answers = request.data.get('answers')
+    if isinstance(answers, str):
+        try:
+            answers = json.loads(answers)
+        except (TypeError, ValueError):
+            answers = None
+    if not isinstance(answers, dict):
+        return Response({'error': 'Answers must be an object keyed by question id.'}, status=400)
+
+    required_missing = []
+    schema = dispatch.template.schema if isinstance(dispatch.template.schema, list) else []
+    for question in schema:
+        if not isinstance(question, dict):
+            continue
+        qid = str(question.get('id') or '').strip()
+        if not qid:
+            continue
+        if question.get('required') and (qid not in answers or answers.get(qid) in (None, '', [])):
+            required_missing.append(qid)
+    if required_missing:
+        return Response({'error': 'Missing required answers.', 'missing_question_ids': required_missing}, status=400)
+
+    dispatch.answers = answers
+    dispatch.submitted_at = timezone.now()
+    dispatch.save(update_fields=['answers', 'submitted_at', 'updated_at'])
+    return Response({'message': 'Form submitted successfully.'})
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def call_form_resend(request, call_id):
+    """Call owner resends the form invitation to one or more recipients.
+
+    Body: { "dispatch_ids": [1, 2, ...] }
+    The call-owner may only target dispatches belonging to their own call.
+    """
+    call = get_object_or_404(Call.objects.select_related('call_form_template'), id=call_id)
+    if not _can_view_form_results_for_call(request.user, call):
+        return Response({'error': 'You do not have permission to resend forms for this call.'}, status=403)
+    if not call.call_form_template:
+        return Response({'error': 'No form template configured for this call.'}, status=400)
+
+    dispatch_ids = request.data.get('dispatch_ids')
+    if not isinstance(dispatch_ids, list) or not dispatch_ids:
+        return Response({'error': 'dispatch_ids must be a non-empty list.'}, status=400)
+
+    dispatches = CallFormDispatch.objects.filter(
+        id__in=dispatch_ids,
+        call=call,
+    ).select_related('recipient', 'template')
+
+    if not dispatches.exists():
+        return Response({'error': 'No matching dispatches found.'}, status=404)
+
+    frontend_public_url = (os.getenv('FRONTEND_PUBLIC_URL') or 'https://makeithappen.e-uvt.ro').rstrip('/')
+    now_dt = timezone.now()
+    sent_count = 0
+
+    for dispatch in dispatches:
+        user = dispatch.recipient
+        if not user or not user.email:
+            continue
+
+        dispatch.sent_at = now_dt
+        dispatch.save(update_fields=['sent_at', 'updated_at'])
+
+        form_url = f"{frontend_public_url}/forms/access/{dispatch.token}"
+        message = (
+            f"A reminder: you have a feedback form to complete for the call '{call.name}'. "
+            f"Please submit your response here: {form_url}"
+        )
+        Notification.objects.create(user=user, message=message)
+
+        try:
+            from authmain.email_template import make_email_html, get_email_display_name, EMAIL_CLOSING
+            from django.core.mail import EmailMessage as DjangoEmailMessage
+            reply_to = getattr(settings, 'REPLY_TO_EMAILS', None)
+            extra = {'Reply-To': ', '.join(reply_to)} if reply_to else {}
+            name = get_email_display_name(user)
+            body = make_email_html(
+                f"Hello {name},\n\n"
+                f"This is a reminder to complete the feedback form for the call '{call.name}'.\n"
+                f"Open the form here: {form_url}\n\n"
+                f"{EMAIL_CLOSING}",
+                footer_text=f"Call form reminder - {call.name}",
+            )
+            email = DjangoEmailMessage(
+                subject=f"Reminder: form for call '{call.name}'",
+                body=body,
+                from_email=settings.DEFAULT_FROM_EMAIL,
+                to=[user.email],
+                headers=extra,
+            )
+            email.content_subtype = 'html'
+            email.send(fail_silently=True)
+            sent_count += 1
+        except Exception as e:
+            print(f"[Forms] Resend error for {user.username}: {e}")
+
+    return Response({'message': f'Resent form to {sent_count} recipient(s).', 'sent_count': sent_count})

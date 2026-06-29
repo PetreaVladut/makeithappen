@@ -52,12 +52,22 @@ class IdeaPost(models.Model):
         related_name='projects',
         help_text='Call this project belongs to; null = Uncategorized'
     )
+    selected_learning_outcomes = JSONField(blank=True, null=True, default=list)  # list of {uri,label} chosen from parent call pool
+    revision_requested = models.BooleanField(default=False)  # Call owner edited & sent the challenge back for re-approval
+    revision_note = models.TextField(blank=True, null=True)  # Optional suggestion note from the call owner when sending back
+    revision_metadata = JSONField(blank=True, null=True, default=dict)  # Structured revision payload for initiator review/highlights
     created_at = models.DateTimeField(auto_now_add=True)
     last_edited_at = models.DateTimeField(blank=True, null=True)  # Track last edit (display); rate limit 3/24h via cache
 
 
     def clean(self):
         today = now().date()
+        # Coerce string dates to date objects when clean() is called before Django field conversion (e.g. via objects.create())
+        from django.utils.dateparse import parse_date
+        if isinstance(self.data_inceput, str):
+            self.data_inceput = parse_date(self.data_inceput)
+        if isinstance(self.data_final, str):
+            self.data_final = parse_date(self.data_final)
         # Start date cannot be in the past when creating; when updating, allow keeping existing date, reject if changed to past
         if self.data_inceput < today:
             if not self.pk:
@@ -124,6 +134,7 @@ class Call(models.Model):
     description = models.TextField(blank=True, default='', help_text="Description of this call")
     logo = models.FileField(upload_to='call_logos/', null=True, blank=True)
     learning_outcomes = models.TextField(blank=True, default='', help_text="Optional learning outcomes for this call")
+    learning_outcomes_pool = JSONField(default=list, blank=True, help_text="List of ESCO outcomes available for projects in this call")
     owner = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -202,6 +213,17 @@ class Call(models.Model):
         blank=True,
         help_text="Maximum number of members in a team to apply (required if team_size_restrictions is True; must be > min_team_size)"
     )
+
+    # Optional participant/initiator feedback form dispatched by email at release date.
+    call_form_template = models.ForeignKey(
+        'applications.FormTemplate',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='calls',
+    )
+    call_form_release_at = models.DateTimeField(null=True, blank=True)
+    call_form_dispatched_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ['order', 'name']

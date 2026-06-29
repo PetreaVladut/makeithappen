@@ -18,7 +18,8 @@ export const VIEW_TEAM_WORKSPACE_PERMISSION = 'view_team_workspace';
 export const getMenuItemsForRole = (role = "", isUvtStudent = false, permissions = []) => {
     const canViewDashboardHomeStudent = permissions.includes(VIEW_DASHBOARD_HOME_STUDENT_PERMISSION);
     const canApplyToProjects = permissions.includes(APPLY_TO_PROJECTS_PERMISSION);
-    const canViewTeamWorkspace = permissions.includes(VIEW_TEAM_WORKSPACE_PERMISSION);
+    const canViewTeamWorkspace = permissions.includes(VIEW_TEAM_WORKSPACE_PERMISSION) && role !== 'initiator' && role !== 'call_owner';
+    const canUseApplicationPanels = canApplyToProjects && !['initiator', 'admin', 'sub_admin'].includes(role);
     const base = canViewDashboardHomeStudent ? [
         { text: "Home", icon: HomeIcon, path: "/dashboard" },
     ] : [];
@@ -34,7 +35,7 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false, permissions
     ] : [];
 
     const student = [
-        ...(canApplyToProjects ? [
+        ...(canUseApplicationPanels ? [
             { text: "Applied", icon: WorkspacesIcon, path: "/applied-projects" },
             { text: "Accepted", icon: CheckCircleIcon, path: "/accepted-projects" },
             { text: "Rejected", icon: CancelIcon, path: "/rejected-projects" },
@@ -44,8 +45,7 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false, permissions
 
 
     const initiator = [
-        { text: "My Ideas", icon: EmojiObjectsIcon, path: "/my-ideas" },
-        { text: "Registrations", icon: AssignmentIcon, path: "/registrations" },
+        { text: "Action center", icon: DashboardIcon, path: "/action-center" },
     ];
 
     const initiatorNoRegistrations = [
@@ -54,20 +54,18 @@ export const getMenuItemsForRole = (role = "", isUvtStudent = false, permissions
 
     const callOwner = [
         ...(canCreateCall ? [{ text: "My Calls", icon: CampaignIcon, path: "/my-calls" }] : []),
-        ...(canViewRegistrations ? [{ text: "Registrations", icon: AssignmentIcon, path: "/registrations" }] : []),
+        ...(canViewRegistrations ? [{ text: "Action center", icon: DashboardIcon, path: "/action-center" }] : []),
         ...(canAccessAdminPanel ? [{ text: "Advanced Dashboard", icon: InsightsIcon, path: "/dashboard/admin" }] : []),
     ];
 
-    const callOwnerWorkspace = [
-        ...(canViewTeamWorkspace ? [{ text: "Team", icon: WorkspacesIcon, path: "/team" }] : []),
-    ];
+    const callOwnerWorkspace = [];
 
     const adminOnly = [
         { text: "Advanced Dashboard", icon: InsightsIcon, path: "/dashboard/admin" },
     ];
 
     if (role === "admin" || role === "sub_admin") {
-        return [...base, ...uvtMenu, ...adminOnly, ...student, ...initiator];
+        return [...base, ...uvtMenu, ...adminOnly, ...initiator];
     }
 
     if (role === "student") {

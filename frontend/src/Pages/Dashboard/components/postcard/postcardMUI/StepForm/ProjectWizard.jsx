@@ -44,6 +44,7 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
         leadershipAcknowledged: false,
         initiatorResources: [],
         universityResources: [],
+        selected_learning_outcomes: [],
         ...(initialData || {}),
     });
     const [errors, setErrors] = useState({});
@@ -150,13 +151,9 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
             }
             if (hasPartialLeadershipResources(formData.initiatorResources)) {
                 newErrors.initiatorResources = "Complete or remove each initiator resource entry.";
-            } else if (initiatorResources.length === 0) {
-                newErrors.initiatorResources = "Add at least one resource you will employ to deliver this challenge.";
             }
             if (hasPartialLeadershipResources(formData.universityResources)) {
                 newErrors.universityResources = "Complete or remove each university resource request.";
-            } else if (universityResources.length === 0) {
-                newErrors.universityResources = "Add at least one resource you require from the university side.";
             }
         }
 
@@ -165,11 +162,24 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
                 ? uvtCategories.find(c => c.slug === formData.uvt_category || String(c.id) === String(formData.uvt_category))
                 : null;
             const mode = catSettings?.application_mode || 'both';
+            const categoryMin = Number(catSettings?.min_team_size);
+            const hasCategoryMin = Boolean(
+                catSettings?.team_size_restrictions
+                && Number.isInteger(categoryMin)
+                && categoryMin > 0
+            );
+            const minimumParticipants = (formData.userRole === 'initiator' && hasCategoryMin)
+                ? categoryMin
+                : (mode === 'team_only' ? 2 : 1);
             const teamSize = Number.isInteger(formData.teamSize) ? formData.teamSize : 0;
-            if (mode === 'team_only' && teamSize < 2) {
-                newErrors.teamSize = "This category allows only team applications (minimum 2 participants).";
-            } else if (!Number.isInteger(formData.teamSize) || formData.teamSize < 1) {
-                newErrors.teamSize = "Number of participants must be at least 1.";
+            if (!Number.isInteger(formData.teamSize) || teamSize < minimumParticipants) {
+                if (formData.userRole === 'initiator' && hasCategoryMin) {
+                    newErrors.teamSize = `For this call, initiator challenges require at least ${minimumParticipants} participants.`;
+                } else if (mode === 'team_only') {
+                    newErrors.teamSize = `This category allows only team applications (minimum ${minimumParticipants} participants).`;
+                } else {
+                    newErrors.teamSize = `Number of participants must be at least ${minimumParticipants}.`;
+                }
             }
         }
 
@@ -192,6 +202,23 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
                 const hasDocuments = formData.documents && formData.documents.length > 0;
                 const initiatorResources = getCompletedLeadershipResources(formData.initiatorResources);
                 const universityResources = getCompletedLeadershipResources(formData.universityResources);
+                const catSettings = hasSelectedParentCall
+                    ? uvtCategories.find(c => c.slug === formData.uvt_category || String(c.id) === String(formData.uvt_category))
+                    : null;
+                const mode = catSettings?.application_mode || 'both';
+                const categoryMin = Number(catSettings?.min_team_size);
+                const hasCategoryMin = Boolean(
+                    catSettings?.team_size_restrictions
+                    && Number.isInteger(categoryMin)
+                    && categoryMin > 0
+                );
+                const minimumParticipants = (formData.userRole === 'initiator' && hasCategoryMin)
+                    ? categoryMin
+                    : (mode === 'team_only' ? 2 : 1);
+                const rawTeamSize = parseInt(formData.teamSize, 10);
+                const normalizedTeamSize = Number.isInteger(rawTeamSize)
+                    ? Math.max(rawTeamSize, minimumParticipants)
+                    : minimumParticipants;
 
                 let payload;
                 if (hasDocuments) {
@@ -201,7 +228,7 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
                     payload.append("descriere", formData.description);
                     payload.append("data_inceput", formData.startDate);
                     payload.append("data_final", formData.endDate);
-                    payload.append("nr_max_de_utilizatori", parseInt(formData.teamSize, 10));
+                    payload.append("nr_max_de_utilizatori", normalizedTeamSize);
 
                     if (formData.application_questions) {
                         payload.append("application_questions", JSON.stringify(formData.application_questions));
@@ -223,6 +250,7 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
                         payload.append("uvt_restrictions", JSON.stringify(formData.uvt_restrictions));
                     }
                     payload.append("uvt_category", formData.uvt_category || "");
+                    payload.append("selected_learning_outcomes", JSON.stringify(formData.selected_learning_outcomes || []));
 
                     // Include posted_on_behalf_of for delegate or admin when selected
                     if (Array.isArray(formData.permissions) && formData.permissions.includes('post_on_behalf') && formData.posted_on_behalf_of) {
@@ -240,7 +268,7 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
                         descriere: formData.description,
                         data_inceput: formData.startDate,
                         data_final: formData.endDate,
-                        nr_max_de_utilizatori: parseInt(formData.teamSize, 10),
+                        nr_max_de_utilizatori: normalizedTeamSize,
                         application_questions: formData.application_questions || [],
                         team_application_questions: formData.team_application_questions || [],
                         milestones: formData.milestones || [],
@@ -250,6 +278,7 @@ const ProjectWizard = ({ onSubmit, onPreview, initialData }) => {
                         university_resources: universityResources,
                         uvt_restrictions: formData.uvt_category ? (formData.uvt_restrictions || []) : [],
                         uvt_category: formData.uvt_category || null,
+                        selected_learning_outcomes: formData.selected_learning_outcomes || [],
                     };
 
                     // Include posted_on_behalf_of for delegate or admin when selected

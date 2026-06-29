@@ -10,7 +10,13 @@ import {
     ListItemButton,
     ListItemIcon,
     ListItemText,
-    Paper
+    Paper,
+    Dialog,
+    DialogTitle,
+    DialogContent,
+    DialogActions,
+    TextField,
+    MenuItem
 } from "@mui/material";
 import SaveIcon from "@mui/icons-material/Save";
 import InfoIcon from "@mui/icons-material/Info";
@@ -30,7 +36,7 @@ import StepQuestions from "./StepQuestions.jsx";
 import StepFacultyRestrictions from "./StepFacultyRestrictions.jsx";
 import StepLeadershipResources from "./StepLeadershipResources.jsx";
 import PreviewDialog from "../PreviewDialog.jsx";
-import { fetchIndustries, fetchUserInfo, updatePost, fetchUvtCategories } from "../Services/api";
+import { fetchIndustries, fetchUserInfo, updatePost, fetchUvtCategories, requestPostRevision } from "../Services/api";
 import { isValidEmail } from "../utils/validation";
 import { getCompletedLeadershipResources, hasPartialLeadershipResources, normalizeLeadershipResources } from "../utils/leadershipResources.js";
 
@@ -42,7 +48,7 @@ const STEP_QUESTIONS = { label: "Questions", icon: <HelpIcon /> };
 const STEP_TEAM = { label: "Team & Final", icon: <GroupIcon /> };
 const STEP_FINAL = { label: "Final", icon: <GroupIcon /> };
 
-const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = false }) => {
+const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = false, revisionMode = false }) => {
     const [currentStep, setCurrentStep] = useState(0);
     const [formData, setFormData] = useState({
         industries: [],
@@ -63,6 +69,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
         universityResources: [],
         uvt_restrictions: [],
         uvt_category: null,
+        selected_learning_outcomes: [],
     });
     const [errors, setErrors] = useState({});
     const [backendErrors, setBackendErrors] = useState(null);
@@ -70,6 +77,8 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
     const [isPreviewOpen, setIsPreviewOpen] = useState(false);
     const [previewData, setPreviewData] = useState(null);
     const [uvtCategories, setUvtCategories] = useState([]);
+    const [noteDialogOpen, setNoteDialogOpen] = useState(false);
+    const [revisionSuggestion, setRevisionSuggestion] = useState("");
     const previewDocUrlsRef = useRef([]);
     const stepContentRef = useRef(null);
 
@@ -167,6 +176,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                 documents: existingDocs,
                 uvt_restrictions,
                 uvt_category: (project.uvt_category_details && project.uvt_category_details.slug) || (project.uvt_category && typeof project.uvt_category === 'object' && project.uvt_category.slug) || (typeof project.uvt_category === 'number' ? null : project.uvt_category) || null,
+                selected_learning_outcomes: Array.isArray(project.selected_learning_outcomes) ? project.selected_learning_outcomes : [],
             }));
         }
     }, [project, formData.industries]);
@@ -295,6 +305,7 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                     payload.append("uvt_restrictions", JSON.stringify([]));
                 }
                 payload.append("uvt_category", formData.uvt_category || "");
+                payload.append("selected_learning_outcomes", JSON.stringify(formData.selected_learning_outcomes || []));
 
                 if (hasDocumentsToRemove) {
                     payload.append("documents_to_remove", JSON.stringify(documents_to_remove));
@@ -320,13 +331,25 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                     university_resources: universityResources,
                     uvt_restrictions: formData.uvt_category ? (formData.uvt_restrictions || []) : [],
                     uvt_category: formData.uvt_category || null,
+                    selected_learning_outcomes: formData.selected_learning_outcomes || [],
                 };
                 if (hasDocumentsToRemove) {
                     payload.documents_to_remove = documents_to_remove;
                 }
             }
 
-            const updated = await updatePost(project.id, payload, { skipNotifications: silentEdit || undefined });
+            let updated;
+            if (revisionMode) {
+                const formattedRevisionNote = revisionSuggestion.trim();
+                if (payload instanceof FormData) {
+                    payload.append("revision_note", formattedRevisionNote);
+                } else {
+                    payload = { ...payload, revision_note: formattedRevisionNote };
+                }
+                updated = await requestPostRevision(project.id, payload);
+            } else {
+                updated = await updatePost(project.id, payload, { skipNotifications: silentEdit || undefined });
+            }
             if (onUpdateSuccess) {
                 onUpdateSuccess(updated);
             }
@@ -540,17 +563,59 @@ const EditProjectWizard = ({ project, onClose, onUpdateSuccess, silentEdit = fal
                     </Button>
                     <Button
                         variant="contained"
-                        onClick={handleSave}
+                        onClick={revisionMode ? () => setNoteDialogOpen(true) : handleSave}
                         fullWidth={isMobile}
                         sx={{ ...getSaveButtonStyle(), ...(isMobile ? { minHeight: 48 } : {}) }}
                         startIcon={isSaving ? <CircularProgress size={20} color="inherit" /> : <SaveIcon />}
                         disabled={isSaving}
                     >
-                        {isSaving ? "Saving..." : "Save Changes"}
+                        {isSaving
+                            ? (revisionMode ? "Sending..." : "Saving...")
+                            : (revisionMode ? "Send back to challenger" : "Save Changes")}
                     </Button>
                 </Box>
 
             </Box>
+
+            <Dialog
+                open={noteDialogOpen}
+                onClose={() => { if (!isSaving) setNoteDialogOpen(false); }}
+                maxWidth="sm"
+                fullWidth
+            >
+                <DialogTitle>Send challenge back for revision</DialogTitle>
+                <DialogContent>
+                    <Typography variant="body2" sx={{ mb: 2 }}>
+                        Your edits will be applied and the challenge will be returned to the challenger
+                        for re-approval. Add the comment you want them to see alongside the highlighted edits.
+                    </Typography>
+                    <TextField
+                        autoFocus
+                        fullWidth
+                        multiline
+                        minRows={4}
+                        label="Comment and mentions"
+                        helperText="Use @username mentions if you want to call attention to a specific reviewer or initiator detail."
+                        placeholder="e.g. @initiator-user I tightened the description and deadlines. Please keep these edits and update the contact section before resubmitting."
+                        value={revisionSuggestion}
+                        onChange={(e) => setRevisionSuggestion(e.target.value)}
+                        disabled={isSaving}
+                    />
+                </DialogContent>
+                <DialogActions>
+                    <Button onClick={() => setNoteDialogOpen(false)} disabled={isSaving}>
+                        Cancel
+                    </Button>
+                    <Button
+                        variant="contained"
+                        onClick={async () => { setNoteDialogOpen(false); await handleSave(); }}
+                        disabled={isSaving || !revisionSuggestion.trim()}
+                        startIcon={isSaving ? <CircularProgress size={18} color="inherit" /> : null}
+                    >
+                        {isSaving ? "Sending..." : "Send back"}
+                    </Button>
+                </DialogActions>
+            </Dialog>
 
             <PreviewDialog
                 open={isPreviewOpen}

@@ -10,6 +10,7 @@ import CalendarTodayRoundedIcon from '@mui/icons-material/CalendarTodayRounded';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { DatePicker } from '@mui/x-date-pickers/DatePicker';
+import { StaticDatePicker } from '@mui/x-date-pickers/StaticDatePicker';
 import { PickersDay } from '@mui/x-date-pickers/PickersDay';
 import { createTheme, ThemeProvider } from '@mui/material/styles';
 
@@ -39,7 +40,44 @@ const getStatusLabel = (status) => {
 
 // Custom theme for DatePicker
 const calendarTheme = createTheme({
+  palette: {
+    mode: 'dark',
+    background: {
+      default: '#1e2a3a',
+      paper: '#1e2a3a',
+    },
+    text: {
+      primary: '#fff',
+      secondary: 'rgba(255,255,255,0.7)',
+    },
+  },
   components: {
+    MuiPickersLayout: {
+      styleOverrides: {
+        root: {
+          backgroundColor: '#1e2a3a',
+          color: '#fff',
+        },
+        contentWrapper: {
+          backgroundColor: '#1e2a3a',
+        },
+      },
+    },
+    MuiDateCalendar: {
+      styleOverrides: {
+        root: {
+          backgroundColor: '#1e2a3a',
+        },
+      },
+    },
+    MuiPickersToolbar: {
+      styleOverrides: {
+        root: {
+          backgroundColor: '#1e2a3a',
+          color: '#fff',
+        },
+      },
+    },
     MuiPickersPopper: {
       styleOverrides: {
         paper: {
@@ -319,7 +357,7 @@ MilestoneDay.propTypes = {
   outsideCurrentMonth: PropTypes.bool,
 };
 
-export default function CustomDatePicker({ milestones = [] }) {
+export default function CustomDatePicker({ milestones = [], inline = false }) {
   const [value, setValue] = React.useState(dayjs());
   const [open, setOpen] = React.useState(false);
   const milestonesByDate = React.useMemo(() => {
@@ -342,28 +380,91 @@ export default function CustomDatePicker({ milestones = [] }) {
   return (
     <ThemeProvider theme={calendarTheme}>
       <LocalizationProvider dateAdapter={AdapterDayjs}>
-        <DatePicker
-          value={value}
-          label={value ? value.format('MMM DD, YYYY') : ''}
-          onChange={(newValue) => setValue(newValue)}
-          slots={{ field: ButtonField, day: MilestoneDay }}
-          slotProps={{
-            field: { setOpen },
-            day: { milestonesByDate },
-            nextIconButton: { size: 'small' },
-            previousIconButton: { size: 'small' },
-          }}
-          open={open}
-          onClose={() => setOpen(false)}
-          onOpen={() => setOpen(true)}
-          views={['day', 'month', 'year']}
-        />
+        {inline ? (
+          <StaticDatePicker
+            displayStaticWrapperAs="desktop"
+            value={value}
+            onChange={(newValue) => setValue(newValue)}
+            slots={{ day: MilestoneDay }}
+            slotProps={{
+              day: { milestonesByDate },
+              nextIconButton: { size: 'small' },
+              previousIconButton: { size: 'small' },
+              actionBar: { actions: [] },
+            }}
+            views={['day', 'month', 'year']}
+            sx={{
+              width: '100%',
+              '& .MuiPickersLayout-root': {
+                backgroundColor: '#1e2a3a',
+                color: '#fff',
+                border: '1px solid rgba(255,255,255,0.2)',
+                borderRadius: '12px',
+                boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+                minWidth: 0,
+              },
+              '& .MuiPickersLayout-contentWrapper': {
+                backgroundColor: '#1e2a3a',
+              },
+              '& .MuiDateCalendar-root': {
+                width: '100%',
+                maxWidth: '100%',
+                backgroundColor: '#1e2a3a',
+              },
+              '& .MuiPickersToolbar-root': {
+                backgroundColor: '#1e2a3a',
+                color: '#fff',
+              },
+              '& .MuiDayCalendar-weekDayLabel': {
+                color: 'rgba(255,255,255,0.6)',
+              },
+              '& .MuiPickersCalendarHeader-label': {
+                color: '#fff',
+                fontWeight: 600,
+              },
+              '& .MuiPickersArrowSwitcher-button': {
+                color: '#fff',
+                backgroundColor: '#3a5a8a',
+                borderRadius: '8px',
+                '&:hover': {
+                  backgroundColor: '#4a6a9a',
+                },
+              },
+              '& .MuiPickersCalendarHeader-switchViewButton': {
+                color: '#fff',
+                backgroundColor: '#3a5a8a',
+                borderRadius: '8px',
+                '&:hover': {
+                  backgroundColor: '#4a6a9a',
+                },
+              },
+            }}
+          />
+        ) : (
+          <DatePicker
+            value={value}
+            label={value ? value.format('MMM DD, YYYY') : ''}
+            onChange={(newValue) => setValue(newValue)}
+            slots={{ field: ButtonField, day: MilestoneDay }}
+            slotProps={{
+              field: { setOpen },
+              day: { milestonesByDate },
+              nextIconButton: { size: 'small' },
+              previousIconButton: { size: 'small' },
+            }}
+            open={open}
+            onClose={() => setOpen(false)}
+            onOpen={() => setOpen(true)}
+            views={['day', 'month', 'year']}
+          />
+        )}
       </LocalizationProvider>
     </ThemeProvider>
   );
 }
 
 CustomDatePicker.propTypes = {
+  inline: PropTypes.bool,
   milestones: PropTypes.arrayOf(PropTypes.shape({
     id: PropTypes.string,
     date: PropTypes.string,

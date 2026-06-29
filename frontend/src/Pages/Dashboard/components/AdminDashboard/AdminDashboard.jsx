@@ -47,6 +47,8 @@ import InstitutionsManagement from './InstitutionsManagement';
 import ReportsManagement from './ReportsManagement';
 import BusinessIcon from '@mui/icons-material/Business';
 import BugReportOutlinedIcon from '@mui/icons-material/BugReportOutlined';
+import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
+import FormTemplatesManagement from './FormTemplatesManagement';
 
 export default function AdminDashboard() {
     const navigate = useNavigate();
@@ -84,6 +86,8 @@ export default function AdminDashboard() {
     const [manageSettingsDialog, setManageSettingsDialog] = useState({ open: false, category: null });
     const [manageSettingsSaving, setManageSettingsSaving] = useState(false);
     const [usersSubTab, setUsersSubTab] = useState(0); // 0 = All users, 1 = Team statistics
+    const [projectsExportLoading, setProjectsExportLoading] = useState(false);
+    const [callsExportLoading, setCallsExportLoading] = useState(false);
 
     const FACULTY_KEYS = Object.keys(UVT_FACULTY_STUDY_YEARS || {});
     const ALL_UVT_VALUE = 'ALL_UVT'; // Category restriction "ALL UVT" = project visible to all UVT students
@@ -414,7 +418,7 @@ export default function AdminDashboard() {
         const cat = manageSettingsDialog.category;
         if (!cat || !cat.id) return;
         // Validate team size restrictions: min < max, both required when enabled
-        if (cat.enable_team_size_restrictions) {
+        if (cat.application_mode === 'team_only' && cat.enable_team_size_restrictions) {
             const minVal = cat.min_team_size !== '' && cat.min_team_size != null ? Number(cat.min_team_size) : null;
             const maxVal = cat.max_team_size !== '' && cat.max_team_size != null ? Number(cat.max_team_size) : null;
             if (minVal == null || maxVal == null) {
@@ -447,9 +451,9 @@ export default function AdminDashboard() {
                 acceptance_deadline_hours: cat.enable_acceptance_deadline && (cat.acceptance_deadline_hours != null && cat.acceptance_deadline_hours !== '') ? Number(cat.acceptance_deadline_hours) : null,
                 max_confirm_acceptance_projects: cat.enable_max_confirm_projects && (cat.max_confirm_acceptance_projects != null && cat.max_confirm_acceptance_projects !== '') ? Number(cat.max_confirm_acceptance_projects) : null,
                 max_applications_per_applicant: cat.enable_max_applications_per_applicant && (cat.max_applications_per_applicant != null && cat.max_applications_per_applicant !== '') ? Number(cat.max_applications_per_applicant) : null,
-                team_size_restrictions: !!cat.enable_team_size_restrictions,
-                min_team_size: cat.enable_team_size_restrictions && (cat.min_team_size !== '' && cat.min_team_size != null) ? Number(cat.min_team_size) : null,
-                max_team_size: cat.enable_team_size_restrictions && (cat.max_team_size !== '' && cat.max_team_size != null) ? Number(cat.max_team_size) : null,
+                team_size_restrictions: cat.application_mode === 'team_only' && !!cat.enable_team_size_restrictions,
+                min_team_size: cat.application_mode === 'team_only' && cat.enable_team_size_restrictions && (cat.min_team_size !== '' && cat.min_team_size != null) ? Number(cat.min_team_size) : null,
+                max_team_size: cat.application_mode === 'team_only' && cat.enable_team_size_restrictions && (cat.max_team_size !== '' && cat.max_team_size != null) ? Number(cat.max_team_size) : null,
             };
             const res = await authFetch(`/posts/uvt-categories/admin/${cat.id}/`, {
                 method: 'PUT',
@@ -613,6 +617,34 @@ export default function AdminDashboard() {
         pdf.save("filtered_projects.pdf");
     };
 
+    const downloadCsvFromEndpoint = async (endpoint, fallbackName, setLoadingState) => {
+        setLoadingState(true);
+        try {
+            const res = await authFetch(endpoint, { method: 'GET' });
+            if (!res.ok) {
+                throw new Error('CSV export failed');
+            }
+            const blob = await res.blob();
+            const contentDisposition = res.headers.get('content-disposition') || '';
+            const filenameMatch = contentDisposition.match(/filename="?([^";]+)"?/i);
+            const filename = filenameMatch?.[1] || fallbackName;
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+            setSnackbar({ open: true, message: `Downloaded ${filename}`, severity: 'success' });
+        } catch (error) {
+            console.error(error);
+            setSnackbar({ open: true, message: 'CSV export failed.', severity: 'error' });
+        } finally {
+            setLoadingState(false);
+        }
+    };
+
     const handleChartFilter = (industryName) => {
         const matchingEntry = Object.entries(industryMap).find(([_, label]) => label === industryName);
         if (matchingEntry) {
@@ -701,6 +733,7 @@ export default function AdminDashboard() {
                     <Tab icon={<BusinessIcon />} iconPosition="start" label="Institutions" />
                     <Tab icon={<BarChart />} iconPosition="start" label="Logs" />
                     <Tab icon={<BugReportOutlinedIcon />} iconPosition="start" label="Reports" />
+                    <Tab icon={<DescriptionOutlinedIcon />} iconPosition="start" label="Forms" />
                 </Tabs>
             </AppBar>
 
@@ -723,9 +756,29 @@ export default function AdminDashboard() {
                             ))}
                         </Box>
                         {!isReadOnlyAdmin && (
-                            <Button variant="contained" startIcon={<AddIcon />} onClick={() => setUvtCategoryDialog({ open: true, name: '', slug: '' })} sx={{ mb: 2 }}>
-                                Add call
-                            </Button>
+                            <Box sx={{ display: 'flex', gap: 1, mb: 2 }}>
+                                <Button variant="contained" startIcon={<AddIcon />} onClick={() => setUvtCategoryDialog({ open: true, name: '', slug: '' })}>
+                                    Add call
+                                </Button>
+                                <Button
+                                    variant="outlined"
+                                    onClick={() => downloadCsvFromEndpoint('/auth/exports/calls.csv', `calls_${Date.now()}.csv`, setCallsExportLoading)}
+                                    disabled={callsExportLoading}
+                                >
+                                    {callsExportLoading ? 'Exporting...' : 'Export Calls CSV'}
+                                </Button>
+                            </Box>
+                        )}
+                        {isReadOnlyAdmin && (
+                            <Box sx={{ mb: 2 }}>
+                                <Button
+                                    variant="outlined"
+                                    onClick={() => downloadCsvFromEndpoint('/auth/exports/calls.csv', `calls_${Date.now()}.csv`, setCallsExportLoading)}
+                                    disabled={callsExportLoading}
+                                >
+                                    {callsExportLoading ? 'Exporting...' : 'Export Calls CSV'}
+                                </Button>
+                            </Box>
                         )}
                         {uvtCategoriesLoading ? (
                             <CircularProgress />
@@ -974,7 +1027,15 @@ export default function AdminDashboard() {
                                                 <RadioGroup
                                                     row
                                                     value={manageSettingsDialog.category.application_mode || 'both'}
-                                                    onChange={(e) => handleManageSettingsChange('application_mode', e.target.value)}
+                                                    onChange={(e) => {
+                                                        const nextMode = e.target.value;
+                                                        handleManageSettingsChange('application_mode', nextMode);
+                                                        if (nextMode !== 'team_only') {
+                                                            handleManageSettingsChange('enable_team_size_restrictions', false);
+                                                            handleManageSettingsChange('min_team_size', '');
+                                                            handleManageSettingsChange('max_team_size', '');
+                                                        }
+                                                    }}
                                                 >
                                                     <FormControlLabel value="both" control={<Radio />} label="Both (individual and team)" />
                                                     <FormControlLabel value="individual_only" control={<Radio />} label="Individual only" />
@@ -996,7 +1057,7 @@ export default function AdminDashboard() {
                                                 </RadioGroup>
                                             </FormControl>
 
-                                            {(manageSettingsDialog.category.application_mode === 'both' || manageSettingsDialog.category.application_mode === 'team_only') && (
+                                            {manageSettingsDialog.category.application_mode === 'team_only' && (
                                                 <>
                                                     <Typography variant="subtitle2" color="primary" sx={{ mt: 2 }}>Team size for applications</Typography>
                                                     <FormControlLabel
@@ -1012,7 +1073,7 @@ export default function AdminDashboard() {
                                                     />
                                                 </>
                                             )}
-                                            {(manageSettingsDialog.category.application_mode === 'both' || manageSettingsDialog.category.application_mode === 'team_only') && manageSettingsDialog.category.enable_team_size_restrictions && (
+                                            {manageSettingsDialog.category.application_mode === 'team_only' && manageSettingsDialog.category.enable_team_size_restrictions && (
                                                 <Box sx={{ pl: 4, mt: 0.5, display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'flex-start' }}>
                                                     <TextField
                                                         size="small"
@@ -1245,6 +1306,8 @@ export default function AdminDashboard() {
                     <LogsView />
                 ) : activeTab === 5 ? (
                     <ReportsManagement isReadOnlyAdmin={isReadOnlyAdmin} />
+                ) : activeTab === 6 ? (
+                    <FormTemplatesManagement isReadOnlyAdmin={isReadOnlyAdmin} />
                 ) : (
                     <>
                         <ChartSection
@@ -1274,7 +1337,16 @@ export default function AdminDashboard() {
                         />
 
                         <Box mb={2}>
-                            <Button variant="outlined" onClick={exportToPDF}>Export as PDF</Button>
+                            <Box sx={{ display: 'flex', gap: 1 }}>
+                                <Button variant="outlined" onClick={exportToPDF}>Export as PDF</Button>
+                                <Button
+                                    variant="outlined"
+                                    onClick={() => downloadCsvFromEndpoint('/auth/exports/projects.csv', `projects_${Date.now()}.csv`, setProjectsExportLoading)}
+                                    disabled={projectsExportLoading}
+                                >
+                                    {projectsExportLoading ? 'Exporting...' : 'Export Projects CSV'}
+                                </Button>
+                            </Box>
                         </Box>
 
                         {loading ? (

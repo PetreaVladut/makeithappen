@@ -47,6 +47,7 @@ import axios from "axios";
 import { API_BASE, BASE_URL } from "../../Auth/Utilities/contants.js";
 import { phonePrefixes } from "../../Auth/Utilities/phonePrefixes.js";
 import { authFetch } from "../../Auth/Utilities/authFetch.jsx";
+import { searchEscoSkills } from "../../../utils/escoApi.js";
 function PhoneFieldProfile({ value, onChange, disabled }) {
   const defaultPrefix = phonePrefixes.find(p => p.code === '+40') || phonePrefixes[0];
   
@@ -415,36 +416,14 @@ export default function ProfilePage() {
     const fetchAutocomplete = async () => {
       setEscoLoading(true);
       try {
-        const response = await axios.get(`http://localhost:8080/search`, {
-          params: {
-            text: escoSearchInput,
-            language: 'en',
-          },
+        const normalized = await searchEscoSkills({
+          text: escoSearchInput,
+          language: 'en',
           signal: controller.signal,
         });
         if (!isActive) return;
 
-        const data = response.data;
-        const results = Array.isArray(data?.results)
-          ? data.results
-          : Array.isArray(data?._embedded?.results)
-          ? data._embedded.results
-          : [];
-        const normalized = results
-          .filter(item => item?.uri)
-          .map(item => {
-            const label =
-              item?.prefLabel ||
-              item?.title ||
-              item?.preferredLabel?.en ||
-              item?.preferredLabel ||
-              item?.label ||
-              item?.name ||
-              "";
-            return { uri: item.uri, label };
-          })
-          .filter(item => item.label);
-        setEscoSuggestions(normalized.slice(0, 10));
+        setEscoSuggestions(normalized);
       } catch (err) {
         if (!isActive) return;
         console.error('ESCO suggestions error', err);

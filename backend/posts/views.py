@@ -1,6 +1,7 @@
 import json
 import os
 import random
+import re
 import string
 import unicodedata
 from datetime import timedelta
@@ -9,6 +10,7 @@ from django.contrib.auth.models import User
 from django.db.models import Max
 from django.shortcuts import render, get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.core.mail import EmailMessage
 from authmain.email_template import make_email_html, get_email_display_name, EMAIL_CLOSING
 from rest_framework import status
@@ -118,6 +120,126 @@ def _as_list(value):
             return []
         return parsed if isinstance(parsed, list) else []
     return []
+
+
+def _normalize_learning_outcome_items(value):
+    items = _as_list(value) if not isinstance(value, list) else value
+    if isinstance(value, dict):
+        items = [value]
+
+    normalized = []
+    seen = set()
+    for item in items:
+        uri = ''
+        label = ''
+        if isinstance(item, dict):
+            uri = str(item.get('uri') or '').strip()
+            label = str(item.get('label') or item.get('title') or '').strip()
+        elif isinstance(item, str):
+            label = item.strip()
+        if not uri and not label:
+            continue
+        key = uri or label.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        normalized.append({'uri': uri or None, 'label': label})
+    return normalized
+
+
+def _resolve_form_template(raw_template_id):
+    if raw_template_id in (None, ''):
+        return None
+    try:
+        template_id = int(raw_template_id)
+    except (TypeError, ValueError):
+        return 'invalid'
+    from applications.models import FormTemplate
+    return FormTemplate.objects.filter(id=template_id).first()
+
+
+def _parse_release_datetime(raw_value):
+    if raw_value in (None, ''):
+        return None
+    if hasattr(raw_value, 'tzinfo'):
+        dt = raw_value
+    else:
+        parsed = parse_datetime(str(raw_value))
+        if parsed is None:
+            return 'invalid'
+        dt = parsed
+    if timezone.is_naive(dt):
+        dt = timezone.make_aware(dt, timezone.get_current_timezone())
+    return dt
+
+
+def _extract_revision_mentions(comment):
+    if not isinstance(comment, str):
+        return []
+    return list(dict.fromkeys(match.group(0) for match in re.finditer(r'@[A-Za-z0-9._-]+', comment)))
+
+
+def _format_revision_documents(paths):
+    out = []
+    for path in paths or []:
+        if not path:
+            continue
+        out.append(os.path.basename(str(path)))
+    return out
+
+
+def _build_revision_snapshot(post):
+    industry_label = ''
+    try:
+        industry_label = post.industrie.label or ''
+    except Exception:
+        industry_label = ''
+
+    return {
+        'nume': {'label': 'Project name', 'value': post.nume or ''},
+        'industrie': {'label': 'Industry / domain', 'value': industry_label},
+        'dates': {
+            'label': 'Start and end dates',
+            'value': {
+                'start': str(post.data_inceput or ''),
+                'end': str(post.data_final or ''),
+            },
+        },
+        'nr_max_de_utilizatori': {'label': 'Team size', 'value': post.nr_max_de_utilizatori or 0},
+        'descriere': {'label': 'Description', 'value': post.descriere or ''},
+        'milestones': {'label': 'Milestones', 'value': post.milestones or []},
+        'contact_persons': {'label': 'Contact persons', 'value': post.contact_persons or []},
+        'leadership_acknowledged': {'label': 'Leadership acknowledgement', 'value': bool(post.leadership_acknowledged)},
+        'initiator_resources': {'label': 'Initiator resources', 'value': post.initiator_resources or []},
+        'university_resources': {'label': 'University resources', 'value': post.university_resources or []},
+        'application_questions': {'label': 'Application questions', 'value': post.application_questions or []},
+        'team_application_questions': {'label': 'Team application questions', 'value': post.team_application_questions or []},
+        'uvt_restrictions': {'label': 'UVT restrictions', 'value': post.uvt_restrictions or []},
+        'selected_learning_outcomes': {'label': 'Selected learning outcomes', 'value': post.selected_learning_outcomes or []},
+        'documents': {'label': 'Documents', 'value': _format_revision_documents(post.documents)},
+        'partner_institution': {'label': 'Partner institution', 'value': post.partner_institution or ''},
+    }
+
+
+def _revision_values_equal(before_value, after_value):
+    return json.dumps(before_value, sort_keys=True, ensure_ascii=False) == json.dumps(after_value, sort_keys=True, ensure_ascii=False)
+
+
+def _build_revision_change_list(before_snapshot, after_snapshot):
+    changes = []
+    for field_key, before_entry in before_snapshot.items():
+        after_entry = after_snapshot.get(field_key)
+        if not after_entry:
+            continue
+        if _revision_values_equal(before_entry.get('value'), after_entry.get('value')):
+            continue
+        changes.append({
+            'field': field_key,
+            'label': after_entry.get('label') or before_entry.get('label') or field_key,
+            'before': before_entry.get('value'),
+            'after': after_entry.get('value'),
+        })
+    return changes
 
 
 def _user_has_any_academic_info(profile):
@@ -266,6 +388,22 @@ def generate_team_code(length=6):
 def is_admin_or_student(user):
     return user.profile.role in ["admin", "student"]
 
+
+def _log_post_action(request, action, description, request_data=None, response_data=None, status_code=200):
+    request._skip_activity_log = True
+    ActivityLog.objects.create(
+        user=request.user,
+        action=action,
+        description=description,
+        ip_address=get_client_ip(request),
+        user_agent=(request.META.get('HTTP_USER_AGENT') or '')[:255],
+        method=request.method,
+        path=request.path,
+        status_code=status_code,
+        request_data=request_data,
+        response_data=response_data,
+    )
+
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_post(request):
@@ -334,7 +472,7 @@ def create_post(request):
             return Response({"error": "The specified user does not exist."}, status=status.HTTP_404_NOT_FOUND)
             
     # Parse JSON fields when sent as strings (FormData sends everything as string)
-    for key in ('uvt_restrictions', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'initiator_resources', 'university_resources'):
+    for key in ('uvt_restrictions', 'application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'initiator_resources', 'university_resources', 'selected_learning_outcomes'):
         if key in data and isinstance(data.get(key), str):
             try:
                 data[key] = json.loads(data[key])
@@ -366,6 +504,24 @@ def create_post(request):
         # Users with moderation capability publish immediately; others go through approval.
         is_pending = not can_moderate_posts
         post = serializer.save(enable_disable=can_moderate_posts, isPending=is_pending)
+        _log_post_action(
+            request,
+            'call_created' if post.post_type == 'call' else 'post_created',
+            (
+                f"{request.user.username} created call '{post.nume}' (id={post.id})"
+                if post.post_type == 'call'
+                else f"{request.user.username} created project '{post.nume}' (id={post.id})"
+            ),
+            request_data={
+                'post_id': post.id,
+                'post_name': post.nume,
+                'post_type': post.post_type,
+                'is_pending': is_pending,
+                'is_published': bool(post.enable_disable),
+                'uvt_category_id': post.uvt_category_id,
+            },
+            status_code=201,
+        )
         profile.last_post_time = now
         profile.save()
         
@@ -636,33 +792,13 @@ def _save_uploaded_document(f) -> str:
     return fname
 
 
-@api_view(['PUT'])
-@permission_classes([IsAuthenticated])
-def update_post(request, post_id):
-    post = get_object_or_404(IdeaPost, id=post_id)
-    profile = request.user.profile
-    is_admin = user_has_permission(request.user, 'edit_any_post')
-    is_actual_poster = post.user == request.user
-    is_initiator_on_behalf = post.posted_on_behalf_of_id and post.posted_on_behalf_of == request.user
-    if not is_admin and not is_actual_poster and not is_initiator_on_behalf:
-        return Response({"error": "You do not have permission to update this post."}, status=status.HTTP_403_FORBIDDEN)
-    
-    # Check edit rate limit for non-admins (3 edits per 24 hours) — ține minte în cache, fără câmpuri noi în DB
-    if not is_admin:
-        from django.core.cache import cache
-        now_utc = timezone.now()
-        cache_key = f"post_edits_24h_{post.id}"
-        edit_times = cache.get(cache_key) or []  # list of epoch seconds
-        cutoff = (now_utc - timedelta(hours=24)).timestamp()
-        recent = [t for t in edit_times if t >= cutoff]
-        if len(recent) >= 3:
-            oldest_in_window = min(recent)
-            hours_remaining = 24 - (now_utc.timestamp() - oldest_in_window) / 3600
-            return Response({
-                "error": f"You can edit your project at most 3 times per 24 hours. Please wait {max(0, int(hours_remaining))} hours before editing again.",
-                "hours_remaining": max(0, hours_remaining)
-            }, status=status.HTTP_429_TOO_MANY_REQUESTS)
-    
+def _apply_post_update(request, post):
+    """Apply edits from the request payload to an existing post via PostSerializer.
+
+    Handles document add/remove and field normalization. Does NOT handle rate limiting,
+    permission checks, or notifications. Returns (serializer, None) on success or
+    (None, error_response) on failure.
+    """
     # Document handling: remove requested files from disk and build new list
     documents_to_remove = _parse_documents_to_remove(request)
     current_docs = list(post.documents or [])
@@ -682,11 +818,11 @@ def update_post(request, post_id):
     for f in new_files:
         fname = getattr(f, 'name', '') or ''
         if not fname.lower().endswith('.pdf'):
-            return Response({"error": "Only .pdf files are accepted."}, status=status.HTTP_400_BAD_REQUEST)
+            return None, Response({"error": "Only .pdf files are accepted."}, status=status.HTTP_400_BAD_REQUEST)
         try:
             current_docs.append(_save_uploaded_document(f))
         except Exception as e:
-            return Response({"error": f"Failed to save document: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return None, Response({"error": f"Failed to save document: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
     
     # Build request data for serializer (exclude document-related keys; serializer does not write documents)
     data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
@@ -701,7 +837,7 @@ def update_post(request, post_id):
         data['industrie'] = int(data['industrie'])
     if isinstance(data.get('nr_max_de_utilizatori'), str) and str(data.get('nr_max_de_utilizatori')).isdigit():
         data['nr_max_de_utilizatori'] = int(data['nr_max_de_utilizatori'])
-    for key in ('application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'initiator_resources', 'university_resources'):
+    for key in ('application_questions', 'team_application_questions', 'milestones', 'contact_persons', 'initiator_resources', 'university_resources', 'selected_learning_outcomes'):
         if key in data and isinstance(data[key], str):
             try:
                 data[key] = json.loads(data[key])
@@ -741,6 +877,44 @@ def update_post(request, post_id):
     if 'uvt_restrictions' in data and not isinstance(data['uvt_restrictions'], (list, dict)):
         data['uvt_restrictions'] = []
 
+    serializer = PostSerializer(post, data=data, partial=True, context={'request': request})
+    if not serializer.is_valid():
+        return None, Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    serializer.save()
+    # Apply document list (removed + new files already handled above)
+    post.documents = current_docs
+    post.save(update_fields=['documents'])
+    post.refresh_from_db()
+    return serializer, None
+
+
+@api_view(['PUT'])
+@permission_classes([IsAuthenticated])
+def update_post(request, post_id):
+    post = get_object_or_404(IdeaPost, id=post_id)
+    profile = request.user.profile
+    is_admin = user_has_permission(request.user, 'edit_any_post')
+    is_actual_poster = post.user == request.user
+    is_initiator_on_behalf = post.posted_on_behalf_of_id and post.posted_on_behalf_of == request.user
+    if not is_admin and not is_actual_poster and not is_initiator_on_behalf:
+        return Response({"error": "You do not have permission to update this post."}, status=status.HTTP_403_FORBIDDEN)
+
+    # Check edit rate limit for non-admins (3 edits per 24 hours) — ține minte în cache, fără câmpuri noi în DB
+    if not is_admin:
+        from django.core.cache import cache
+        now_utc = timezone.now()
+        cache_key = f"post_edits_24h_{post.id}"
+        edit_times = cache.get(cache_key) or []  # list of epoch seconds
+        cutoff = (now_utc - timedelta(hours=24)).timestamp()
+        recent = [t for t in edit_times if t >= cutoff]
+        if len(recent) >= 3:
+            oldest_in_window = min(recent)
+            hours_remaining = 24 - (now_utc.timestamp() - oldest_in_window) / 3600
+            return Response({
+                "error": f"You can edit your project at most 3 times per 24 hours. Please wait {max(0, int(hours_remaining))} hours before editing again.",
+                "hours_remaining": max(0, hours_remaining)
+            }, status=status.HTTP_429_TOO_MANY_REQUESTS)
+
     # Silent edit: admin can update without notifying owner or participants (e.g. fix category)
     skip_notifications = (
         request.query_params.get('skip_notifications') == 'true' or
@@ -749,48 +923,132 @@ def update_post(request, post_id):
     if skip_notifications and not is_admin:
         skip_notifications = False
 
-    serializer = PostSerializer(post, data=data, partial=True, context={'request': request})
-    if serializer.is_valid():
-        serializer.save()
-        # Apply document list (removed + new files already handled above)
-        post.documents = current_docs
-        post.save(update_fields=['documents'])
-        # Ține minte editarea în cache (3 la 24h), și last_edited_at în DB doar pentru afișare
-        if not is_admin:
-            from django.core.cache import cache
-            now_utc = timezone.now()
-            cache_key = f"post_edits_24h_{post.id}"
-            edit_times = cache.get(cache_key) or []
-            cutoff = (now_utc - timedelta(hours=24)).timestamp()
-            recent = [t for t in edit_times if t >= cutoff]
-            recent.append(now_utc.timestamp())
-            recent = sorted(recent)[-3:]
-            cache.set(cache_key, recent, timeout=60 * 60 * 25)
-            post.last_edited_at = now_utc
-            post.save(update_fields=['last_edited_at'])
-        if not skip_notifications:
-            # Notify Owner
-            mesaj = f"Your idea '{post.nume}' has been updated successfully!"
-            send_notification(post.user, mesaj, subject="Project Update - MakeItHappen")
+    serializer, error_response = _apply_post_update(request, post)
+    if error_response is not None:
+        return error_response
 
-            # Notify Accepted Individual Participants
-            accepted_apps = IdeaApplication.objects.filter(idea_post=post, status='accepted')
-            for app in accepted_apps:
-                if app.user != post.user:
-                    participant_msg = f"The project '{post.nume}' you have joined has been updated."
-                    send_notification(app.user, participant_msg, subject="Project Update - MakeItHappen")
+    # When the owner resubmits after a call owner sent the challenge back, clear the revision flag.
+    if post.revision_requested:
+        IdeaPost.objects.filter(id=post.id).update(revision_requested=False, revision_note=None, revision_metadata=None)
 
-            # Notify Accepted Team Participants
-            accepted_teams = TeamApplication.objects.filter(idea_post=post, status='accepted')
-            for t_app in accepted_teams:
-                members = TeamMember.objects.filter(team=t_app.team)
-                for m in members:
-                    if m.user != post.user:
-                        participant_msg = f"The project '{post.nume}' your team has joined has been updated."
-                        send_notification(m.user, participant_msg, subject="Project Update - MakeItHappen")
+        # Notify the call owner that the challenge has been resubmitted for review
+        call_owner = getattr(getattr(post, 'uvt_category', None), 'owner', None)
+        if call_owner:
+            resubmit_msg = (
+                f"The challenger '{post.user.get_full_name() or post.user.username}' has resubmitted "
+                f"the challenge '{post.nume}' after your requested changes. Please review it in the Registrations panel."
+            )
+            send_notification(call_owner, resubmit_msg, subject="Challenge resubmitted for review - MakeItHappen")
 
-        return Response({'message': 'The post has been updated successfully!', 'post': serializer.data}, status=status.HTTP_200_OK)
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    # Ține minte editarea în cache (3 la 24h), și last_edited_at în DB doar pentru afișare
+    if not is_admin:
+        from django.core.cache import cache
+        now_utc = timezone.now()
+        cache_key = f"post_edits_24h_{post.id}"
+        edit_times = cache.get(cache_key) or []
+        cutoff = (now_utc - timedelta(hours=24)).timestamp()
+        recent = [t for t in edit_times if t >= cutoff]
+        recent.append(now_utc.timestamp())
+        recent = sorted(recent)[-3:]
+        cache.set(cache_key, recent, timeout=60 * 60 * 25)
+        post.last_edited_at = now_utc
+        post.save(update_fields=['last_edited_at'])
+    if not skip_notifications:
+        # Notify Owner
+        mesaj = f"Your idea '{post.nume}' has been updated successfully!"
+        send_notification(post.user, mesaj, subject="Project Update - MakeItHappen")
+
+        # Notify Accepted Individual Participants
+        accepted_apps = IdeaApplication.objects.filter(idea_post=post, status='accepted')
+        for app in accepted_apps:
+            if app.user != post.user:
+                participant_msg = f"The project '{post.nume}' you have joined has been updated."
+                send_notification(app.user, participant_msg, subject="Project Update - MakeItHappen")
+
+        # Notify Accepted Team Participants
+        accepted_teams = TeamApplication.objects.filter(idea_post=post, status='accepted')
+        for t_app in accepted_teams:
+            members = TeamMember.objects.filter(team=t_app.team)
+            for m in members:
+                if m.user != post.user:
+                    participant_msg = f"The project '{post.nume}' your team has joined has been updated."
+                    send_notification(m.user, participant_msg, subject="Project Update - MakeItHappen")
+
+    return Response({'message': 'The post has been updated successfully!', 'post': serializer.data}, status=status.HTTP_200_OK)
+
+
+@api_view(['PUT'])
+@permission_classes([IsAuthenticated])
+def request_post_revision(request, post_id):
+    """Call owner (or admin) edits a submitted challenge and sends it back to the challenger
+    for re-approval, optionally attaching a suggestion note. The challenge returns to a
+    pending/revision state and the challenger is notified."""
+    post = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=post_id)
+    if not _can_moderate_post(request.user, post):
+        return Response(
+            {"error": "Only administrators or the owner of the parent call can send this challenge back."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
+
+    revision_note = request.data.get('revision_note')
+    if isinstance(revision_note, (list, tuple)):
+        revision_note = revision_note[0] if revision_note else ''
+    revision_note = (revision_note or '').strip()
+
+    before_snapshot = _build_revision_snapshot(post)
+
+    serializer, error_response = _apply_post_update(request, post)
+    if error_response is not None:
+        return error_response
+
+    after_snapshot = _build_revision_snapshot(post)
+    revision_changes = _build_revision_change_list(before_snapshot, after_snapshot)
+    revision_metadata = {
+        'comment': revision_note,
+        'mentions': _extract_revision_mentions(revision_note),
+        'changes': revision_changes,
+        'requested_at': timezone.now().isoformat(),
+        'requested_by': {
+            'id': request.user.id,
+            'username': request.user.username,
+            'full_name': request.user.get_full_name().strip() or request.user.username,
+        },
+    }
+
+    IdeaPost.objects.filter(id=post.id).update(
+        isPending=True,
+        enable_disable=False,
+        revision_requested=True,
+        revision_note=revision_note or None,
+        revision_metadata=revision_metadata,
+    )
+
+    note_suffix = f" Suggested changes: {revision_note}" if revision_note else ""
+    mesaj = (
+        f"The owner of the call reviewed your challenge '{post.nume}' and suggested some changes "
+        f"before it can be published. Please review the proposed updates and resubmit.{note_suffix}"
+    )
+    send_notification(post.user, mesaj, subject="Challenge revision requested - MakeItHappen")
+
+    post.refresh_from_db()
+    _log_post_action(
+        request,
+        'post_revision_requested',
+        f"{request.user.username} requested revision for project '{post.nume}' (id={post.id})",
+        request_data={
+            'post_id': post.id,
+            'post_name': post.nume,
+            'revision_note': revision_note,
+        },
+    )
+    return Response(
+        {
+            'message': 'The challenge has been sent back to the challenger for revision.',
+            'post': PostSerializer(post, context={'request': request}).data,
+        },
+        status=status.HTTP_200_OK,
+    )
+
 
 @api_view(['GET'])
 def get_industries(request):
@@ -997,11 +1255,17 @@ def accept_post(request, post_id):
     post = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=post_id)
     if not _can_moderate_post(user, post):
         return Response({"error": "Only administrators or the owner of the parent call can accept this project."}, status=status.HTTP_403_FORBIDDEN)
-    updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=True, isPending=False)
+    updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=True, isPending=False, revision_requested=False, revision_note=None, revision_metadata=None)
     if updated == 0:
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
     mesaj = f"Congratulations! Your project '{post.nume}' has been approved by our team. It is now visible on the dashboard and open for applications."
     send_notification(post.user, mesaj)
+    _log_post_action(
+        request,
+        'post_review_approved',
+        f"{request.user.username} approved project '{post.nume}' (id={post.id})",
+        request_data={'post_id': post.id, 'post_name': post.nume, 'result': 'approved'},
+    )
     return Response({"message": "Project accepted successfully."}, status=status.HTTP_200_OK)
 
 @api_view(['POST'])
@@ -1011,11 +1275,17 @@ def reject_post(request, post_id):
     post = get_object_or_404(IdeaPost.objects.select_related('uvt_category'), id=post_id)
     if not _can_moderate_post(user, post):
         return Response({"error": "Only administrators or the owner of the parent call can reject this project."}, status=status.HTTP_403_FORBIDDEN)
-    updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=False, isPending=False)
+    updated = IdeaPost.objects.filter(id=post_id).update(enable_disable=False, isPending=False, revision_requested=False, revision_note=None, revision_metadata=None)
     if updated == 0:
         return Response({"error": "Project not found."}, status=status.HTTP_404_NOT_FOUND)
     mesaj = f"We regret to inform you that your project '{post.nume}' was not approved at this time. Please review your submission and consider resubmitting with the necessary revisions."
     send_notification(post.user, mesaj)
+    _log_post_action(
+        request,
+        'post_review_rejected',
+        f"{request.user.username} rejected project '{post.nume}' (id={post.id})",
+        request_data={'post_id': post.id, 'post_name': post.nume, 'result': 'rejected'},
+    )
     return Response({"message": "Project rejected successfully."}, status=status.HTTP_200_OK)
 
 
@@ -1051,13 +1321,14 @@ def admin_calls(request):
     slug = (request.data.get('slug') or (name and name.lower().replace(' ', '-').replace('/', '-')[:100]) or '').strip().lower()
     description = (request.data.get('description') or '').strip()
     learning_outcomes = (request.data.get('learning_outcomes') or '').strip()
+    learning_outcomes_pool = _normalize_learning_outcome_items(request.data.get('learning_outcomes_pool'))
     owner = _resolve_call_owner(request.data.get('owner'), request.user)
     if owner is None:
         return Response({"error": "Invalid call coordinator."}, status=status.HTTP_400_BAD_REQUEST)
     if not name or not slug:
         return Response({"error": "Name is required."}, status=status.HTTP_400_BAD_REQUEST)
     if Call.objects.filter(slug=slug).exists():
-        return Response({"error": "A category with this slug already exists."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"error": "A call with this name already exists."}, status=status.HTTP_400_BAD_REQUEST)
 
     restriction_faculty = (request.data.get('restriction_faculty') or '').strip() or None
     has_specific_faculty = bool(restriction_faculty and restriction_faculty.upper() != 'ALL_UVT')
@@ -1065,12 +1336,14 @@ def admin_calls(request):
     if not has_specific_faculty:
         restriction_study_type = None
 
-    raw_specializations = _as_list(request.data.get('restriction_specializations'))
+    _spec_items = request.data.getlist('restriction_specializations') if hasattr(request.data, 'getlist') else []
+    raw_specializations = _spec_items if len(_spec_items) > 1 else _as_list(request.data.get('restriction_specializations'))
     restriction_specializations = []
     if has_specific_faculty and isinstance(raw_specializations, list):
         restriction_specializations = [str(value).strip() for value in raw_specializations if str(value).strip()]
 
-    raw_study_years = _as_list(request.data.get('restriction_study_years'))
+    _years_items = request.data.getlist('restriction_study_years') if hasattr(request.data, 'getlist') else []
+    raw_study_years = _years_items if len(_years_items) > 1 else _as_list(request.data.get('restriction_study_years'))
     restriction_study_years = []
     if has_specific_faculty and isinstance(raw_study_years, list):
         restriction_study_years = [str(value).strip() for value in raw_study_years if str(value).strip()]
@@ -1103,7 +1376,7 @@ def admin_calls(request):
     max_applications_per_applicant = request.data.get('max_applications_per_applicant')
     max_applications_per_applicant = int(max_applications_per_applicant) if max_applications_per_applicant not in (None, '') else None
 
-    team_size_restrictions = _as_bool(request.data.get('team_size_restrictions')) and application_mode in ('both', 'team_only')
+    team_size_restrictions = _as_bool(request.data.get('team_size_restrictions')) and application_mode == 'team_only'
     min_team_size = request.data.get('min_team_size')
     max_team_size = request.data.get('max_team_size')
     min_team_size = int(min_team_size) if team_size_restrictions and min_team_size not in (None, '') else None
@@ -1114,6 +1387,17 @@ def admin_calls(request):
         if min_team_size >= max_team_size:
             return Response({"error": "Minimum team size must be strictly less than maximum team size."}, status=status.HTTP_400_BAD_REQUEST)
 
+    call_form_template = _resolve_form_template(request.data.get('call_form_template'))
+    if call_form_template == 'invalid':
+        return Response({"error": "Invalid form template."}, status=status.HTTP_400_BAD_REQUEST)
+    call_form_release_at = _parse_release_datetime(request.data.get('call_form_release_at'))
+    if call_form_release_at == 'invalid':
+        return Response({"error": "Invalid form release date."}, status=status.HTTP_400_BAD_REQUEST)
+    if call_form_template and not call_form_release_at:
+        return Response({"error": "Form release date is required when a form template is selected."}, status=status.HTTP_400_BAD_REQUEST)
+    if call_form_release_at and not call_form_template:
+        return Response({"error": "Form template is required when release date is provided."}, status=status.HTTP_400_BAD_REQUEST)
+
     max_order = Call.objects.aggregate(Max('order'))['order__max'] or 0
     cat = Call.objects.create(
         name=name,
@@ -1121,6 +1405,7 @@ def admin_calls(request):
         order=max_order + 1,
         description=description,
         learning_outcomes=learning_outcomes,
+        learning_outcomes_pool=learning_outcomes_pool,
         owner=owner,
         logo=request.data.get('logo') or None,
         restrict_end_date=restrict_end_date,
@@ -1137,6 +1422,22 @@ def admin_calls(request):
         team_size_restrictions=team_size_restrictions,
         min_team_size=min_team_size,
         max_team_size=max_team_size,
+        call_form_template=call_form_template,
+        call_form_release_at=call_form_release_at,
+        call_form_dispatched_at=None,
+    )
+    _log_post_action(
+        request,
+        'call_created',
+        f"{request.user.username} created call '{cat.name}' (id={cat.id})",
+        request_data={
+            'call_id': cat.id,
+            'name': cat.name,
+            'slug': cat.slug,
+            'application_mode': cat.application_mode,
+            'submission_policy': cat.submission_policy,
+        },
+        status_code=201,
     )
     return Response(CallSerializer(cat, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
@@ -1154,8 +1455,17 @@ def admin_call_detail(request, category_id):
         return Response({"error": "The Uncategorized category cannot be modified or deleted."}, status=status.HTTP_400_BAD_REQUEST)
     if request.method == 'DELETE':
         # Move posts in this category to null (Uncategorized)
+        call_name = cat.name
+        call_slug = cat.slug
         IdeaPost.objects.filter(uvt_category=cat).update(uvt_category=None)
         cat.delete()
+        _log_post_action(
+            request,
+            'call_deleted',
+            f"{request.user.username} deleted call '{call_name}' (id={category_id})",
+            request_data={'call_id': category_id, 'name': call_name, 'slug': call_slug},
+            status_code=204,
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
     # PUT
     name = request.data.get('name')
@@ -1167,10 +1477,12 @@ def admin_call_detail(request, category_id):
         cat.description = (request.data.get('description') or '').strip()
     if 'learning_outcomes' in request.data:
         cat.learning_outcomes = (request.data.get('learning_outcomes') or '').strip()
+    if 'learning_outcomes_pool' in request.data:
+        cat.learning_outcomes_pool = _normalize_learning_outcome_items(request.data.get('learning_outcomes_pool'))
     if slug is not None:
         cat.slug = slug.strip().lower()
         if Call.objects.filter(slug=cat.slug).exclude(id=cat.id).exists():
-            return Response({"error": "A category with this slug already exists."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "A call with this name already exists."}, status=status.HTTP_400_BAD_REQUEST)
     if order is not None:
         cat.order = int(order)
     if 'owner' in request.data:
@@ -1201,10 +1513,12 @@ def admin_call_detail(request, category_id):
     if 'restriction_study_type' in request.data:
         cat.restriction_study_type = (request.data['restriction_study_type'] or '').strip() or None
     if 'restriction_specializations' in request.data:
-        v = _as_list(request.data['restriction_specializations'])
+        _spec_items = request.data.getlist('restriction_specializations') if hasattr(request.data, 'getlist') else []
+        v = _spec_items if len(_spec_items) > 1 else _as_list(request.data['restriction_specializations'])
         cat.restriction_specializations = list(v) if isinstance(v, list) else []
     if 'restriction_study_years' in request.data:
-        v = _as_list(request.data['restriction_study_years'])
+        _years_items = request.data.getlist('restriction_study_years') if hasattr(request.data, 'getlist') else []
+        v = _years_items if len(_years_items) > 1 else _as_list(request.data['restriction_study_years'])
         cat.restriction_study_years = [str(x) for x in v] if isinstance(v, list) else []
     if 'application_mode' in request.data:
         mode = request.data.get('application_mode')
@@ -1237,9 +1551,28 @@ def admin_call_detail(request, category_id):
     if 'max_team_size' in request.data:
         v = request.data['max_team_size']
         cat.max_team_size = int(v) if v not in (None, '') else None
+    if 'call_form_template' in request.data:
+        tpl = _resolve_form_template(request.data.get('call_form_template'))
+        if tpl == 'invalid':
+            return Response({"error": "Invalid form template."}, status=status.HTTP_400_BAD_REQUEST)
+        cat.call_form_template = tpl
+        if tpl is None:
+            cat.call_form_release_at = None
+            cat.call_form_dispatched_at = None
+    if 'call_form_release_at' in request.data:
+        release_at = _parse_release_datetime(request.data.get('call_form_release_at'))
+        if release_at == 'invalid':
+            return Response({"error": "Invalid form release date."}, status=status.HTTP_400_BAD_REQUEST)
+        cat.call_form_release_at = release_at
+        if release_at is None:
+            cat.call_form_dispatched_at = None
+    if cat.call_form_template and not cat.call_form_release_at:
+        return Response({"error": "Form release date is required when a form template is selected."}, status=status.HTTP_400_BAD_REQUEST)
+    if cat.call_form_release_at and not cat.call_form_template:
+        return Response({"error": "Form template is required when release date is provided."}, status=status.HTTP_400_BAD_REQUEST)
     if cat.submission_policy == 'unique_submissions':
         cat.max_confirm_acceptance_projects = None
-    if cat.application_mode not in ('both', 'team_only'):
+    if cat.application_mode != 'team_only':
         cat.team_size_restrictions = False
         cat.min_team_size = None
         cat.max_team_size = None
@@ -1269,6 +1602,22 @@ def admin_call_detail(request, category_id):
             data_inceput__lte=cat.fixed_end_date
         ).update(data_final=cat.fixed_end_date)
 
+    _log_post_action(
+        request,
+        'call_updated',
+        f"{request.user.username} updated call '{cat.name}' (id={cat.id})",
+        request_data={
+            'call_id': cat.id,
+            'name': cat.name,
+            'slug': cat.slug,
+            'application_mode': cat.application_mode,
+            'submission_policy': cat.submission_policy,
+            'team_size_restrictions': cat.team_size_restrictions,
+            'min_team_size': cat.min_team_size,
+            'max_team_size': cat.max_team_size,
+        },
+    )
+
     return Response(CallSerializer(cat, context={'include_allowed_apply_emails': True, 'request': request}).data)
 
 
@@ -1284,4 +1633,10 @@ def admin_calls_reorder(request):
     for idx, cat_id in enumerate(order_ids):
         Call.objects.filter(id=cat_id).update(order=idx)
     categories = Call.objects.all().order_by('order', 'name')
+    _log_post_action(
+        request,
+        'call_reordered',
+        f"{request.user.username} reordered calls",
+        request_data={'order': order_ids},
+    )
     return Response(CallSerializer(categories, many=True, context={'request': request}).data)

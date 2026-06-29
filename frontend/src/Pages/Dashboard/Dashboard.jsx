@@ -45,6 +45,7 @@ import JoinTeam from "./components/Team/JoinTeam.jsx";
 import TeamPage from "./components/Team/TeamPage.jsx";
 import TeamAbout from "./components/Team/TeamAbout.jsx";
 import RegistrationsView from "./components/RegistrationsView.jsx";
+import ActionCenterSidePanel from "./components/ActionCenterSidePanel.jsx";
 import RoleSelectionDialog from "./components/RoleSelectionDialog.jsx";
 import { API_BASE } from "../Auth/Utilities/contants.js";
 
@@ -324,6 +325,7 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
     const end = endDate ? new Date(endDate) : null;
     if (end) end.setHours(0, 0, 0, 0);
     const isActive = end ? today <= end : true;
+    const isRevisionBadge = (statusBadge || '').toLowerCase().includes('revision');
 
     const getStatusStyle = () => {
         if (!applicationStatus) return {
@@ -463,10 +465,15 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                             )}
                             {statusBadge && (
                                 <Box sx={{
-                                    display: 'flex', alignItems: 'center', borderRadius: '20px', px: 1, py: 0.35,
-                                    bgcolor: 'rgba(15, 23, 42, 0.7)', border: '1px solid rgba(255,255,255,0.1)', backdropFilter: 'blur(4px)', flexShrink: 1, minWidth: 0, maxWidth: '45%'
+                                    display: 'flex', alignItems: 'center', gap: 0.5, borderRadius: '20px', px: 1, py: 0.35,
+                                    background: isRevisionBadge ? 'linear-gradient(135deg, rgba(245, 124, 0, 0.95), rgba(211, 47, 47, 0.9))' : 'rgba(15, 23, 42, 0.7)',
+                                    border: isRevisionBadge ? '1px solid rgba(255, 183, 77, 0.9)' : '1px solid rgba(255,255,255,0.1)',
+                                    backdropFilter: 'blur(4px)',
+                                    boxShadow: isRevisionBadge ? '0 0 0 1px rgba(255,255,255,0.06), 0 6px 18px rgba(245,124,0,0.28)' : 'none',
+                                    flexShrink: 1, minWidth: 0, maxWidth: '45%'
                                 }}>
-                                    <Typography sx={{ color: '#fff', fontSize: '0.5rem', fontWeight: 800, textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{statusBadge}</Typography>
+                                    {isRevisionBadge && <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#fff3e0', boxShadow: '0 0 8px rgba(255,243,224,0.9)' }} />}
+                                    <Typography sx={{ color: '#fff', fontSize: '0.5rem', fontWeight: 800, textTransform: 'uppercase', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{isRevisionBadge ? 'Revision' : statusBadge}</Typography>
                                 </Box>
                             )}
                             {showUvtLabel && hasParentCall(post) && (
@@ -485,15 +492,14 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                 ) : (
                     <>
                         <Box sx={{
-                            position: 'absolute',
-                            top: { xs: 8, sm: 12 },
-                            right: { xs: 8, sm: 12 },
+                            width: '100%',
                             display: 'flex',
                             flexDirection: 'column',
-                            alignItems: 'flex-end',
+                            alignItems: { xs: 'center', sm: 'flex-end' },
                             justifyContent: 'flex-start',
                             gap: 0.5,
-                            zIndex: 2
+                            flexShrink: 0,
+                            minHeight: statusBadge && !hideActiveStatus ? 64 : 32
                         }}>
                             {!hideActiveStatus && (
                                 <Box sx={{
@@ -510,10 +516,12 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                             {statusBadge && (
                                 <Box sx={{
                                     display: 'flex', alignItems: 'center', gap: 0.8,
-                                    bgcolor: 'rgba(15, 23, 42, 0.7)', borderRadius: '20px', px: 1.2, py: 0.4,
-                                    border: '1px solid rgba(255,255,255,0.1)', backdropFilter: 'blur(4px)'
+                                    background: isRevisionBadge ? 'linear-gradient(135deg, rgba(245, 124, 0, 0.95), rgba(211, 47, 47, 0.9))' : 'rgba(15, 23, 42, 0.7)', borderRadius: '20px', px: 1.2, py: 0.4,
+                                    border: isRevisionBadge ? '1px solid rgba(255, 183, 77, 0.9)' : '1px solid rgba(255,255,255,0.1)', backdropFilter: 'blur(4px)',
+                                    boxShadow: isRevisionBadge ? '0 0 0 1px rgba(255,255,255,0.06), 0 6px 18px rgba(245,124,0,0.24)' : 'none'
                                 }}>
-                                    <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>{statusBadge}</Typography>
+                                    {isRevisionBadge && <Box sx={{ width: 6, height: 6, borderRadius: '50%', bgcolor: '#fff3e0', boxShadow: '0 0 8px rgba(255,243,224,0.9)' }} />}
+                                    <Typography sx={{ color: '#fff', fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase' }}>{isRevisionBadge ? 'Under revision' : statusBadge}</Typography>
                                 </Box>
                             )}
                             {showUvtLabel && hasParentCall(post) && (
@@ -535,7 +543,7 @@ const PostPreviewCard = React.memo(({ title, onSelect, post, statusBadge, startD
                             overflow: 'hidden',
                             fontSize: { xs: '1.1rem', sm: '1.25rem' },
                             lineHeight: 1.35,
-                            mt: { xs: showUvtLabel ? 3.5 : 2, sm: 1.5, md: 2 },
+                            mt: 0.5,
                             mb: { xs: 0.5, sm: 1 },
                             width: '100%',
                             minHeight: '2.8em',
@@ -709,6 +717,7 @@ function DashboardContent(props) {
     const [challengeTopicFilter, setChallengeTopicFilter] = useState('');
     const [openApplicableOnly, setOpenApplicableOnly] = useState(false);
     const [filtersExpanded, setFiltersExpanded] = useState(false);
+    const isActionCenterPath = location.pathname === "/action-center" || location.pathname === "/registrations";
 
     useEffect(() => {
         if (selectedPost) {
@@ -761,9 +770,9 @@ function DashboardContent(props) {
     const canViewAnyRegistrations = permissions.includes("view_any_registrations");
     const canViewDashboardHomeStudent = permissions.includes(VIEW_DASHBOARD_HOME_STUDENT_PERMISSION);
     const canApplyToProjects = permissions.includes(APPLY_TO_PROJECTS_PERMISSION);
-    const canUseApplicationPanels = canApplyToProjects && role !== "call_owner";
+    const canUseApplicationPanels = canApplyToProjects && !["call_owner", "initiator", "admin", "sub_admin"].includes(role);
     const canCreateTeams = permissions.includes(CREATE_TEAMS_PERMISSION);
-    const canViewTeamWorkspace = permissions.includes(VIEW_TEAM_WORKSPACE_PERMISSION);
+    const canViewTeamWorkspace = permissions.includes(VIEW_TEAM_WORKSPACE_PERMISSION) && role !== "call_owner" && role !== "initiator";
 
     useEffect(() => {
         if (!userData) {
@@ -780,7 +789,7 @@ function DashboardContent(props) {
             return;
         }
 
-        if (location.pathname === "/team" && !canViewTeamWorkspace) {
+        if (location.pathname.startsWith("/team") && !canViewTeamWorkspace) {
             navigate(canViewDashboardHomeStudent ? "/dashboard" : "/profile", { replace: true });
         }
     }, [
@@ -903,7 +912,10 @@ function DashboardContent(props) {
                 posted_by_delegate: p.posted_by_delegate,
                 posted_on_behalf_of_name: p.posted_on_behalf_of_name,
                 actual_poster_name: p.actual_poster_name,
-            }));
+                 revision_requested: Boolean(p.revision_requested),
+                 revision_note: p.revision_note || null,
+                 revision_metadata: p.revision_metadata || null,
+                }));
 
             const myIdeasParsed = myPostsParsed.filter((p) => p.post_type !== 'call');
             const myCallsParsed = (Array.isArray(ownedCallsData) ? ownedCallsData : []).map(mapCallToPreview);
@@ -1057,6 +1069,8 @@ function DashboardContent(props) {
                 return "My Ideas";
             case "/my-calls":
                 return "My Calls";
+            case "/action-center":
+                return "Action center";
             case "/registrations":
                 return "Registrations";
             case "/profile":
@@ -1254,7 +1268,7 @@ function DashboardContent(props) {
                     <Stack
                         spacing={{ xs: 1.25, md: 2 }}
                         sx={{
-                            alignItems: location.pathname === "/registrations" ? "stretch" : "center",
+                            alignItems: isActionCenterPath ? "stretch" : "center",
                             mx: { xs: 1.5, sm: 2, md: 3 },
                             pb: { xs: 3, md: 5 },
                             mt: {
@@ -1269,6 +1283,7 @@ function DashboardContent(props) {
                             reportDialogOpen={reportDialogOpen}
                             onCloseReportDialog={() => setReportDialogOpen(false)}
                             onOpenReportDialog={() => setReportDialogOpen(true)}
+                            showUtilityControls={!isActionCenterPath}
                         />
 
                         {(location.pathname === "/my-ideas" || location.pathname === "/my-calls") && (
@@ -1408,9 +1423,18 @@ function DashboardContent(props) {
                         )}
 
                         <Box sx={{ width: "100%" }}>
-                            {location.pathname === "/registrations" ? (
-                                <Box sx={{ ml: { xs: 0, md: 2 }, width: '100%' }}>
+                            {isActionCenterPath ? (
+                                <Box
+                                    sx={{
+                                        width: '100%',
+                                        display: 'grid',
+                                        alignItems: 'start',
+                                        gap: 2,
+                                        gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 360px' },
+                                    }}
+                                >
                                     <RegistrationsView permissions={permissions} />
+                                    <ActionCenterSidePanel calendarMilestones={calendarMilestones} />
                                 </Box>
                             ) : location.pathname === "/profile" ? (
                                 <Box sx={{ ml: { xs: 0, md: 8 } }}>
@@ -1611,7 +1635,7 @@ function DashboardContent(props) {
                                                         {cat && (
                                                             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} useFlexGap flexWrap="wrap">
                                                                 {cat.owner_name && <Chip label={`Coordinator: ${cat.owner_name}`} color="primary" variant="outlined" />}
-                                                                {cat.learning_outcomes && <Chip label="Learning outcomes available" color="success" variant="outlined" />}
+                                                                {(cat.learning_outcomes || (Array.isArray(cat.learning_outcomes_pool) && cat.learning_outcomes_pool.length > 0)) && <Chip label="Learning outcomes available" color="success" variant="outlined" />}
                                                             </Stack>
                                                         )}
                                                         {cat?.learning_outcomes && (
@@ -1622,6 +1646,18 @@ function DashboardContent(props) {
                                                                 <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-line' }}>
                                                                     {cat.learning_outcomes}
                                                                 </Typography>
+                                                            </Box>
+                                                        )}
+                                                        {Array.isArray(cat?.learning_outcomes_pool) && cat.learning_outcomes_pool.length > 0 && (
+                                                            <Box sx={{ borderRadius: 2, px: 2, py: 1.5, bgcolor: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                                                                <Typography variant="subtitle2" fontWeight={700} color="text.primary" sx={{ mb: 1 }}>
+                                                                    ESCO learning outcomes pool
+                                                                </Typography>
+                                                                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                                                                    {cat.learning_outcomes_pool.map((item, index) => (
+                                                                        <Chip key={`${item?.uri || item?.label}-${index}`} size="small" label={item?.label || item?.uri || 'Outcome'} />
+                                                                    ))}
+                                                                </Stack>
                                                             </Box>
                                                         )}
                                                     </Stack>
@@ -1724,9 +1760,11 @@ function DashboardContent(props) {
                                             if (isMyIdeas) {
                                                 statusBadge = p.enable_disable && !p.isPending
                                                     ? "Published"
-                                                    : !p.enable_disable && p.isPending
-                                                        ? "Pending"
-                                                        : "Rejected";
+                                                        : p.revision_requested
+                                                            ? "Revision requested"
+                                                            : !p.enable_disable && p.isPending
+                                                                ? "Pending"
+                                                                : "Rejected";
                                             } else if (isAppliedSection && p.application_type === "team") {
                                                 statusBadge = `Team: ${p.team_name}`;
                                             }
@@ -1844,20 +1882,23 @@ function DashboardContent(props) {
                 <Dialog
                     open
                     onClose={() => setSelectedPost(null)}
-                    maxWidth="md"
+                    maxWidth="lg"
                     fullWidth
                     PaperProps={{
                         sx: {
-                            background: 'linear-gradient(135deg, rgba(10, 15, 30, 1) 0%, rgba(15, 23, 42, 1) 100%)',
-                            borderRadius: 3,
-                            height: { xs: "90vh", sm: "600px" },
-                            maxWidth: { xs: "95vw", sm: "900px" },
+                            background: 'linear-gradient(145deg, rgba(10, 18, 34, 0.98) 0%, rgba(13, 23, 42, 0.98) 55%, rgba(8, 14, 28, 0.98) 100%)',
+                            borderRadius: { xs: 2.5, sm: 3 },
+                            border: '1px solid rgba(255,255,255,0.1)',
+                            boxShadow: '0 28px 64px rgba(0,0,0,0.55), 0 0 0 1px rgba(86,200,255,0.14)',
+                            height: { xs: "92vh", sm: "88vh" },
+                            maxWidth: { xs: "96vw", sm: "1200px" },
+                            overflow: 'hidden',
                         }
                     }}
                     BackdropProps={{
                         sx: {
-                            backgroundColor: 'rgba(0, 0, 0, 0.7)',
-                            backdropFilter: 'blur(4px)',
+                            backgroundColor: 'rgba(3, 8, 20, 0.75)',
+                            backdropFilter: 'blur(8px)',
                         }
                     }}
                 >
@@ -1872,13 +1913,14 @@ function DashboardContent(props) {
                             position: "relative",
                             textAlign: "center",
                             overflowX: "hidden",
-                            background: 'transparent',
+                            background: 'linear-gradient(180deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0) 24%)',
                         }}
                     >
                         <TopBarButtons
                             activeTab={activeTab}
                             setActiveTab={setActiveTab}
                             onClose={() => setSelectedPost(null)}
+                            title={selectedPost?.title || selectedPost?.name || `Challenge #${selectedPost?.id || ''}`}
                             activeColor="primary"
                             isOwner={userData && selectedPost && userData.username === selectedPost.username}
                             isAdmin={canManageAnyRegistrations}
@@ -1892,8 +1934,9 @@ function DashboardContent(props) {
                                 display: "flex",
                                 flexDirection: "column",
                                 alignItems: "center",
-                                p: { xs: 2, sm: 4 },
+                                p: { xs: 1.5, sm: 3 },
                                 textAlign: "center",
+                                background: 'radial-gradient(120% 80% at 100% -10%, rgba(86,200,255,0.12) 0%, rgba(86,200,255,0) 60%)',
                             }}
                         >
                             <Postari

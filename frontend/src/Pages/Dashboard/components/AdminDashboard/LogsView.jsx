@@ -28,6 +28,13 @@ const ACTION_COLORS = {
     'post_created': '#ff9800',
     'post_updated': '#ff5722',
     'post_deleted': '#f44336',
+    'post_review_approved': '#2e7d32',
+    'post_review_rejected': '#c62828',
+    'post_revision_requested': '#ef6c00',
+    'call_created': '#1565c0',
+    'call_updated': '#0277bd',
+    'call_deleted': '#ad1457',
+    'call_reordered': '#00838f',
     'application_submitted': '#9c27b0',
     'application_withdrawn': '#607d8b',
     'application_accepted': '#4caf50',
@@ -37,6 +44,10 @@ const ACTION_COLORS = {
     'team_created': '#00bcd4',
     'team_joined': '#009688',
     'team_left': '#795548',
+    'export_projects_csv': '#455a64',
+    'export_calls_csv': '#455a64',
+    'export_users_csv': '#455a64',
+    'export_logs_csv': '#455a64',
     'login': '#2196f3',
     'google_login': '#4285f4',
     'microsoft_login': '#00a1f1',
@@ -52,6 +63,13 @@ const ACTION_LABELS = {
     'post_created': 'Post Created',
     'post_updated': 'Post Updated',
     'post_deleted': 'Post Deleted',
+    'post_review_approved': 'Post Review Approved',
+    'post_review_rejected': 'Post Review Rejected',
+    'post_revision_requested': 'Post Revision Requested',
+    'call_created': 'Call Created',
+    'call_updated': 'Call Updated',
+    'call_deleted': 'Call Deleted',
+    'call_reordered': 'Call Reordered',
     'application_submitted': 'Application Submitted',
     'application_withdrawn': 'Application Withdrawn',
     'application_accepted': 'Application Accepted',
@@ -61,6 +79,10 @@ const ACTION_LABELS = {
     'team_created': 'Team Created',
     'team_joined': 'Team Joined',
     'team_left': 'Team Left',
+    'export_projects_csv': 'Projects CSV Export',
+    'export_calls_csv': 'Calls CSV Export',
+    'export_users_csv': 'Users CSV Export',
+    'export_logs_csv': 'Logs CSV Export',
     'login': 'Login',
     'google_login': 'Google Login',
     'microsoft_login': 'Microsoft Login',
@@ -88,7 +110,35 @@ export default function LogsView() {
     const [autoRefresh, setAutoRefresh] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [detailLog, setDetailLog] = useState(null);
+    const [exportLoading, setExportLoading] = useState(false);
     const autoRefreshIntervalRef = useRef(null);
+
+    const downloadLogsCsv = async () => {
+        setExportLoading(true);
+        try {
+            const params = new URLSearchParams();
+            if (filter !== 'all') params.append('action', filter);
+            if (days) params.append('days', String(days));
+            const res = await authFetch(`/auth/exports/logs.csv?${params.toString()}`, { method: 'GET' });
+            if (!res.ok) throw new Error('Failed to export logs CSV');
+            const blob = await res.blob();
+            const contentDisposition = res.headers.get('content-disposition') || '';
+            const filenameMatch = contentDisposition.match(/filename="?([^";]+)"?/i);
+            const filename = filenameMatch?.[1] || `activity_logs_${Date.now()}.csv`;
+            const url = window.URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.URL.revokeObjectURL(url);
+        } catch (error) {
+            console.error(error);
+        } finally {
+            setExportLoading(false);
+        }
+    };
 
     const fetchLogs = async () => {
         try {
@@ -211,6 +261,14 @@ export default function LogsView() {
                     <IconButton onClick={fetchLogs} disabled={loading}>
                         <Refresh />
                     </IconButton>
+                    <Button
+                        variant="outlined"
+                        size="small"
+                        onClick={downloadLogsCsv}
+                        disabled={exportLoading}
+                    >
+                        {exportLoading ? 'Exporting...' : 'Export CSV'}
+                    </Button>
                 </Stack>
             </Paper>
 

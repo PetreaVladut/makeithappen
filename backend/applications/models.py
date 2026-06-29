@@ -3,6 +3,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.contrib.auth.models import User
+import uuid
 from posts.models import IdeaPost, Team
 
 
@@ -61,6 +62,13 @@ class IdeaApplication(models.Model):
     accepted_at = models.DateTimeField(null=True, blank=True, help_text='When the company accepted the application (deadline for confirm starts here)')
     reminder_24h_sent_at = models.DateTimeField(null=True, blank=True, help_text='When the 24h-before-deadline reminder email was sent')
 
+    class Meta:
+        indexes = [
+            models.Index(fields=['idea_post', 'status'], name='idea_app_post_status_idx'),
+            models.Index(fields=['user', 'status'], name='idea_app_user_status_idx'),
+            models.Index(fields=['idea_post', 'applied_at'], name='idea_app_post_applied_idx'),
+        ]
+
     def __str__(self):
         return f"{self.user.username} applied to {self.idea_post.nume}"
 
@@ -84,6 +92,11 @@ class TeamApplication(models.Model):
 
     class Meta:
         unique_together = ('team', 'idea_post')  # O echipă poate aplica o singură dată la aceeași idee
+        indexes = [
+            models.Index(fields=['idea_post', 'status'], name='team_app_post_status_idx'),
+            models.Index(fields=['team', 'status'], name='team_app_team_status_idx'),
+            models.Index(fields=['idea_post', 'applied_at'], name='team_app_post_applied_idx'),
+        ]
 
     def __str__(self):
         return f"Team {self.team.name} applied to {self.idea_post.nume}"
@@ -98,6 +111,9 @@ class TeamApplicationLeftMember(models.Model):
     class Meta:
         ordering = ['-left_at']
         unique_together = ('idea_post', 'team', 'user')
+        indexes = [
+            models.Index(fields=['idea_post', 'team'], name='team_left_idea_team_idx'),
+        ]
         verbose_name = 'Team application left member'
         verbose_name_plural = 'Team application left members'
 
@@ -165,3 +181,51 @@ class ProjectFeedback(models.Model):
 
     def __str__(self):
         return f"Feedback by {self.user.username} for {self.idea_post.nume}"
+
+
+class FormTemplate(models.Model):
+    """Reusable dynamic form template configured by admin/call owner."""
+
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True, default='')
+    # List of questions: [{id,label,type,required,options}]
+    schema = models.JSONField(default=list, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='created_form_templates')
+    updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='updated_form_templates')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['title', '-created_at']
+
+    def __str__(self):
+        return self.title
+
+
+class CallFormDispatch(models.Model):
+    """One sent form invitation per recipient for a call."""
+
+    RECIPIENT_ROLE_CHOICES = [
+        ('participant', 'Participant'),
+        ('initiator', 'Initiator'),
+    ]
+
+    call = models.ForeignKey('posts.Call', on_delete=models.CASCADE, related_name='form_dispatches')
+    template = models.ForeignKey(FormTemplate, on_delete=models.SET_NULL, null=True, blank=True, related_name='dispatches')
+    recipient = models.ForeignKey(User, on_delete=models.CASCADE, related_name='call_form_dispatches')
+    recipient_role = models.CharField(max_length=20, choices=RECIPIENT_ROLE_CHOICES)
+    token = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    answers = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['call', 'recipient'], name='unique_call_form_dispatch_per_recipient'),
+        ]
+
+    def __str__(self):
+        return f"{self.call_id} -> {self.recipient_id} ({self.recipient_role})"

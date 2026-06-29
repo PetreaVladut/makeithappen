@@ -196,3 +196,67 @@ class MeViewParticipationHistoryTests(TestCase):
         self.assertEqual(team_entry["call_name"], "Innovation Spring Call")
         self.assertEqual(team_entry["challenge_category"], "History")
         self.assertEqual(team_entry["team_name"], "History Team")
+
+
+class UserProfilePermissionTests(TestCase):
+    """Tests for /me/ endpoint and live role/permission behaviour."""
+
+    def setUp(self):
+        ensure_role_groups()
+        self.client = APIClient()
+
+    def test_unauthenticated_me_returns_401(self):
+        """GET /me/ without credentials must return 401."""
+        response = self.client.get(reverse("me"))
+        self.assertEqual(response.status_code, 401)
+
+    def test_me_returns_correct_role_and_permissions(self):
+        """Authenticated student sees expected role and permissions in /me/."""
+        user = User.objects.create_user(username="student-me", email="student-me@example.com", password="pass")
+        user.profile.role = "student"
+        user.profile.save()
+        self.client.force_authenticate(user)
+
+        response = self.client.get(reverse("me"))
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["profile"]["role"], "student")
+        self.assertIn("apply_to_projects", response.data["permissions"])
+        self.assertNotIn("create_calls", response.data["permissions"])
+
+    def test_role_change_updates_permissions_immediately(self):
+        """Changing a user's role must be reflected in get_user_permission_codes without re-login."""
+        user = User.objects.create_user(username="role-changer", email="role-changer@example.com", password="pass")
+        user.profile.role = "student"
+        user.profile.save()
+
+        codes_before = get_user_permission_codes(user)
+        self.assertNotIn("create_posts", codes_before)
+
+        user.profile.role = "initiator"
+        user.profile.save()
+
+        codes_after = get_user_permission_codes(user)
+        self.assertIn("create_posts", codes_after)
+        self.assertIn("view_registrations", codes_after)
+
+    def test_call_owner_has_create_calls_but_not_manage_calls(self):
+        """call_owner must be granted create_calls but not manage_calls or view_admin_calls."""
+        user = User.objects.create_user(username="co-perm", email="co-perm@example.com", password="pass")
+        user.profile.role = "call_owner"
+        user.profile.save()
+
+        codes = get_user_permission_codes(user)
+        self.assertIn("create_calls", codes)
+        self.assertNotIn("manage_calls", codes)
+        self.assertNotIn("view_admin_calls", codes)
+
+    def test_admin_has_all_privileged_permissions(self):
+        """admin role must include manage_users, delete_users, manage_calls, and moderate_posts."""
+        user = User.objects.create_user(username="full-admin", email="full-admin@example.com", password="pass")
+        user.profile.role = "admin"
+        user.profile.save()
+
+        codes = get_user_permission_codes(user)
+        for perm in ("manage_users", "delete_users", "manage_calls", "moderate_posts", "view_reports"):
+            self.assertIn(perm, codes)

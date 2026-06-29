@@ -12,6 +12,7 @@ import JoinRedirectHandler from "./Pages/Dashboard/components/Team/JoinRedirectH
 import { NotificationProvider } from "./Pages/Dashboard/components/NotificationContext.jsx";
 import NotFound from "./Pages/NotFound.jsx";
 import EuvtDev from "./Pages/EuvtDev.jsx";
+import FormAccessPage from "./Pages/FormAccess/FormAccessPage.jsx";
 
 const AppRoutes = () => (
   <Routes>
@@ -25,6 +26,7 @@ const AppRoutes = () => (
     <Route path="/registration-success" element={<RegistrationSuccess />} />
     <Route path="/redirect" element={<MicrosoftRedirectHandler />} />
     <Route path="/terms" element={<TermsOfUse />} />
+    <Route path="/forms/access/:token" element={<FormAccessPage />} />
 
     {/* Private Routes — Wrapped with NotificationProvider */}
     <Route
@@ -79,6 +81,16 @@ const AppRoutes = () => (
     />
     <Route
       path="/new-projects"
+      element={
+        <PrivateRoute>
+          <NotificationProvider>
+            <Dashboard />
+          </NotificationProvider>
+        </PrivateRoute>
+      }
+    />
+    <Route
+      path="/action-center"
       element={
         <PrivateRoute>
           <NotificationProvider>
